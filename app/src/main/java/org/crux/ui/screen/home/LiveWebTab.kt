@@ -86,6 +86,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
@@ -1020,8 +1021,9 @@ private class HorizontalFriendlySwipeRefreshLayout(
     private var lastTrackX = 0f
     private var lastTrackY = 0f
     private var accumulatedDy = 0f
-    private var lastReportedShow: Boolean? = null
     var canPullToRefreshProvider: () -> Boolean = { true }
+    var isDockExpandedProvider: () -> Boolean = { true }
+    var autoHideDockOnScrollProvider: () -> Boolean = { false }
     var onScrollDirectionChanged: ((Boolean) -> Unit)? = null
 
     override fun canChildScrollUp(): Boolean {
@@ -1052,17 +1054,15 @@ private class HorizontalFriendlySwipeRefreshLayout(
                         accumulatedDy += dy
                         if (accumulatedDy < -hideThresholdPx) {
                             accumulatedDy = 0f
-                            if (lastReportedShow != false) {
+                            if (autoHideDockOnScrollProvider() && isDockExpandedProvider()) {
                                 val child = getChildAt(0) as? WebView
                                 if (!isAuthUrl(child?.url)) {
-                                    lastReportedShow = false
                                     scrollCallback.invoke(false)
                                 }
                             }
                         } else if (accumulatedDy > showThresholdPx) {
                             accumulatedDy = 0f
-                            if (lastReportedShow != true) {
-                                lastReportedShow = true
+                            if (!isDockExpandedProvider()) {
                                 scrollCallback.invoke(true)
                             }
                         }
@@ -1194,10 +1194,18 @@ internal fun LiveWebTab(
         }
     }
     val accessory = LocalBottomBarAccessory.current
+    val autoHideDockOnScroll =
+        org.crux.ui.component.LocalGlobalAppearance.current.bottomBarBehavior != org.crux.data.model.BottomBarBehavior.AlwaysShow
+    val latestAutoHideDockOnScroll by rememberUpdatedState(autoHideDockOnScroll)
+    val latestAccessory by rememberUpdatedState(accessory)
     val isFullscreenVideo = page.customVideoView != null
-    LaunchedEffect(isCurrentlyVisible, page, isFullscreenVideo) {
+    LaunchedEffect(isCurrentlyVisible, page, isFullscreenVideo, autoHideDockOnScroll) {
         if (isCurrentlyVisible) {
-            accessory?.webDockExpanded = !isFullscreenVideo
+            if (!isFullscreenVideo) {
+                accessory?.webDockExpanded = true
+            } else {
+                accessory?.webDockExpanded = false
+            }
         } else {
             page.saveSessionState()
         }
@@ -1291,15 +1299,17 @@ internal fun LiveWebTab(
                         if (site.pullToRefresh) {
                             HorizontalFriendlySwipeRefreshLayout(viewContext).apply {
                                 canPullToRefreshProvider = { page.mayPullToRefresh() }
+                                isDockExpandedProvider = { latestAccessory?.webDockExpanded != false }
+                                autoHideDockOnScrollProvider = { latestAutoHideDockOnScroll }
                                 onScrollDirectionChanged = { show ->
                                     if (page.customVideoView == null) {
-                                        accessory?.webDockExpanded = show
+                                        latestAccessory?.webDockExpanded = show
                                     }
                                 }
                                 setColorSchemeColors(refreshIndicatorColor)
                                 setProgressBackgroundColorSchemeColor(refreshBackgroundColor)
                                 setOnRefreshListener {
-                                    accessory?.webDockExpanded = true
+                                    latestAccessory?.webDockExpanded = true
                                     page.webView.reload()
                                 }
                                 page.onPageLoaded = { isRefreshing = false }

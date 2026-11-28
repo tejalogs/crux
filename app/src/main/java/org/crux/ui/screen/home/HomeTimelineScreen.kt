@@ -426,7 +426,7 @@ internal fun HomeTimelineScreen(
                         val navigationBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
                         // Not while typing: the handle would sit on the message field above the keyboard.
                         val imeShown = WindowInsets.ime.getBottom(LocalDensity.current) > 0
-                        val showImmersiveHandle = dockHiddenForImmersive && !imeShown
+                        val showDockHandle = (dockHiddenForImmersive || dockHiddenByScroll) && !imeShown
                         val immersiveBaseBottom =
                             immersiveBaseBottomPadding(
                                 scaffoldBottom = contentPadding.calculateBottomPadding(),
@@ -529,10 +529,17 @@ internal fun HomeTimelineScreen(
                                 }
                             }
                         }
-                        if (showImmersiveHandle && bottomBarAccessory != null) {
-                            // In the strip liveTabBottomPadding reserves, just above the navigation bar.
+                        if (showDockHandle && bottomBarAccessory != null) {
+                            // Shown whenever the dock is hidden (immersive page or scroll-collapsed)
+                            // so a tap or upward swipe at the bottom edge always brings navigation back.
                             ImmersiveDockHandle(
-                                onReveal = bottomBarAccessory::peekDock,
+                                onReveal = {
+                                    if (dockHiddenForImmersive) {
+                                        bottomBarAccessory.peekDock()
+                                    } else {
+                                        bottomBarAccessory.webDockExpanded = true
+                                    }
+                                },
                                 modifier =
                                     Modifier
                                         .align(Alignment.BottomCenter)
