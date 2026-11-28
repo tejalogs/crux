@@ -264,4 +264,29 @@ class LiveWebXTimelineTest {
         assertEquals(":not(:has(input,form))", X_NO_FIELD)
         assertTrue(css.contains("#layers div:has(> a[href*=\"app.link\"]):not(:has(input,form))"))
     }
+
+    @Test
+    fun virtualizedXCellsNeverCollapseHeightAboveOrInsideViewportWhileScrolledDown() {
+        assertTrue(
+            "cells above or inside the viewport while scrolled down are blanked in-place instead of collapsing height",
+            all.contains("if(cr.height>4&&(cr.top<-4||((window.scrollY||0)>40&&cr.top<vh))){") &&
+                all.contains("blankBox(e);") &&
+                all.contains("el.style.setProperty('visibility','hidden','important');"),
+        )
+        assertTrue(
+            "collapsed X cells strip padding/margin/border so VirtualScroller measures exactly 1px",
+            all.contains("el.style.setProperty('padding','0','important');") &&
+                all.contains("padding:0!important;margin:0!important;border:0!important"),
+        )
+        val inlinePromptJs = script(setOf(SiteTweak.XAppPrompts))
+        assertTrue(
+            "inline_prompt collapses to 1px rather than display:none so its cellInnerDiv never hits 0px",
+            inlinePromptJs.contains("div[data-testid=\\\"inline_prompt\\\"]{height:1px!important"),
+        )
+        val trendsJs = script(setOf(SiteTweak.XTrends))
+        assertTrue(
+            "trend cells collapse to 1px rather than display:none so their cellInnerDiv never hits 0px",
+            trendsJs.contains("[data-testid=\\\"trend\\\"]{height:1px!important"),
+        )
+    }
 }

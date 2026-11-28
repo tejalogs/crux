@@ -1890,19 +1890,31 @@ private val ENGINE_JS =
         el.style.setProperty('height','1px','important');
         el.style.setProperty('min-height','1px','important');
         el.style.setProperty('max-height','1px','important');
+        el.style.setProperty('padding','0','important');
+        el.style.setProperty('margin','0','important');
+        el.style.setProperty('border','0','important');
         el.style.setProperty('overflow','hidden','important');
+        el.style.setProperty('opacity','0','important');
+        el.style.setProperty('pointer-events','none','important');
+      };
+      var blankBox=function(el){
+        el.style.setProperty('visibility','hidden','important');
         el.style.setProperty('opacity','0','important');
         el.style.setProperty('pointer-events','none','important');
       };
       var hide=function(e,allowPost){
         if(!canHide(e,allowPost))return false;
         if(isVirtualized&&cellSel&&e.matches&&e.matches(cellSel)){
-          // Never collapse a cell already above the viewport while scrolled down: shrinking height
-          // above scrollY shifts the post being read upward.
+          // Never shrink a virtualized cell that is already above or inside the viewport while
+          // scrolled down: changing height above or at the read position makes X's VirtualScroller
+          // shift every post below it upward. Blank it in-place instead so height stays unchanged
+          // and mark it hidden so scrolling back up never collapses it either.
           try{
-            if((window.scrollY||0)>40){
-              var cr=e.getBoundingClientRect();
-              if(cr.height>4&&cr.top<-4)return false;
+            var cr=e.getBoundingClientRect();
+            var vh=window.innerHeight||document.documentElement.clientHeight||0;
+            if(cr.height>4&&(cr.top<-4||((window.scrollY||0)>40&&cr.top<vh))){
+              blankBox(e);
+              return true;
             }
           }catch(x){}
           collapseBox(e);
@@ -2103,8 +2115,10 @@ private val ENGINE_JS =
       nLater(scan,1500);
       var timer=0;
       // Scans wait until scrolling and typing pause, with a minimum gap so feeds scroll smoothly.
-      var SCROLL_IDLE_MS=isVirtualized?750:420;
-      var MIN_SCAN_GAP_MS=isVirtualized?1000:(hasShadowDom?550:350);
+      // On virtualized timelines (X), a shorter idle window catches newly-mounted cells while they
+      // are still below the viewport buffer, where collapsing to 1px causes zero scroll jump.
+      var SCROLL_IDLE_MS=isVirtualized?350:420;
+      var MIN_SCAN_GAP_MS=isVirtualized?500:(hasShadowDom?550:350);
       var schedule=function(){
         if(timer)return;
         // A tab in the background does no work; one catch-up scan runs when it is shown again.
@@ -2200,13 +2214,18 @@ internal fun buildSiteScript(
             baseRules +
                 rules.flatMap { it.rawCss }.distinct() +
                 (rules.flatMap { it.css } + metricRules).distinct().flatMap { selector ->
+                    val collapsed =
+                        "height:1px!important;min-height:1px!important;max-height:1px!important;padding:0!important;margin:0!important;border:0!important;overflow:hidden!important;opacity:0!important;pointer-events:none!important"
                     if (site == LiveWebSite.X && profile.cellSelector != null && selector.startsWith(profile.cellSelector)) {
-                        val collapsed = "height:1px!important;min-height:1px!important;max-height:1px!important;overflow:hidden!important;opacity:0!important;pointer-events:none!important"
                         listOf(
                             "$selector{$collapsed}",
                             "$selector > *{$collapsed}",
                             "$selector > * > *{display:none!important}",
                         )
+                    } else if (site == LiveWebSite.X && (selector == "div[data-testid=\"inline_prompt\"]" || selector == "[data-testid=\"trend\"]")) {
+                        // Keep in-cell X prompts/trends at 1px rather than display:none so their
+                        // enclosing cellInnerDiv never collapses to 0px and triggers VirtualScroller resets.
+                        listOf("$selector{$collapsed}")
                     } else {
                         listOf("$selector{display:none!important}")
                     }
