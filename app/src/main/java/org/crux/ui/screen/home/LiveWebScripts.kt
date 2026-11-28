@@ -1897,10 +1897,33 @@ private val ENGINE_JS =
         el.style.setProperty('opacity','0','important');
         el.style.setProperty('pointer-events','none','important');
       };
+      var collapseCell=function(e){
+        collapseBox(e);
+        for(var k=0;k<e.children.length;k++){
+          var ch=e.children[k];
+          collapseBox(ch);
+          for(var g=0;g<ch.children.length;g++)ch.children[g].style.setProperty('display','none','important');
+        }
+      };
       var blankBox=function(el){
         el.style.setProperty('visibility','hidden','important');
         el.style.setProperty('opacity','0','important');
         el.style.setProperty('pointer-events','none','important');
+      };
+      // Remember path-scoped keys of X cells we collapsed so that if X's VirtualScroller unmounts
+      // and later remounts them above the viewport while scrolling up, we re-collapse them in the
+      // MutationObserver microtask before ResizeObserver sees a 1px -> 400px jump.
+      var collapsedKeys=isVirtualized?new Set():null;
+      var cellKey=function(el){
+        if(!el||!el.querySelector)return '';
+        var p=location.pathname||'';
+        var a=el.querySelector('a[href*="/status/"]');
+        if(a)return p+'|s:'+(a.getAttribute('href')||'');
+        var h=el.querySelector('h2,[role="heading"]');
+        if(h&&!h.closest('article')){var t=clean(h.textContent);if(t&&t.length<=60)return p+'|h:'+t.toLowerCase();}
+        var u=el.querySelector('a[href^="/"]');
+        if(u&&!el.querySelector('article'))return p+'|l:'+(u.getAttribute('href')||'');
+        return '';
       };
       var hide=function(e,allowPost){
         if(!canHide(e,allowPost))return false;
@@ -1917,11 +1940,13 @@ private val ENGINE_JS =
               return true;
             }
           }catch(x){}
-          collapseBox(e);
-          for(var k=0;k<e.children.length;k++){
-            var ch=e.children[k];
-            collapseBox(ch);
-            for(var g=0;g<ch.children.length;g++)ch.children[g].style.setProperty('display','none','important');
+          collapseCell(e);
+          if(collapsedKeys){
+            var ck=cellKey(e);
+            if(ck){
+              if(collapsedKeys.size>200)collapsedKeys.clear();
+              collapsedKeys.add(ck);
+            }
           }
           return true;
         }
@@ -2119,7 +2144,25 @@ private val ENGINE_JS =
       // are still below the viewport buffer, where collapsing to 1px causes zero scroll jump.
       var SCROLL_IDLE_MS=isVirtualized?350:420;
       var MIN_SCAN_GAP_MS=isVirtualized?500:(hasShadowDom?550:350);
-      var schedule=function(){
+      var schedule=function(records){
+        if(collapsedKeys&&collapsedKeys.size&&records&&records.length){
+          try{
+            for(var i=0;i<records.length;i++){
+              var added=records[i].addedNodes;
+              if(!added||!added.length)continue;
+              for(var j=0;j<added.length;j++){
+                var nd=added[j];
+                if(!nd||nd.nodeType!==1||nd.getAttribute('data-testid')!=='cellInnerDiv')continue;
+                if(nd.querySelector&&nd.querySelector('article[tabindex="-1"]'))continue;
+                var ck=cellKey(nd);
+                if(ck&&collapsedKeys.has(ck)){
+                  collapseCell(nd);
+                  hiddenEls.add(nd);
+                }
+              }
+            }
+          }catch(x){}
+        }
         if(timer)return;
         // A tab in the background does no work; one catch-up scan runs when it is shown again.
         if(document.hidden)return;

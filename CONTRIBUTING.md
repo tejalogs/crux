@@ -1,6 +1,6 @@
 # Contributing to Crux
 
-Thanks for helping. Crux is an Android app built on [Flare](https://github.com/DimensionDev/Flare) by DimensionDev and licensed under AGPL-3.0, so contributions are accepted under the same license.
+Thanks for helping. Crux is an open-source Android app licensed under AGPL-3.0, so contributions are accepted under the same license.
 
 ## Issues
 

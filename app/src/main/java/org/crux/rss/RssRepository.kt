@@ -37,6 +37,12 @@ internal class RssRepository private constructor(
     private val _articles = MutableStateFlow<List<RssArticle>>(emptyList())
     val articles: StateFlow<List<RssArticle>> = _articles.asStateFlow()
 
+    private val _signals = MutableStateFlow<List<RssArticleSignal>>(emptyList())
+    val signals: StateFlow<List<RssArticleSignal>> = _signals.asStateFlow()
+
+    private val _dailyDigest = MutableStateFlow<List<RssDigestEntry>>(emptyList())
+    val dailyDigest: StateFlow<List<RssDigestEntry>> = _dailyDigest.asStateFlow()
+
     private val _syncStatus = MutableStateFlow(RssSyncStatus())
     val syncStatus: StateFlow<RssSyncStatus> = _syncStatus.asStateFlow()
 
@@ -67,7 +73,15 @@ internal class RssRepository private constructor(
 
     private fun reloadStateFromDb() {
         _feeds.value = db.getAllFeeds()
-        _articles.value = db.getRecentArticles(limit = 500)
+        val loadedArticles = db.getRecentArticles(limit = 500)
+        val loadedSignals = db.getAllSignals()
+        _articles.value = loadedArticles
+        _signals.value = loadedSignals
+        _dailyDigest.value =
+            RssDigestRanker.buildDailyDigest(
+                articles = loadedArticles,
+                signals = loadedSignals,
+            )
     }
 
     suspend fun syncAll(force: Boolean = true) {
@@ -259,6 +273,57 @@ internal class RssRepository private constructor(
         withContext(Dispatchers.IO) {
             db.markAllRead(feedId)
             reloadStateFromDb()
+        }
+    }
+
+    suspend fun recordSignal(
+        articleId: String,
+        signal: RssSignalType,
+    ) {
+        ensureLoaded()
+        withContext(Dispatchers.IO) {
+            db.recordSignal(articleId, signal)
+            reloadStateFromDb()
+        }
+    }
+
+    suspend fun toggleReaction(
+        articleId: String,
+        reaction: RssSignalType,
+    ) {
+        ensureLoaded()
+        withContext(Dispatchers.IO) {
+            val active = _signals.value.any { it.articleId == articleId && it.type == reaction }
+            if (active) {
+                db.removeSignal(articleId, reaction)
+            } else {
+                db.recordSignal(articleId, reaction)
+            }
+            reloadStateFromDb()
+        }
+    }
+
+    suspend fun recordSignalByLink(
+        link: String,
+        signal: RssSignalType,
+    ) {
+        ensureLoaded()
+        withContext(Dispatchers.IO) {
+            val article = db.getCachedArticleByLink(link) ?: return@withContext
+            db.recordSignal(article.id, signal)
+            reloadStateFromDb()
+        }
+    }
+
+    suspend fun reshuffleDigest(seedOffset: Long) {
+        ensureLoaded()
+        withContext(Dispatchers.Default) {
+            _dailyDigest.value =
+                RssDigestRanker.buildDailyDigest(
+                    articles = _articles.value,
+                    signals = _signals.value,
+                    daySeed = RssDigestRanker.currentDaySeed() + seedOffset,
+                )
         }
     }
 

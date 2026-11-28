@@ -24,4 +24,4 @@ Nothing is sent to a translation service unless you ask for it. Translation runs
 
 No ads, no analytics, no crash reporting, no Crux server.
 
-Crux is free software under the AGPL-3.0, built on Flare by DimensionDev. It is Android only.
+Crux is free and open-source software under the AGPL-3.0. It is Android only.

@@ -161,6 +161,11 @@ internal fun RssDetailScreen(
     var tldrRefreshKey by remember(url) { mutableIntStateOf(0) }
     var tldrState by remember(url) { mutableStateOf<UiState<String>?>(null) }
 
+    LaunchedEffect(url) {
+        delay(20_000L)
+        rssRepo.recordSignalByLink(url, org.crux.rss.RssSignalType.READ_DEEPLY)
+    }
+
     LaunchedEffect(url, descriptionHtml, descriptionTitle, fallbackHtml, reloadKey) {
         docState = UiState.Loading()
         docState =
@@ -319,6 +324,7 @@ internal fun RssDetailScreen(
                             doc?.byline?.takeIf { it.isNotBlank() }
                                 ?: doc?.siteName?.takeIf { it.isNotBlank() }
                                 ?: runCatching { URI(url).host }.getOrNull().orEmpty()
+                        scope.launch { rssRepo.recordSignalByLink(url, org.crux.rss.RssSignalType.SAVED) }
                         pendingBookmarkPost =
                             ExtractedSocialPost(
                                 id = url,
@@ -390,6 +396,7 @@ internal fun RssDetailScreen(
                             text = { Text(stringResource(R.string.rss_detail_share)) },
                             onClick = {
                                 showMoreMenu = false
+                                scope.launch { rssRepo.recordSignalByLink(url, org.crux.rss.RssSignalType.SHARED) }
                                 val title =
                                     descriptionTitle?.takeIf { it.isNotBlank() }
                                         ?: loadedDoc?.title?.takeIf { it.isNotBlank() }

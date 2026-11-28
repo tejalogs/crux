@@ -8,5 +8,4 @@ internal object CruxLinks {
     const val ISSUES = "$REPOSITORY/issues"
     const val LICENSE = "$REPOSITORY/blob/main/LICENSE"
     const val PRIVACY = "$REPOSITORY/blob/main/docs/PRIVACY.md"
-    const val UPSTREAM = "https://github.com/DimensionDev/Flare"
 }

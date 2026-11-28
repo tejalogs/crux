@@ -85,7 +85,7 @@ import org.crux.model.AccountType
 import org.crux.model.MicroBlogKey
 import org.crux.ui.component.FAIcon
 import org.crux.ui.haptic.CruxHapticEvent
-import org.crux.ui.haptic.rememberFlareHapticFeedback
+import org.crux.ui.haptic.rememberCruxHapticFeedback
 import org.crux.ui.route.Route
 import org.crux.ui.theme.screenHorizontalPadding
 
@@ -109,7 +109,7 @@ internal fun SmartReplyBottomSheet(
 ) {
     val context = LocalContext.current
     val clipboard = LocalClipboard.current
-    val haptic = rememberFlareHapticFeedback(true)
+    val haptic = rememberCruxHapticFeedback(true)
     val scope = rememberCoroutineScope()
 
     var selectedAngle by remember { mutableStateOf(SmartReplyAngle.Insight) }

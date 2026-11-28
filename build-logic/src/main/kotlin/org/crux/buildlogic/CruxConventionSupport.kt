@@ -101,8 +101,6 @@ fun Project.crux(configure: CruxAndroidApplicationSpec.() -> Unit) {
     CruxAndroidApplicationSpec(this).apply(configure).apply()
 }
 
-fun Project.flare(configure: CruxAndroidApplicationSpec.() -> Unit) = crux(configure)
-
 private fun Project.intVersion(name: String): Int =
     versionCatalog().findVersion(name).get().requiredVersion.toInt()
 

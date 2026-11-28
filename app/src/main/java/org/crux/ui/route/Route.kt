@@ -274,7 +274,7 @@ internal sealed interface Route : NavKey {
                     )
                 }
 
-                // Legacy Flare Fediverse/Podcast/DM/Profile/Gallery routes have been stripped in Crux v2.
+                // Legacy Fediverse/Podcast/DM/Profile/Gallery routes were removed in Crux v2.
                 else -> null
             }
     }

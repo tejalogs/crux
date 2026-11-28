@@ -31,9 +31,6 @@ public fun rememberCruxHapticFeedback(enabled: Boolean): CruxHapticFeedback {
     }
 }
 
-@Composable
-public fun rememberFlareHapticFeedback(enabled: Boolean): CruxHapticFeedback = rememberCruxHapticFeedback(enabled)
-
 private object NoOpCruxHapticFeedback : CruxHapticFeedback {
     override fun perform(event: CruxHapticEvent) = Unit
 }

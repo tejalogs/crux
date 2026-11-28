@@ -101,7 +101,7 @@ import org.crux.model.AccountType
 import org.crux.model.MicroBlogKey
 import org.crux.ui.component.FAIcon
 import org.crux.ui.haptic.CruxHapticEvent
-import org.crux.ui.haptic.rememberFlareHapticFeedback
+import org.crux.ui.haptic.rememberCruxHapticFeedback
 import org.crux.ui.route.Route
 import org.crux.ui.screen.crux.CruxPlatform
 import org.crux.ui.screen.home.LiveWebSite
@@ -131,7 +131,7 @@ internal fun OmniScribeBottomSheet(
 ) {
     val context = LocalContext.current
     val resources = LocalResources.current
-    val haptic = rememberFlareHapticFeedback(true)
+    val haptic = rememberCruxHapticFeedback(true)
     val scope = rememberCoroutineScope()
 
     val selectedWebSites = remember { mutableStateListOf<LiveWebSite>() }
@@ -914,7 +914,7 @@ private fun InteractiveCarouselStudioWidget(
     isExportingPdf: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    val haptic = rememberFlareHapticFeedback(true)
+    val haptic = rememberCruxHapticFeedback(true)
     val scope = rememberCoroutineScope()
     val pagerState = rememberPagerState(pageCount = { editableSlides.size })
     val (bg, cardBg, textColor, mutedColor, accentColor) =

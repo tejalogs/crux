@@ -19,17 +19,9 @@ signing.properties
 secret.properties
 
 build/
-*/Podfile.lock
-*/Pods/*
-*/Flare.xcworkspace/*
-*/Flare.xcodeproj/*
-*/Prism.xcworkspace/*
-*/Prism.xcodeproj/*
-shared/shared.podspec
 .kotlin
 .history
 .lh
-appleApp/K_D/
 *.sh
 !.github/scripts/*.sh
 .env

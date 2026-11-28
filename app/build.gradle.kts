@@ -1,4 +1,4 @@
-import org.crux.buildlogic.flare
+import org.crux.buildlogic.crux
 import java.util.Properties
 
 plugins {
@@ -10,7 +10,7 @@ plugins {
     id("kotlin-parcelize")
 }
 
-flare {
+crux {
     namespace = "org.crux"
     applicationId = "org.crux.social"
 }

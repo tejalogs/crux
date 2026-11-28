@@ -102,7 +102,6 @@
     <string name="settings_about_subtitle">Learn more about Crux</string>
     <string name="settings_about_description">Instagram, X, LinkedIn, Reddit, Mastodon and your RSS feeds in one app, with a paged reader and optional smart replies. Crux has no account of its own and no servers.</string>
     <string name="settings_about_source_code">Source code</string>
-    <string name="settings_about_upstream">Flare (upstream project)</string>
     <string name="settings_privacy_policy">Privacy policy</string>
     <string name="settings_local_filter_title">Local Filters</string>
     <string name="settings_local_filter_description">Hide posts that contain chosen keywords in Local History</string>
@@ -903,7 +902,7 @@
     <string name="reading_list_mark_as_read">Mark as read</string>
     <string name="local_history_mode_semantic">Semantic</string>
     <string name="local_history_semantic_ranking">Results ranked by meaning, on this device</string>
-    <string name="settings_about_credit">Crux is built on Flare by DimensionDev and is free software under the GNU AGPL-3.0.</string>
+    <string name="settings_about_credit">Crux is free and open-source software under the GNU AGPL-3.0.</string>
     <string name="settings_about_license">License</string>
     <string name="settings_about_license_description">GNU Affero General Public License v3.0</string>
     <string name="settings_about_open_source_licenses">Open-source licenses</string>

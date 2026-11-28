@@ -259,12 +259,6 @@ internal fun AboutScreen(
                         onClick = { uriHandler.openUri(CruxLinks.REPOSITORY) },
                     ),
                     AboutRow(
-                        icon = FontAwesomeIcons.Brands.Github,
-                        title = R.string.settings_about_upstream,
-                        supporting = CruxLinks.UPSTREAM,
-                        onClick = { uriHandler.openUri(CruxLinks.UPSTREAM) },
-                    ),
-                    AboutRow(
                         icon = FontAwesomeIcons.Solid.FileContract,
                         title = R.string.settings_about_license,
                         supportingRes = R.string.settings_about_license_description,

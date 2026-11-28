@@ -138,7 +138,7 @@ Optional: create a GitHub Release for `v1.0.0` and attach an APK signed with you
 | Play Store | Not planned | Play would likely reject it as a WebView wrapper of third-party sites. F-Droid is the target. |
 
 ## 4. Rules that still apply
-- Never push to `origin` (DimensionDev/Flare).
+- Commit and push only to `crux` (`tejalogs/crux`).
 - Commit and push only after Teja says yes.
 - Claude never enters passwords or signs in to anything: Teja handles GitHub, GitLab and every social login.
 - On logged-in sites, Instagram stays on Standard (hide-only) protection. Don't add request blocking or API patching there.

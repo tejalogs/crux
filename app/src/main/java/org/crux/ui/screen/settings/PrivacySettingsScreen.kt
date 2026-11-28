@@ -76,7 +76,6 @@ import org.crux.ui.component.CruxLargeFlexibleTopAppBar
 import org.crux.ui.component.CruxScaffold
 import org.crux.ui.component.FAIcon
 import org.crux.ui.haptic.CruxHapticEvent
-import org.crux.ui.haptic.rememberFlareHapticFeedback
 import org.crux.ui.lock.AppLock
 import org.crux.ui.lock.AppLockToggleAction
 import org.crux.ui.lock.appLockToggleAction

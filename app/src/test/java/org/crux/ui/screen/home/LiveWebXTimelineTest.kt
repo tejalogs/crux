@@ -288,5 +288,11 @@ class LiveWebXTimelineTest {
             "trend cells collapse to 1px rather than display:none so their cellInnerDiv never hits 0px",
             trendsJs.contains("[data-testid=\\\"trend\\\"]{height:1px!important"),
         )
+        assertTrue(
+            "previously collapsed X cells are re-collapsed synchronously in MutationObserver when VirtualScroller remounts them",
+            all.contains("var collapsedKeys=isVirtualized?new Set():null;") &&
+                all.contains("if(ck&&collapsedKeys.has(ck)){") &&
+                all.contains("new NObserver(schedule).observe(document,{childList:true,subtree:true});"),
+        )
     }
 }

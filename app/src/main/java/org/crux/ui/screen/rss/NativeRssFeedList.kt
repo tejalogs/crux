@@ -65,16 +65,22 @@ import compose.icons.fontawesomeicons.solid.Download
 import compose.icons.fontawesomeicons.solid.MagnifyingGlass
 import compose.icons.fontawesomeicons.solid.Plus
 import compose.icons.fontawesomeicons.solid.RotateRight
+import compose.icons.fontawesomeicons.solid.Shuffle
 import compose.icons.fontawesomeicons.solid.Sliders
 import compose.icons.fontawesomeicons.solid.SquareRss
+import compose.icons.fontawesomeicons.solid.ThumbsDown
+import compose.icons.fontawesomeicons.solid.ThumbsUp
+import compose.icons.fontawesomeicons.solid.WandMagicSparkles
 import compose.icons.fontawesomeicons.solid.Xmark
 import kotlinx.coroutines.launch
 import org.crux.R
 import org.crux.data.model.tab.TimelineSpecIds
 import org.crux.rss.RssArticle
+import org.crux.rss.RssDigestEntry
 import org.crux.rss.RssFeed
 import org.crux.rss.RssFeedDisplayMode
 import org.crux.rss.RssRepository
+import org.crux.rss.RssSignalType
 import org.crux.ui.component.FAIcon
 import org.crux.ui.route.Route
 import org.crux.ui.screen.home.ExtractedSocialPost
@@ -141,6 +147,8 @@ internal fun NativeRssFeedList(
     val scope = rememberCoroutineScope()
     val feeds by repo.feeds.collectAsState()
     val allArticles by repo.articles.collectAsState()
+    val signals by repo.signals.collectAsState()
+    val dailyDigest by repo.dailyDigest.collectAsState()
     val syncStatus by repo.syncStatus.collectAsState()
 
     val resolvedFeed: RssFeed? =
@@ -154,16 +162,26 @@ internal fun NativeRssFeedList(
     val singleFeedMode = feedId != null || !feedUrl.isNullOrBlank()
 
     var selectedFilterFeedId by rememberSaveable(feedId, feedUrl) { mutableStateOf<Long?>(null) }
+    var digestMode by rememberSaveable(feedId, feedUrl) { mutableStateOf(!singleFeedMode) }
+    var digestReshuffleCount by rememberSaveable(feedId, feedUrl) { mutableStateOf(0L) }
     var unreadOnly by rememberSaveable(feedId, feedUrl) { mutableStateOf(false) }
     var searchOpen by rememberSaveable(feedId, feedUrl) { mutableStateOf(false) }
     var searchQuery by rememberSaveable(feedId, feedUrl) { mutableStateOf("") }
     var pendingBookmark by remember { mutableStateOf<ExtractedSocialPost?>(null) }
+
+    val activeReactions =
+        remember(signals) {
+            signals
+                .filter { it.type == RssSignalType.MORE_LIKE_THIS || it.type == RssSignalType.LESS_LIKE_THIS }
+                .associate { it.articleId to it.type }
+        }
 
     LaunchedEffect(repo) {
         repo.ensureLoaded()
     }
 
     val effectiveFeedId = if (singleFeedMode) resolvedFeed?.id ?: feedId else selectedFilterFeedId
+    val showDigest = digestMode && !singleFeedMode && selectedFilterFeedId == null && searchQuery.isBlank()
     val baseArticles =
         remember(allArticles, effectiveFeedId, singleFeedMode, feedUrl) {
             when {
@@ -261,14 +279,38 @@ internal fun NativeRssFeedList(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
+                                if (!singleFeedMode) {
+                                    FilterChip(
+                                        selected = showDigest,
+                                        onClick = {
+                                            digestMode = true
+                                            unreadOnly = false
+                                            selectedFilterFeedId = null
+                                        },
+                                        leadingIcon = {
+                                            FAIcon(
+                                                imageVector = FontAwesomeIcons.Solid.WandMagicSparkles,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(12.dp),
+                                            )
+                                        },
+                                        label = { Text("Digest") },
+                                    )
+                                }
                                 FilterChip(
-                                    selected = !unreadOnly,
-                                    onClick = { unreadOnly = false },
+                                    selected = !showDigest && !unreadOnly,
+                                    onClick = {
+                                        digestMode = false
+                                        unreadOnly = false
+                                    },
                                     label = { Text(stringResource(R.string.rss_curated_category_all)) },
                                 )
                                 FilterChip(
-                                    selected = unreadOnly,
-                                    onClick = { unreadOnly = true },
+                                    selected = !showDigest && unreadOnly,
+                                    onClick = {
+                                        digestMode = false
+                                        unreadOnly = true
+                                    },
                                     label = {
                                         Text(
                                             if (unreadCount > 0) "Unread ($unreadCount)" else "Unread",
@@ -473,15 +515,40 @@ internal fun NativeRssFeedList(
                 }
 
                 else -> {
+                    val renderList: List<Pair<RssArticle, RssDigestEntry?>> =
+                        if (showDigest && dailyDigest.isNotEmpty()) {
+                            dailyDigest.map { it.article to it }
+                        } else {
+                            displayedArticles.map { it to null }
+                        }
+                    if (showDigest && dailyDigest.isNotEmpty()) {
+                        item(key = "rss_digest_banner") {
+                            RssDigestBanner(
+                                pickCount = dailyDigest.size,
+                                trainedSignals = signals.size,
+                                onReshuffle = {
+                                    digestReshuffleCount += 1L
+                                    scope.launch { repo.reshuffleDigest(digestReshuffleCount) }
+                                },
+                                modifier = Modifier.padding(horizontal = screenHorizontalPadding),
+                            )
+                        }
+                    }
                     items(
-                        items = displayedArticles,
-                        key = { it.id },
-                    ) { article ->
+                        items = renderList,
+                        key = { (article, entry) -> if (entry != null) "digest_${article.id}" else article.id },
+                    ) { (article, digestEntry) ->
                         RssArticleCard(
                             article = article,
+                            digestReason = digestEntry?.reason,
+                            isExplorePick = digestEntry?.isExplore == true,
+                            activeReaction = activeReactions[article.id],
                             modifier = Modifier.padding(horizontal = screenHorizontalPadding),
                             onClick = {
-                                scope.launch { repo.markRead(article.id, true) }
+                                scope.launch {
+                                    repo.markRead(article.id, true)
+                                    repo.recordSignal(article.id, RssSignalType.OPENED)
+                                }
                                 when (article.feedDisplayMode) {
                                     RssFeedDisplayMode.OPEN_IN_BROWSER -> {
                                         openInSystemBrowser(context, article.link)
@@ -512,7 +579,14 @@ internal fun NativeRssFeedList(
                             onToggleRead = {
                                 scope.launch { repo.markRead(article.id, !article.isRead) }
                             },
+                            onMoreLikeThis = {
+                                scope.launch { repo.toggleReaction(article.id, RssSignalType.MORE_LIKE_THIS) }
+                            },
+                            onLessLikeThis = {
+                                scope.launch { repo.toggleReaction(article.id, RssSignalType.LESS_LIKE_THIS) }
+                            },
                             onBookmark = {
+                                scope.launch { repo.recordSignal(article.id, RssSignalType.SAVED) }
                                 pendingBookmark =
                                     ExtractedSocialPost(
                                         id = article.link,
@@ -538,12 +612,67 @@ internal fun NativeRssFeedList(
 }
 
 @Composable
+private fun RssDigestBanner(
+    pickCount: Int,
+    trainedSignals: Int,
+    onReshuffle: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f),
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(
+                    text = "Today's Digest · $pickCount calm picks",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                )
+                Text(
+                    text =
+                        if (trainedSignals > 0) {
+                            "Ranked privately on your device · balanced across feeds"
+                        } else {
+                            "Balanced across your feeds · tap 👍/👎 to train privately on-device"
+                        },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.8f),
+                )
+            }
+            IconButton(onClick = onReshuffle) {
+                FAIcon(
+                    imageVector = FontAwesomeIcons.Solid.Shuffle,
+                    contentDescription = "Reshuffle digest",
+                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                    modifier = Modifier.size(14.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun RssArticleCard(
     article: RssArticle,
     onClick: () -> Unit,
     onToggleRead: () -> Unit,
+    onMoreLikeThis: () -> Unit,
+    onLessLikeThis: () -> Unit,
     onBookmark: () -> Unit,
     modifier: Modifier = Modifier,
+    digestReason: String? = null,
+    isExplorePick: Boolean = false,
+    activeReaction: RssSignalType? = null,
 ) {
     val containerColor =
         if (article.isRead) {
@@ -607,6 +736,44 @@ private fun RssArticleCard(
                     modifier =
                         Modifier
                             .clip(CircleShape)
+                            .clickable(onClick = onMoreLikeThis)
+                            .padding(6.dp),
+                ) {
+                    FAIcon(
+                        imageVector = FontAwesomeIcons.Solid.ThumbsUp,
+                        contentDescription = "More like this",
+                        tint =
+                            if (activeReaction == RssSignalType.MORE_LIKE_THIS) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f)
+                            },
+                        modifier = Modifier.size(12.dp),
+                    )
+                }
+                Box(
+                    modifier =
+                        Modifier
+                            .clip(CircleShape)
+                            .clickable(onClick = onLessLikeThis)
+                            .padding(6.dp),
+                ) {
+                    FAIcon(
+                        imageVector = FontAwesomeIcons.Solid.ThumbsDown,
+                        contentDescription = "Less like this",
+                        tint =
+                            if (activeReaction == RssSignalType.LESS_LIKE_THIS) {
+                                MaterialTheme.colorScheme.error
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f)
+                            },
+                        modifier = Modifier.size(12.dp),
+                    )
+                }
+                Box(
+                    modifier =
+                        Modifier
+                            .clip(CircleShape)
                             .clickable(onClick = onToggleRead)
                             .padding(6.dp),
                 ) {
@@ -634,6 +801,32 @@ private fun RssArticleCard(
                         contentDescription = "Save to bookmarks",
                         tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
                         modifier = Modifier.size(12.dp),
+                    )
+                }
+            }
+
+            if (!digestReason.isNullOrBlank()) {
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color =
+                        if (isExplorePick) {
+                            MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.65f)
+                        } else {
+                            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+                        },
+                ) {
+                    Text(
+                        text = digestReason,
+                        style = MaterialTheme.typography.labelSmall,
+                        color =
+                            if (isExplorePick) {
+                                MaterialTheme.colorScheme.onTertiaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.onPrimaryContainer
+                            },
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
                     )
                 }
             }

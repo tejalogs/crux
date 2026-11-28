@@ -63,6 +63,7 @@ internal class RssDatabase(
         db.execSQL("CREATE INDEX IF NOT EXISTS idx_rss_articles_published ON rss_articles(published_at DESC)")
         db.execSQL("CREATE INDEX IF NOT EXISTS idx_rss_articles_feed_pub ON rss_articles(feed_id, published_at DESC)")
         db.execSQL("CREATE INDEX IF NOT EXISTS idx_rss_articles_link ON rss_articles(link)")
+        createSignalsTable(db)
     }
 
     override fun onUpgrade(
@@ -70,7 +71,23 @@ internal class RssDatabase(
         oldVersion: Int,
         newVersion: Int,
     ) {
-        // Initial version 1.
+        if (oldVersion < 2) {
+            createSignalsTable(db)
+        }
+    }
+
+    private fun createSignalsTable(db: SQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS rss_signals (
+                article_id TEXT NOT NULL,
+                signal_type TEXT NOT NULL,
+                created_at INTEGER NOT NULL,
+                PRIMARY KEY (article_id, signal_type)
+            )
+            """.trimIndent(),
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_rss_signals_created ON rss_signals(created_at DESC)")
     }
 
     fun getAllFeeds(): List<RssFeed> {
@@ -377,6 +394,58 @@ internal class RssDatabase(
         writableDatabase.update("rss_feeds", cv, null, null)
     }
 
+    fun recordSignal(
+        articleId: String,
+        signalType: RssSignalType,
+        createdAt: Long = System.currentTimeMillis(),
+    ) {
+        val db = writableDatabase
+        // Explicit positive/negative reactions are mutually exclusive per article.
+        if (signalType == RssSignalType.MORE_LIKE_THIS) {
+            db.delete("rss_signals", "article_id = ? AND signal_type = ?", arrayOf(articleId, RssSignalType.LESS_LIKE_THIS.name))
+        } else if (signalType == RssSignalType.LESS_LIKE_THIS) {
+            db.delete("rss_signals", "article_id = ? AND signal_type = ?", arrayOf(articleId, RssSignalType.MORE_LIKE_THIS.name))
+        }
+        val cv =
+            ContentValues().apply {
+                put("article_id", articleId)
+                put("signal_type", signalType.name)
+                put("created_at", createdAt)
+            }
+        db.insertWithOnConflict("rss_signals", null, cv, SQLiteDatabase.CONFLICT_REPLACE)
+    }
+
+    fun removeSignal(
+        articleId: String,
+        signalType: RssSignalType,
+    ) {
+        writableDatabase.delete(
+            "rss_signals",
+            "article_id = ? AND signal_type = ?",
+            arrayOf(articleId, signalType.name),
+        )
+    }
+
+    fun getAllSignals(limit: Int = 1000): List<RssArticleSignal> {
+        val out = mutableListOf<RssArticleSignal>()
+        readableDatabase
+            .rawQuery(
+                "SELECT article_id, signal_type, created_at FROM rss_signals ORDER BY created_at DESC LIMIT ?",
+                arrayOf(limit.toString()),
+            ).use { c ->
+                while (c.moveToNext()) {
+                    val type = RssSignalType.fromStored(c.getString(1)) ?: continue
+                    out +=
+                        RssArticleSignal(
+                            articleId = c.getString(0),
+                            type = type,
+                            createdAt = c.getLong(2),
+                        )
+                }
+            }
+        return out
+    }
+
     fun pruneArticlesOlderThan(cutoffEpochMs: Long): Int =
         writableDatabase.delete(
             "rss_articles",
@@ -386,13 +455,13 @@ internal class RssDatabase(
 
     companion object {
         internal const val DB_NAME = "crux_rss.db"
-        private const val DB_VERSION = 1
+        private const val DB_VERSION = 2
         private const val MAX_ARTICLES_PER_FEED = 150
     }
 }
 
 /**
- * One-time migration from Flare's legacy Room3 `app.db` (`DbRssSources`) into [RssDatabase],
+ * One-time migration from Crux v1's legacy Room3 `app.db` (`DbRssSources`) into [RssDatabase],
  * so existing users upgrading from v1.0.16 keep every subscribed RSS feed automatically.
  * Brand-new installs with no legacy feeds receive [CuratedRssDirectory.starterFeeds].
  */

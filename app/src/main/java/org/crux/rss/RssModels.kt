@@ -307,6 +307,49 @@ internal object CuratedRssDirectory {
                         ),
                     ),
             ),
+            Category(
+                name = "Dharma & Indian Tradition",
+                description = "Vedanta, Bhagavad Gita, Sanskrit, daily sadhana, and Indian knowledge systems",
+                feeds =
+                    listOf(
+                        CuratedFeed(
+                            title = "Hinduism Today",
+                            url = "https://www.hinduismtoday.com/feed/",
+                            description = "Hindu traditions, home shrines, festivals, dharmic living, and heritage",
+                            category = "Dharma & Indian Tradition",
+                        ),
+                        CuratedFeed(
+                            title = "Arsha Bodha Center",
+                            url = "https://arshabodha.org/feed/",
+                            description = "Vedanta, Bhagavad Gita, Sanskrit, and daily meditation practice",
+                            category = "Dharma & Indian Tradition",
+                        ),
+                        CuratedFeed(
+                            title = "Vedanta Society of Southern California",
+                            url = "https://vedanta.org/feed/",
+                            description = "Essays and discourses on Vedanta, Upanishads, and spiritual discipline",
+                            category = "Dharma & Indian Tradition",
+                        ),
+                        CuratedFeed(
+                            title = "Indica Today",
+                            url = "https://www.indica.today/feed/",
+                            description = "Indic knowledge systems, classical philosophy, temples, and cultural essays",
+                            category = "Dharma & Indian Tradition",
+                        ),
+                        CuratedFeed(
+                            title = "Prekshaa",
+                            url = "https://www.prekshaa.in/feed",
+                            description = "Classical Indian literature, Sanskrit aesthetics, philosophy, and arts",
+                            category = "Dharma & Indian Tradition",
+                        ),
+                        CuratedFeed(
+                            title = "India Spirituality",
+                            url = "https://indiaspirituality.blogspot.com/feeds/posts/default",
+                            description = "Advaita Vedanta, Upanishads, Sanskrit resources, and scriptural study",
+                            category = "Dharma & Indian Tradition",
+                        ),
+                    ),
+            ),
         )
 
     val allFeeds: List<CuratedFeed> = categories.flatMap { it.feeds }

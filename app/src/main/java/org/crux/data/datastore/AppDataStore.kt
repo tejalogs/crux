@@ -22,7 +22,7 @@ internal class AppDataStore(
         CredentialCipher(fileStorage)
     }
 
-    val flareDataStore: DataStore<CruxConfig> by lazy {
+    val cruxDataStore: DataStore<CruxConfig> by lazy {
         createDataStore(
             name = "crux_config.pb",
             serializer = protobufSerializer(CruxConfig()),
