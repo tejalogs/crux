@@ -1,0 +1,5 @@
+Crux 2.0.3: smoother scrolling
+- X no longer jumps while you scroll: ads are hidden from the moment they load instead of flickering in and out
+- The dock slides back in without a stutter when you scroll up
+- Ads and suggestions are never hidden while your finger is on the screen or while the post is in view, so feeds stop jumping
+- Less work on every scroll frame on LinkedIn
