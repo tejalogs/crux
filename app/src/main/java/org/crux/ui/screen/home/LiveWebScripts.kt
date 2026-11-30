@@ -396,6 +396,35 @@ private const val X_UPSELL_KEEP_JS =
         "(!!document.querySelector('[data-testid=\"UserName\"]')&&!b.closest('nav,[role=\"navigation\"]')&&" +
         "!/\\/i\\/premium|premium_sign_up|\\/i\\/verified/i.test(b.getAttribute('href')||''))"
 
+/**
+ * When a reply is opened on its own page, X scrolls the reply to the top and leaves the post it
+ * answers just above the screen, so it looks as if there were none. Once per opened post, while the
+ * reply still sits where X put it (the person has not scrolled yet), this scrolls back up just far
+ * enough to show the post right above it under X's top bar. Display only: it never taps anything.
+ */
+internal const val X_SHOW_PARENT_JS: String =
+    """
+    try{
+      var xpId=postDetailId();
+      if(xpId&&keep.xParentFor!==location.pathname){
+        var xpOpen=document.querySelector('article[tabindex="-1"]');
+        var xpCell=xpOpen&&xpOpen.closest('div[data-testid="cellInnerDiv"]');
+        if(xpCell){
+          keep.xParentFor=location.pathname;
+          var xpPrev=xpCell.previousElementSibling;
+          while(xpPrev&&xpPrev.getBoundingClientRect().height<2)xpPrev=xpPrev.previousElementSibling;
+          var xpBar=document.querySelector('[data-testid="TopNavBar"]')||document.querySelector('header[role="banner"]');
+          var xpTop=xpBar?Math.max(0,Math.round(xpBar.getBoundingClientRect().bottom)):53;
+          var xpOpenTop=xpCell.getBoundingClientRect().top;
+          var xpPr=xpPrev&&xpPrev.querySelector('article')?xpPrev.getBoundingClientRect():null;
+          if(xpPr&&xpOpenTop>=xpTop-8&&xpOpenTop<=xpTop+160&&xpPr.top<xpTop){
+            window.scrollBy(0,Math.round(xpPr.top-xpTop));
+          }
+        }
+      }
+    }catch(e){}
+    """
+
 private val X_PROFILE =
     SiteScriptProfile(
         postSelector = "article[data-testid=\"tweet\"]",
@@ -1167,8 +1196,10 @@ internal val SiteTweak.rule: TweakRule
             }
 
             SiteTweak.XDiscoverMore -> {
+                // Both tidy a post's own page: strangers' posts go after the replies, and an opened
+                // reply shows the post it answers instead of leaving it just above the screen.
                 TweakRule(
-                    js = X_DISCOVER_MORE_JS,
+                    js = X_DISCOVER_MORE_JS + "\n" + X_SHOW_PARENT_JS.trimIndent(),
                 )
             }
 

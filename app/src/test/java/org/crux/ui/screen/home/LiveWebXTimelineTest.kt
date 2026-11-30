@@ -35,6 +35,17 @@ class LiveWebXTimelineTest {
     }
 
     @Test
+    fun anOpenedReplyShowsThePostItAnswers() {
+        assertTrue("part of the post-page tidy-up", SiteTweak.XDiscoverMore.rule.js.contains(X_SHOW_PARENT_JS.trimIndent()))
+        val noDiscover = requireNotNull(buildSiteScript(LiveWebSite.X, SiteTweak.forSite(LiveWebSite.X).toSet() - SiteTweak.XDiscoverMore))
+        assertFalse("off with the tweak", noDiscover.contains("keep.xParentFor"))
+        assertTrue("only on a post's own page, once per post", all.contains("if(xpId&&keep.xParentFor!==location.pathname){"))
+        assertTrue("only while the reply is still where X put it", all.contains("xpOpenTop>=xpTop-8&&xpOpenTop<=xpTop+160"))
+        assertTrue("only when there is a post above it", all.contains("xpPrev.querySelector('article')"))
+        assertFalse("display only: nothing is clicked", X_SHOW_PARENT_JS.contains(".click("))
+    }
+
+    @Test
     fun anAdCellNeverDependsOnTheImpressionPixels() {
         // X removes and re-adds the impression pixels while an ad is on screen. A rule keyed on them
         // flipped the cell between 1px and full height and X corrected the scroll each time.
@@ -207,7 +218,7 @@ class LiveWebXTimelineTest {
         assertTrue("never a heading inside a post", js.contains("if(h.closest('article'))continue;"))
         assertTrue("the heading's cell goes first", js.contains("if(hc.querySelector('input,form,textarea')||!hide(hc,false))continue;"))
         assertTrue(js.contains("for(var n=c.nextElementSibling;n&&n.matches&&n.matches(cs);n=n.nextElementSibling){"))
-        assertFalse("the replies above stay", js.contains("previousElementSibling"))
+        assertFalse("the replies above stay (the show-parent part only reads the cell above)", X_DISCOVER_MORE_JS.contains("previousElementSibling"))
         assertTrue("one post per cell, never a cell with two posts", js.contains("}else if(posts>1)break;"))
         assertTrue(
             "a field, a separator or a button outside a post ends the run",
