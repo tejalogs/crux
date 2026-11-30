@@ -1,0 +1,2 @@
+Crux 2.0.4
+- X: opening a reply now shows the post it answers right above it, instead of leaving it just off the top of the screen
