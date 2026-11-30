@@ -1,13 +1,8 @@
 package org.crux
 
 import android.app.Activity
-import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
-import android.net.ConnectivityManager
-import android.net.Network
-import android.net.NetworkCapabilities
-import android.net.NetworkRequest
 import android.os.Build
 import android.os.Bundle
 import android.view.WindowManager
@@ -35,8 +30,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.lifecycleScope
-import kotlinx.coroutines.channels.awaitClose
-import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -45,7 +38,6 @@ import org.crux.common.AndroidDownloadManager
 import org.crux.common.ProvideAndroidMediaSavePicker
 import org.crux.data.privacy.PrivacySettingsRepository
 import org.crux.ui.AppContainer
-import org.crux.ui.component.platform.LocalWifiState
 import org.crux.ui.lock.AppLock
 import org.crux.ui.lock.AppLockCoverWindow
 import org.crux.ui.lock.deviceCredentialIntent
@@ -62,9 +54,6 @@ class MainActivity : ComponentActivity() {
     private var keepSplashOnScreen = true
     private val downloadManager by inject<AndroidDownloadManager>()
     private val privacySettingsRepository by inject<PrivacySettingsRepository>()
-    private val wifiStateFlow by lazy {
-        observeWifiStateAsFlow()
-    }
 
     private var osNightModeMask: Int = Configuration.UI_MODE_NIGHT_UNDEFINED
     private var isOsDarkTheme by mutableStateOf(false)
@@ -98,7 +87,6 @@ class MainActivity : ComponentActivity() {
         observeSecureWindow()
         observeRecentsPreview()
         setContent {
-            val wifiState by wifiStateFlow.collectAsState(false)
             val privacySettings by privacySettingsRepository.settings().collectAsState()
             val isPrivacyLoaded by privacySettingsRepository.isLoaded.collectAsState()
             val requiresLock = privacySettings.requireAppLock
@@ -120,7 +108,6 @@ class MainActivity : ComponentActivity() {
             }
 
             CompositionLocalProvider(
-                LocalWifiState provides wifiState,
                 LocalSystemDarkTheme provides isOsDarkTheme,
             ) {
                 ProvideAndroidMediaSavePicker {
@@ -267,30 +254,3 @@ class MainActivity : ComponentActivity() {
         downloadManager.onPause()
     }
 }
-
-private fun Context.observeWifiStateAsFlow() =
-    callbackFlow {
-        val connectivityManager =
-            getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
-        val networkRequest =
-            NetworkRequest
-                .Builder()
-                .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
-                .build()
-        val networkCallback =
-            object : ConnectivityManager.NetworkCallback() {
-                override fun onCapabilitiesChanged(
-                    network: Network,
-                    networkCapabilities: NetworkCapabilities,
-                ) {
-                    trySend(networkCapabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI))
-                }
-            }
-        connectivityManager.registerNetworkCallback(networkRequest, networkCallback)
-        val currentNetwork = connectivityManager.activeNetwork
-        val caps = connectivityManager.getNetworkCapabilities(currentNetwork)
-        trySend(caps?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true)
-        awaitClose {
-            connectivityManager.unregisterNetworkCallback(networkCallback)
-        }
-    }

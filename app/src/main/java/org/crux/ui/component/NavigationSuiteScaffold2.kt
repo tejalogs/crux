@@ -7,12 +7,13 @@ import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.interaction.Interaction
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -76,6 +77,7 @@ import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.collection.MutableVector
 import androidx.compose.runtime.collection.mutableVectorOf
@@ -90,10 +92,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -111,7 +117,10 @@ import org.crux.ui.theme.segmentedShapes2
 import soup.compose.material.motion.animation.materialElevationScaleIn
 import soup.compose.material.motion.animation.materialElevationScaleOut
 
-val LocalBottomBarHeight = androidx.compose.runtime.staticCompositionLocalOf<Dp> { 0.dp }
+// Dynamic, not static: the height changes whenever a live tab hides or brings back the dock on
+// scroll. A static local would recompose everything under the scaffold (every live tab) with
+// skipping turned off; a dynamic one recomposes only the screens that read it (CruxScaffold).
+val LocalBottomBarHeight = androidx.compose.runtime.compositionLocalOf<Dp> { 0.dp }
 val LocalBottomBarShowing = androidx.compose.runtime.staticCompositionLocalOf<Boolean> { false }
 
 /**
@@ -222,7 +231,9 @@ fun NavigationSuiteScaffold2(
     showFab: Boolean = true,
     keepBottomBarVisible: Boolean = false,
     // Overrides when the phone bottom bar shows; by default it shows while one of its items is selected.
-    bottomBarVisible: Boolean? = null,
+    // A lambda so that state it reads (the live tab's scroll-collapsed dock) is read here, near the
+    // dock, and a change recomposes the dock rather than the caller.
+    bottomBarVisible: (() -> Boolean)? = null,
     onFabClicked: () -> Unit = {},
     layoutType: NavigationSuiteType =
         NavigationSuiteScaffoldDefaults.calculateFromAdaptiveInfo(currentWindowAdaptiveInfoV2()),
@@ -328,7 +339,7 @@ fun NavigationSuiteScaffold2(
         val showBottomBar =
             layoutType == NavigationSuiteType.NavigationBar &&
                 (
-                    bottomBarVisible
+                    bottomBarVisible?.invoke()
                         ?: scope.itemList.any { item -> item is NavigationSuiteItem.DefaultItem && item.selected }
                 )
         val hasAccessoryItem =
@@ -416,21 +427,19 @@ fun NavigationSuiteScaffold2(
             Box {
                 CompositionLocalProvider(
                     LocalBottomBarHeight provides
-                        if (showBottomBar) {
-                            when (bottomBarStyle) {
-                                BottomBarStyle.Floating -> effectiveBarHeight + 16.dp
-                                BottomBarStyle.Classic -> effectiveBarHeight + 8.dp
-                            }
-                        } else {
-                            0.dp
-                        } +
-                        with(LocalDensity.current) {
-                            WindowInsets.systemBars
-                                .only(
-                                    WindowInsetsSides.Bottom,
-                                ).getBottom(this)
-                                .toDp()
-                        },
+                        bottomBarContentInset(
+                            showBottomBar = showBottomBar,
+                            style = bottomBarStyle,
+                            barHeight = effectiveBarHeight,
+                            systemBarBottom =
+                                with(LocalDensity.current) {
+                                    WindowInsets.systemBars
+                                        .only(
+                                            WindowInsetsSides.Bottom,
+                                        ).getBottom(this)
+                                        .toDp()
+                                },
+                        ),
                     LocalBottomBarShowing provides (layoutType == NavigationSuiteType.NavigationBar),
                 ) {
                     content.invoke()
@@ -481,62 +490,66 @@ fun NavigationSuiteScaffold2(
                 ) {
                 }
 
-                androidx.compose.animation.AnimatedVisibility(
-                    showBottomBar &&
-                        (
-                            bottomBarState != BottomBarState.FloatingHidden &&
-                                bottomBarState != BottomBarState.ClassicHidden
-                        ),
-                    enter = slideInVertically { it },
-                    exit = slideOutVertically { it },
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .align(Alignment.BottomCenter),
-                ) {
-                    Box(
+                // A hidden state only slides the kept dock away; the bar inside keeps its shown
+                // look, so hiding never swaps (and so never disposes and rebuilds) the bar itself.
+                val dockShownState = bottomBarState.shownLook()
+                if (layoutType == NavigationSuiteType.NavigationBar) {
+                    KeptDock(
+                        visible =
+                            showBottomBar &&
+                                (
+                                    bottomBarState != BottomBarState.FloatingHidden &&
+                                        bottomBarState != BottomBarState.ClassicHidden
+                                ),
                         modifier =
                             Modifier
-                                .fillMaxWidth(),
+                                .fillMaxWidth()
+                                .align(Alignment.BottomCenter),
                     ) {
-                        SharedTransitionLayout(
-                            modifier = Modifier.align(Alignment.BottomStart),
-                        ) {
-                            AnimatedContent(
-                                bottomBarState,
-                            ) { bottomBarState ->
-                                BottomBar(
-                                    state = bottomBarState,
-                                    provider = scope,
-                                    showFab = showFab,
-                                    animatedVisibilityScope = this@AnimatedContent,
-                                    showBottomBarLabels = showBottomBarLabels,
-                                )
-                            }
-                        }
-                        androidx.compose.animation.AnimatedVisibility(
-                            showFab,
+                        Box(
                             modifier =
-                                Modifier.align(Alignment.BottomEnd),
-                            enter =
-                                materialElevationScaleIn(
-                                    initialAlpha = 0f,
-                                ),
-                            exit =
-                                materialElevationScaleOut(
-                                    targetAlpha = 0f,
-                                ),
+                                Modifier
+                                    .fillMaxWidth(),
                         ) {
-                            SharedTransitionLayout {
+                            SharedTransitionLayout(
+                                modifier = Modifier.align(Alignment.BottomStart),
+                            ) {
                                 AnimatedContent(
-                                    bottomBarState,
+                                    dockShownState,
                                 ) { bottomBarState ->
-                                    BottomFab(
+                                    BottomBar(
                                         state = bottomBarState,
-                                        bottomBarHeight = bottomBarHeight,
+                                        provider = scope,
+                                        showFab = showFab,
                                         animatedVisibilityScope = this@AnimatedContent,
-                                        onFabClicked = onFabClicked,
+                                        showBottomBarLabels = showBottomBarLabels,
                                     )
+                                }
+                            }
+                            androidx.compose.animation.AnimatedVisibility(
+                                showFab,
+                                modifier =
+                                    Modifier.align(Alignment.BottomEnd),
+                                enter =
+                                    materialElevationScaleIn(
+                                        initialAlpha = 0f,
+                                    ),
+                                exit =
+                                    materialElevationScaleOut(
+                                        targetAlpha = 0f,
+                                    ),
+                            ) {
+                                SharedTransitionLayout {
+                                    AnimatedContent(
+                                        dockShownState,
+                                    ) { bottomBarState ->
+                                        BottomFab(
+                                            state = bottomBarState,
+                                            bottomBarHeight = bottomBarHeight,
+                                            animatedVisibilityScope = this@AnimatedContent,
+                                            onFabClicked = onFabClicked,
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -545,6 +558,86 @@ fun NavigationSuiteScaffold2(
             }
         }
     }
+}
+
+/** Plain holders: nothing has to recompose when either flips. */
+private class ShownLatch {
+    // Set once the dock has been shown.
+    var shown: Boolean = false
+
+    // Keyboard or D-pad focus is on something in the dock.
+    var focused: Boolean = false
+}
+
+/**
+ * The phone dock, kept composed once it has been shown and slid in and out in the draw phase.
+ *
+ * Built through AnimatedVisibility, the dock was disposed on every hide and composed and drawn from
+ * scratch on every reveal: 25 to 45 ms of UI thread on a release build (measured on the phone in Nov
+ * 2026), a hitch each time a live tab brought the dock back as the person scrolled up. Kept here, a
+ * reveal only animates a layer offset. While hidden it sits below the screen, so a tap cannot reach
+ * it, and it is left out of accessibility and keyboard focus, as a disposed dock was.
+ */
+@Composable
+private fun KeptDock(
+    visible: Boolean,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    // Read only inside the layer block below, so the slide runs without recomposition.
+    val progress =
+        animateFloatAsState(
+            targetValue = if (visible) 1f else 0f,
+            animationSpec = spring(stiffness = Spring.StiffnessMediumLow, visibilityThreshold = DOCK_SLIDE_THRESHOLD),
+            label = "dock",
+        )
+    val latch = remember { ShownLatch() }
+    val focusManager = LocalFocusManager.current
+    // A disposed dock dropped keyboard focus with it; a kept one has to let go when it hides.
+    LaunchedEffect(visible) {
+        if (!visible && latch.focused) focusManager.clearFocus()
+    }
+    if (visible) latch.shown = true
+    // Never shown yet (a screen that starts with the dock hidden): nothing to keep.
+    if (!latch.shown) return
+    Box(
+        modifier =
+            modifier
+                .graphicsLayer {
+                    val p = progress.value
+                    translationY = size.height * (1f - p)
+                    alpha = if (p <= 0f) 0f else 1f
+                }.onFocusChanged { latch.focused = it.hasFocus }
+                .focusProperties { if (!visible) onEnter = { cancelFocusChange() } }
+                .focusGroup()
+                .then(if (visible) Modifier else Modifier.clearAndSetSemantics { }),
+    ) {
+        content()
+    }
+}
+
+private const val DOCK_SLIDE_THRESHOLD = 0.001f
+
+/**
+ * The bottom space screens under the scaffold leave for the bar ([LocalBottomBarHeight]): the bar
+ * and its margin while it is shown, plus the system bar, which is always there.
+ */
+internal fun bottomBarContentInset(
+    showBottomBar: Boolean,
+    style: BottomBarStyle,
+    barHeight: Dp,
+    systemBarBottom: Dp,
+): Dp {
+    val bar =
+        if (showBottomBar) {
+            when (style) {
+                BottomBarStyle.Floating -> barHeight + 16.dp
+                BottomBarStyle.Classic -> barHeight + 8.dp
+            }
+        } else {
+            0.dp
+        }
+    return bar + systemBarBottom
 }
 
 // Floating dock and compose FAB share one height so their edges line up.
@@ -560,6 +653,14 @@ enum class BottomBarState {
     ClassicNormal,
     ClassicHidden,
 }
+
+/** The look the bar keeps while it slides away: a hidden state draws as its shown one. */
+internal fun BottomBarState.shownLook(): BottomBarState =
+    when (this) {
+        BottomBarState.FloatingHidden -> BottomBarState.FloatingNormal
+        BottomBarState.ClassicHidden -> BottomBarState.ClassicNormal
+        else -> this
+    }
 
 @OptIn(ExperimentalSharedTransitionApi::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable

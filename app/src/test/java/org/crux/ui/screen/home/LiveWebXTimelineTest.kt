@@ -17,12 +17,31 @@ class LiveWebXTimelineTest {
     // Promoted posts
 
     @Test
-    fun placementTrackingIsNeverAnAdMarker() {
+    fun placementTrackingMarksAnAdOnlyWhenItWrapsTheWholeArticle() {
+        // Organic videos and profile buttons carry placementTracking inside the article: a bare
+        // :has(placementTracking) hid real posts. Only the wrapper around the article is an ad.
+        val wrapper = "[data-testid=\"placementTracking\"] > article"
         SiteTweak.forSite(LiveWebSite.X).forEach { tweak ->
-            tweak.rule.css.forEach { assertFalse("$tweak: $it", it.contains("placementTracking")) }
+            tweak.rule.css.forEach { css ->
+                assertEquals(
+                    "$tweak: $css",
+                    css.split("placementTracking").size - 1,
+                    css.split(wrapper).size - 1,
+                )
+            }
         }
-        assertFalse(all.contains("placementTracking"))
+        assertFalse(all.contains(":has([data-testid=\\\"placementTracking\\\"])"))
         assertEquals(listOf("Ad", "Promoted"), SiteTweak.XPromoted.rule.postLabels)
+    }
+
+    @Test
+    fun anAdCellNeverDependsOnTheImpressionPixels() {
+        // X removes and re-adds the impression pixels while an ad is on screen. A rule keyed on them
+        // flipped the cell between 1px and full height and X corrected the scroll each time.
+        SiteTweak.forSite(LiveWebSite.X).forEach { tweak ->
+            tweak.rule.css.forEach { assertFalse("$tweak: $it", it.contains("impression-pixel")) }
+        }
+        assertFalse(all.contains("impression-pixel"))
     }
 
     @Test
@@ -69,10 +88,10 @@ class LiveWebXTimelineTest {
     }
 
     @Test
-    fun anAdThePersonOpenedIsNotHiddenByItsImpressionPixel() {
-        assertEquals(listOf(X_IMPRESSION_PIXEL_CELL), SiteTweak.XPromoted.rule.css)
-        assertTrue(X_IMPRESSION_PIXEL_CELL.contains(":has([data-testid=\"top-impression-pixel\"])"))
-        assertTrue("the opened post's cell is left", X_IMPRESSION_PIXEL_CELL.endsWith(":not(:has(article[tabindex=\"-1\"]))"))
+    fun anAdThePersonOpenedIsNotHiddenByItsWrapper() {
+        assertEquals(listOf(X_PROMOTED_CELL), SiteTweak.XPromoted.rule.css)
+        assertTrue(X_PROMOTED_CELL.startsWith("div[data-testid=\"cellInnerDiv\"]:has([data-testid=\"placementTracking\"] > article)"))
+        assertTrue("the opened post's cell is left", X_PROMOTED_CELL.endsWith(":not(:has(article[tabindex=\"-1\"]))"))
         val js = requireNotNull(buildSiteScript(LiveWebSite.X, setOf(SiteTweak.XPromoted)))
         assertTrue(
             "virtualized X cells and their inner wrapper collapse to 1px with overflow-anchor:none to prevent VirtualScroller scroll jumps",

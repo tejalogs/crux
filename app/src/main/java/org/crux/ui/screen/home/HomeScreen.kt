@@ -238,10 +238,14 @@ internal fun HomeScreen(afterInit: () -> Unit) {
                     showFab =
                         state.topLevelBackStack.takeSuccess()?.currentKey is Route.Home &&
                             !homeBottomBarAccessory.keepVisible,
-                    bottomBarVisible =
+                    // A lambda the scaffold reads, not a value read here: a live tab flips the dock on
+                    // every change of scroll direction, and reading it here would restart all of
+                    // HomeScreen. Read inside the scaffold, only the dock follows it.
+                    bottomBarVisible = {
                         tabs.any { it.route == currentTopKey } &&
                             !isImeVisible &&
-                            (!homeBottomBarAccessory.keepVisible || homeBottomBarAccessory.webDockExpanded),
+                            homeBottomBarAccessory.liveDockShown
+                    },
                     keepBottomBarVisible = homeBottomBarAccessory.keepVisible,
                     onFabClicked = {
                         state.navigate(Route.CruxCompose())

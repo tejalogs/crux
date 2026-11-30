@@ -7,7 +7,6 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.ExperimentalMediaQueryApi
 import androidx.compose.ui.derivedMediaQuery
 import androidx.compose.ui.unit.Dp
@@ -23,11 +22,6 @@ public enum class WindowSizeClass { Compact, Medium, Expanded, Large, ExtraLarge
 public val LocalWindowSizeClass: ProvidableCompositionLocal<WindowSizeClass> =
     compositionLocalOf {
         WindowSizeClass.Compact
-    }
-
-public val LocalWifiState: ProvidableCompositionLocal<Boolean> =
-    staticCompositionLocalOf {
-        false
     }
 
 @OptIn(ExperimentalMediaQueryApi::class)

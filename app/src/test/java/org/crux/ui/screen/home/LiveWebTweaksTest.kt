@@ -100,8 +100,9 @@ class LiveWebTweaksTest {
     @Test
     fun xScriptFollowsTheToggles() {
         val all = defaultScript(LiveWebSite.X)
-        assertFalse("placementTracking is structural (videos, profile buttons), never an ad marker", all.contains("placementTracking"))
-        assertTrue(all.contains("top-impression-pixel"))
+        assertFalse("a bare placementTracking is structural (videos, profile buttons), never an ad marker", all.contains(":has([data-testid=\\\"placementTracking\\\"])"))
+        assertTrue("an ad is the article inside placementTracking", all.contains("[data-testid=\\\"placementTracking\\\"] > article"))
+        assertFalse("impression pixels come and go while an ad is on screen", all.contains("impression-pixel"))
         assertTrue(all.contains("Who to follow"))
         assertTrue("Discover more is on by default", all.contains("Discover more"))
         assertTrue(all.contains("data-testid=\\\"trend\\\""))
@@ -117,7 +118,7 @@ class LiveWebTweaksTest {
         val noGrok = script(LiveWebSite.X, SiteWebSettings.defaultsFor(LiveWebSite.X).tweaks - SiteTweak.XPremiumGrok)
         assertFalse(noGrok.contains("Grok"))
         assertFalse(noGrok.contains("premium_sign_up"))
-        assertTrue(noGrok.contains("top-impression-pixel"))
+        assertTrue(noGrok.contains("[data-testid=\\\"placementTracking\\\"] > article"))
 
         val noDiscover = script(LiveWebSite.X, SiteWebSettings.defaultsFor(LiveWebSite.X).tweaks - SiteTweak.XDiscoverMore)
         assertFalse(noDiscover.contains("Discover more"))
@@ -1021,6 +1022,9 @@ class LiveWebTweaksTest {
             assertTrue("element scrolls are heard in the capture phase", js.contains("document.addEventListener('scroll',function(ev){"))
             assertTrue("leaving the top turns refresh off at once", js.contains("ptrRemember(t);postPtr(false);return;}"))
             assertTrue("returning to top is checked once a frame", js.contains("ptrRaf=nFrame(function(){"))
+            assertTrue("leaving the top is checked on every scroll event", js.contains("if(lastPtrState===false){"))
+            assertTrue("once off, the way back to the top waits for scrolling to settle", js.contains("var PTR_SETTLE_MS=$ENGINE_PTR_SETTLE_MS;"))
+            assertTrue(js.contains("var wait=PTR_SETTLE_MS-(Date.now()-lastScroll);"))
             assertTrue("only posts on change", js.contains("if(lastPtrState===allow)return;"))
             assertTrue(js.contains(bridgePtrMessage(allow = false)))
             assertTrue(js.contains(bridgePtrMessage(allow = true)))

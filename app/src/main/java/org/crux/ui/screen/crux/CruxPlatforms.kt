@@ -1,5 +1,6 @@
 package org.crux.ui.screen.crux
 
+import android.content.Context
 import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
@@ -24,6 +25,7 @@ import compose.icons.fontawesomeicons.brands.Mastodon
 import compose.icons.fontawesomeicons.brands.RedditAlien
 import compose.icons.fontawesomeicons.brands.XTwitter
 import compose.icons.fontawesomeicons.solid.SquareRss
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import org.crux.R
@@ -202,7 +204,11 @@ internal class CruxConnectionsState(
     fun refresh() = onRefresh()
 }
 
-private data class StoredConnections(
+/**
+ * The stored choices the connections state is built from. A key of the shared state's remember, so it
+ * must compare by value: every AppSettings change re-emits it, and only a real change may rebuild.
+ */
+internal data class StoredConnections(
     val loaded: Boolean,
     val onboardingCompleted: Boolean,
     val platforms: List<String>,
@@ -254,7 +260,36 @@ internal fun rememberCruxConnectionsState(): CruxConnectionsState {
     val refresh = remember { { signedIn = readSignedInPlatforms() } }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { refresh() }
 
-    val enabled = remember(stored.platforms) { CruxPlatform.entries.filter { it.name in stored.platforms } }
+    // One object until what it shows changes. HomeScreen shares it through a static
+    // CompositionLocal, and a new object there recomposes the whole home tree, live tabs included,
+    // with skipping turned off. So a recomposition for anything else (the dock hiding on scroll, an
+    // unrelated AppSettings change) must hand back the same object. The keys are everything the
+    // state and its actions read; StoredConnections and the signed-in set compare by value.
+    return remember(stored, signedIn, settingsRepository, scope, context) {
+        cruxConnectionsState(
+            stored = stored,
+            signedIn = signedIn,
+            settingsRepository = settingsRepository,
+            scope = scope,
+            context = context,
+            refresh = refresh,
+        )
+    }
+}
+
+/** The platforms the person chose, always in [CruxPlatform] order; names no platform has are dropped. */
+internal fun enabledCruxPlatforms(storedNames: List<String>): List<CruxPlatform> = CruxPlatform.entries.filter { it.name in storedNames }
+
+/** Builds the state and its actions for one set of stored choices and signed-in sites. */
+private fun cruxConnectionsState(
+    stored: StoredConnections,
+    signedIn: Set<CruxPlatform>,
+    settingsRepository: SettingsRepository,
+    scope: CoroutineScope,
+    context: Context,
+    refresh: () -> Unit,
+): CruxConnectionsState {
+    val enabled = enabledCruxPlatforms(stored.platforms)
 
     fun persist(
         platforms: List<CruxPlatform>,

@@ -795,11 +795,20 @@ internal const val X_PREMIUM_LINK_SELECTOR: String =
         "a[aria-label=\"Get Premium\"],[data-testid=\"premium-signup-tab\"]"
 
 /**
- * A cell X marks with its ad impression pixel, unless it holds the post opened on its own page
- * (X renders that one with tabindex -1), so an ad the person opened stays readable.
+ * A timeline cell that holds an ad: X wraps a promoted post's whole article in its placementTracking
+ * element, while on an organic post placementTracking sits inside the article around a video or
+ * button, never around the article itself. The wrapper is there when the cell mounts and stays for
+ * the cell's life, so the cell is 1px from its first layout and X never sees its height change.
+ *
+ * Never key this on the impression pixels: X removes and re-adds them while the ad is on screen,
+ * so a :has() on a pixel flips the cell between 1px and full height, and X moves every later row
+ * and corrects the scroll position each time (the scroll jump measured on the phone in Nov 2026).
+ *
+ * The post opened on its own page (X renders it with tabindex -1) is left, so an ad the person
+ * opened stays readable.
  */
-internal const val X_IMPRESSION_PIXEL_CELL: String =
-    "div[data-testid=\"cellInnerDiv\"]:has([data-testid=\"top-impression-pixel\"]):not(:has(article[tabindex=\"-1\"]))"
+internal const val X_PROMOTED_CELL: String =
+    "div[data-testid=\"cellInnerDiv\"]:has([data-testid=\"placementTracking\"] > article):not(:has(article[tabindex=\"-1\"]))"
 
 /**
  * Links to X Premium or verification outside the menus. Each goes only by itself, never inside a
@@ -1042,13 +1051,15 @@ internal val SiteTweak.rule: TweakRule
             }
 
             SiteTweak.XPromoted -> {
-                // Only X's own "Ad" / "Promoted" label marks an ad. placementTracking is a structural
-                // wrapper X also puts around organic video players and profile buttons, so it is
-                // never a marker. The label is never read from the post's text, author line, media,
-                // cards or polls (X_LABEL_EXCLUDE_SELECTOR), so a pre-roll badge inside an organic
-                // video cannot match, and the post opened on its own page is never hidden.
+                // An ad is a cell whose article sits directly inside X's placementTracking wrapper
+                // (X_PROMOTED_CELL). X also puts placementTracking around organic video players and
+                // profile buttons, but inside the article, so a bare placementTracking is never a
+                // marker. The "Ad" / "Promoted" label scan is the fallback; the label is never read
+                // from the post's text, author line, media, cards or polls (X_LABEL_EXCLUDE_SELECTOR),
+                // so a pre-roll badge inside an organic video cannot match, and the post opened on
+                // its own page is never hidden.
                 TweakRule(
-                    css = listOf(X_IMPRESSION_PIXEL_CELL),
+                    css = listOf(X_PROMOTED_CELL),
                     postLabels = listOf("Ad", "Promoted"),
                 )
             }
@@ -1650,6 +1661,31 @@ internal fun labelPattern(labels: List<String>): String {
     return "^[·•\\s]*(?:$body)[·•\\s]*$"
 }
 
+/**
+ * A finger with no touch event for this long counts as lifted, so a touchend the page never got
+ * cannot hold the engine's scans back for good.
+ */
+internal const val ENGINE_TOUCH_LOST_MS: Int = 2500
+
+/**
+ * How long after the person's last touch or wheel event a fling can still be coasting. Scroll
+ * events after that come from the page itself and no longer hold a scan back, so a page that keeps
+ * scrolling on its own is still scanned.
+ */
+internal const val ENGINE_FLING_MAX_MS: Int = 3000
+
+/**
+ * Once pull-to-refresh is off (the page is scrolled down), the way back to the top is checked only
+ * after scrolling has been still for this long, instead of on every scroll event.
+ */
+internal const val ENGINE_PTR_SETTLE_MS: Int = 150
+
+/**
+ * At most this many hides wait for their element to leave the screen. Beyond that an element is
+ * hidden at once, as every element was before hides could wait.
+ */
+internal const val ENGINE_PENDING_HIDES_MAX: Int = 32
+
 private val ENGINE_JS =
     """
     (function(){
@@ -1676,6 +1712,11 @@ private val ENGINE_JS =
       var keep={};
       // Elements the engine hid, so later scans skip them; nothing is written on the element.
       var hiddenEls=new WeakSet();
+      // Hides that wait for their element to leave the screen (see hide below). They already count
+      // as hidden for every scan; the set is bounded and drops an element once it is disconnected.
+      var pendingHides=new Set();
+      // Whether each waiting element may be a whole post, for the safety check run again before it hides.
+      var pendingAllow=new WeakMap();
       try{
     __INIT_JS__
       }catch(e){}
@@ -1728,6 +1769,9 @@ private val ENGINE_JS =
         return t==='INPUT'||t==='TEXTAREA'||t==='SELECT';
       };
       var lastScroll=0;
+      // The person's own input: whether a finger is on the screen, when the last touch or wheel
+      // event came, and the path of the page the last touch began on.
+      var touching=false,lastTouch=0,lastInput=0,touchedPath=null;
       var lastScan=0;
       var lastPtrState=null;
       var tapPost=null,tapAt=0;
@@ -1739,6 +1783,15 @@ private val ENGINE_JS =
       var shadowStyles=new WeakMap();
       var scannedPosts=new WeakMap();
       var markScroll=function(){lastScroll=Date.now()};
+      // touchstart and touchmove mean a finger is down; touchend and touchcancel lift it unless
+      // another finger stays. A touchmove also catches a finger whose touchstart was missed.
+      var markTouch=function(ev){
+        lastTouch=lastInput=Date.now();
+        var type=ev.type;
+        touching=type==='touchstart'||type==='touchmove'||!!(ev.touches&&ev.touches.length);
+        if(type==='touchstart')touchedPath=location.pathname||'';
+      };
+      var markWheel=function(){lastInput=Date.now()};
       // Pull-to-refresh bridge. Some sites scroll an inner element, not the document (LinkedIn's
       // feed scrolls main#workspace many levels above the post text), so the scroller is found on
       // the whole event path, through shadow roots, with no depth cap.
@@ -1823,21 +1876,45 @@ private val ENGINE_JS =
         // turns pull-to-refresh off at once, and it comes back on (once a frame) only when the
         // scrollers under the last touch, the remembered feed scrollers and the document are all at
         // the top again.
+        //
+        // Reading a scroller's position forces a layout when the page changed since the last frame,
+        // and LinkedIn's feed changes on nearly every frame of a scroll. So the move away from the top
+        // is checked on every event (pull-to-refresh must turn off at once), but once it is off, the
+        // way back to the top is checked only when scrolling settles, which is before the next pull.
+        var PTR_SETTLE_MS=$ENGINE_PTR_SETTLE_MS;
+        var ptrTarget=null,ptrSettling=false;
+        var ptrCheck=function(t){
+          var top=isDocScroller(t)?docTop():((t&&t.scrollTop)||0);
+          if(top>1){if(!isDocScroller(t)&&t&&t.nodeType===1)ptrRemember(t);postPtr(false);return;}
+          if(lastPtrState!==false||ptrBase!==true||ptrRaf)return;
+          ptrRaf=nFrame(function(){
+            ptrRaf=0;
+            try{if(ptrBase===true&&!isAuthPage()&&!isImmersive()&&ptrAtTop())postPtr(true);}catch(e){}
+          });
+        };
+        var ptrSettle=function(){
+          var wait=PTR_SETTLE_MS-(Date.now()-lastScroll);
+          if(wait>0){nLater(ptrSettle,wait);return}
+          ptrSettling=false;
+          try{if(ptrTarget&&ptrTarget.isConnected!==false)ptrCheck(ptrTarget);}catch(e){}
+        };
         document.addEventListener('scroll',function(ev){
           try{
-            var t=ev.target;
-            var top=isDocScroller(t)?docTop():((t&&t.scrollTop)||0);
-            if(top>1){if(!isDocScroller(t)&&t&&t.nodeType===1)ptrRemember(t);postPtr(false);return;}
-            if(lastPtrState!==false||ptrBase!==true||ptrRaf)return;
-            ptrRaf=nFrame(function(){
-              ptrRaf=0;
-              try{if(ptrBase===true&&!isAuthPage()&&!isImmersive()&&ptrAtTop())postPtr(true);}catch(e){}
-            });
+            if(lastPtrState===false){
+              ptrTarget=ev.target;
+              if(!ptrSettling){ptrSettling=true;nLater(ptrSettle,PTR_SETTLE_MS);}
+              return;
+            }
+            ptrCheck(ev.target);
           }catch(e){}
         },{capture:true,passive:true});
         window.addEventListener('scroll',markScroll,{capture:true,passive:true});
         window.addEventListener('touchmove',markScroll,{capture:true,passive:true});
         window.addEventListener('wheel',markScroll,{capture:true,passive:true});
+        ['touchstart','touchmove','touchend','touchcancel'].forEach(function(t){nListen.call(window,t,markTouch,{capture:true,passive:true});});
+        nListen.call(window,'wheel',markWheel,{capture:true,passive:true});
+        // A hide waiting for its element to leave the screen gets a scan once scrolling pauses.
+        nListen.call(window,'scroll',function(){if(pendingHides.size)schedule();},{capture:true,passive:true});
         window.addEventListener('focusout',function(){schedule();},{capture:true,passive:true});
         // :has() is left out where the WebView cannot parse it, so a click never throws into the
         // page's error reporters.
@@ -1925,6 +2002,62 @@ private val ENGINE_JS =
         if(u&&!el.querySelector('article'))return p+'|l:'+(u.getAttribute('href')||'');
         return '';
       };
+      // The next element out, crossing shadow roots.
+      var upOf=function(n){return n.parentElement||(n.getRootNode&&n.getRootNode().host)||null;};
+      // An element the person can scroll up and down right now.
+      var scrollsY=function(cs,n){return (cs.overflowY==='auto'||cs.overflowY==='scroll'||cs.overflowY==='overlay')&&n.scrollHeight>n.clientHeight;};
+      // A top bar, bottom sheet or prompt in a dialog, or in a fixed or sticky layer, stays where it
+      // is while the feed scrolls, so hiding it moves nothing the person is reading. The walk stops
+      // at the element's own scroll container: content inside a scroller moves with it, however the
+      // scroller itself is placed. LinkedIn's feed scrolls inside main#workspace, so a fixed shell
+      // around that scroller must never make a post on screen count as a layer.
+      var inLayer=function(e){
+        if(e.closest&&e.closest('[role=dialog],[role=alertdialog],[aria-modal="true"],dialog'))return true;
+        var own=getComputedStyle(e).position;
+        if(own==='fixed'||own==='sticky')return true;
+        for(var n=upOf(e);n&&n.nodeType===1&&n!==document.body&&n!==document.documentElement;n=upOf(n)){
+          var cs=getComputedStyle(n);
+          if(scrollsY(cs,n))return false;
+          if(cs.position==='fixed'||cs.position==='sticky')return true;
+        }
+        return false;
+      };
+      // Hiding an element in the page's flow moves everything after it. That is unseen while the
+      // element is fully below the screen, and while it is fully above, the browser's scroll
+      // anchoring keeps the view still (only X's stylesheet turns overflow-anchor off). One on
+      // screen would make the post being read jump, so it has to wait. It need not wait when it has
+      // no size (already display:none, say), sits in a layer (see inLayer), or the person has not
+      // touched this page yet (a new document, or a new path in a single-page site), so the first
+      // screen still loads as clean as before.
+      var movesView=function(e){
+        if(touchedPath!==(location.pathname||''))return false;
+        var r=e.getBoundingClientRect();
+        if(r.width<=0||r.height<=0)return false;
+        var vh=window.innerHeight||document.documentElement.clientHeight||0;
+        if(r.bottom<=0||r.top>=vh)return false;
+        return !inLayer(e);
+      };
+      var hideNow=function(e){
+        pendingHides.delete(e);
+        e.style.setProperty('display','none','important');
+      };
+      // Hides the waiting elements that have left the screen; a disconnected one is dropped. Every
+      // position is read before anything is hidden, so the flush forces layout only once.
+      var flushPending=function(){
+        if(!pendingHides.size)return;
+        var gone=[];
+        pendingHides.forEach(function(e){
+          if(!e.isConnected){pendingHides.delete(e);return;}
+          try{if(movesView(e))return;}catch(x){}
+          gone.push(e);
+        });
+        // The page may have changed the element since it was queued, so the safety checks run again;
+        // one that fails is left alone and forgotten, so a later scan can look at it afresh.
+        gone.forEach(function(e){
+          if(!canHide(e,pendingAllow.get(e))){pendingHides.delete(e);hiddenEls.delete(e);return;}
+          hideNow(e);
+        });
+      };
       var hide=function(e,allowPost){
         if(!canHide(e,allowPost))return false;
         if(isVirtualized&&cellSel&&e.matches&&e.matches(cellSel)){
@@ -1950,7 +2083,17 @@ private val ENGINE_JS =
           }
           return true;
         }
-        e.style.setProperty('display','none','important');
+        // Everything else, once the person has touched this page: queue it. The flush at the end of
+        // the scan reads every queued position first and then hides the ones off screen, so a scan
+        // never forces a layout per hide. One on screen keeps waiting and goes on a later scan, once
+        // it has left the screen. It counts as hidden at once, so callers mark it as before. Before
+        // the first touch, or when the queue is full, the element hides now, as before.
+        if(touchedPath===(location.pathname||'')&&(pendingHides.has(e)||pendingHides.size<$ENGINE_PENDING_HIDES_MAX)){
+          pendingHides.add(e);
+          pendingAllow.set(e,!!allowPost);
+          return true;
+        }
+        hideNow(e);
         return true;
       };
       var clean=function(t){return (t||'').replace(/[\u200B-\u200D\uFEFF\u00A0]/g,' ').trim()};
@@ -2054,6 +2197,7 @@ private val ENGINE_JS =
         syncAuthAttr();
         if(isEditableFocused())return;
         lastScan=Date.now();
+        try{flushPending();}catch(e){}
         var auth=isAuthPage();
         var immersive=isImmersive()||auth;
         try{
@@ -2110,6 +2254,7 @@ private val ENGINE_JS =
               var keepTab=!tabsHere||t.getAttribute('aria-selected')==='true';
               if(hiddenEls.has(t)){
                 if(keepTab){
+                  pendingHides.delete(w);
                   w.style.removeProperty('display');
                   hiddenEls.delete(w);
                   hiddenEls.delete(t);
@@ -2134,16 +2279,51 @@ private val ENGINE_JS =
         try{
     __JS__
         }catch(e){}
+        // The hides queued by this scan: the ones off screen go now, in one read-then-write pass.
+        try{flushPending();}catch(e){}
       };
-      scan();
-      nLater(scan,400);
-      nLater(scan,1500);
       var timer=0;
       // Scans wait until scrolling and typing pause, with a minimum gap so feeds scroll smoothly.
       // On virtualized timelines (X), a shorter idle window catches newly-mounted cells while they
       // are still below the viewport buffer, where collapsing to 1px causes zero scroll jump.
       var SCROLL_IDLE_MS=isVirtualized?350:420;
       var MIN_SCAN_GAP_MS=isVirtualized?500:(hasShadowDom?550:350);
+      // No scan runs while a finger is on the screen or the person's scroll is still moving. A
+      // finger with no touch event for TOUCH_LOST_MS counts as lifted, in case its touchend never
+      // came. A fling has coasted to a stop within FLING_MAX_MS of the last touch or wheel event,
+      // so scroll events after that come from the page itself and no longer hold a scan back.
+      var TOUCH_LOST_MS=$ENGINE_TOUCH_LOST_MS;
+      var FLING_MAX_MS=$ENGINE_FLING_MAX_MS;
+      // How long a scan still has to wait from now; 0 when it may run.
+      var holdFor=function(now){
+        if(touching&&now-lastTouch<TOUCH_LOST_MS)return SCROLL_IDLE_MS;
+        var sinceScroll=now-lastScroll;
+        if(sinceScroll<SCROLL_IDLE_MS&&now-lastInput<FLING_MAX_MS)return SCROLL_IDLE_MS-sinceScroll;
+        return 0;
+      };
+      // The idle callback can come up to half a second after it was asked for, by when the next
+      // touch may have begun, so fire checks again and waits once more instead of scanning. The
+      // timer stays set (-1) while the callback is pending, so no second wait is armed meanwhile.
+      var fire=function(){
+        var wait=holdFor(Date.now());
+        if(wait>0){timer=nLater(run,wait);return}
+        timer=0;
+        scan();
+      };
+      var run=function(){
+        var now=Date.now();
+        var wait=holdFor(now);
+        if(wait>0){timer=nLater(run,wait);return}
+        if(isEditableFocused()){timer=0;return}
+        var sinceScan=now-lastScan;
+        if(sinceScan<MIN_SCAN_GAP_MS){timer=nLater(run,MIN_SCAN_GAP_MS-sinceScan);return}
+        timer=-1;
+        if(nIdle){
+          nIdle(fire,{timeout:500});
+        }else{
+          nFrame(fire);
+        }
+      };
       var schedule=function(records){
         if(collapsedKeys&&collapsedKeys.size&&records&&records.length){
           try{
@@ -2166,21 +2346,14 @@ private val ENGINE_JS =
         if(timer)return;
         // A tab in the background does no work; one catch-up scan runs when it is shown again.
         if(document.hidden)return;
-        timer=nLater(function run(){
-          var now=Date.now();
-          var sinceScroll=now-lastScroll;
-          if(sinceScroll<SCROLL_IDLE_MS){timer=nLater(run,SCROLL_IDLE_MS-sinceScroll);return}
-          if(isEditableFocused()){timer=0;return}
-          var sinceScan=now-lastScan;
-          if(sinceScan<MIN_SCAN_GAP_MS){timer=nLater(run,MIN_SCAN_GAP_MS-sinceScan);return}
-          timer=0;
-          if(nIdle){
-            nIdle(scan,{timeout:500});
-          }else{
-            nFrame(scan);
-          }
-        },320);
+        timer=nLater(run,320);
       };
+      // The first scans run at once and soon after load, unless a gesture is already under way:
+      // then they leave it to the scheduler, which waits for the gesture to end.
+      var startScan=function(){if(holdFor(Date.now())>0)schedule();else scan();};
+      startScan();
+      nLater(startScan,400);
+      nLater(startScan,1500);
       try{
         document.addEventListener('visibilitychange',function(){if(!document.hidden)schedule();},{passive:true});
       }catch(e){}
