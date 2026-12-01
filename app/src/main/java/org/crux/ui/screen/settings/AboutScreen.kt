@@ -240,10 +240,15 @@ internal fun AboutScreen(
                                     tagName = "v9.9.9",
                                     versionName = "9.9.9",
                                     title = "Crux 9.9.9 (Preview Test)",
-                                    changelog = "• Sample release notes for update preview\n• Native social feed performance polish\n• Instant gesture responsiveness",
+                                    changelog =
+                                        "### Highlights\n" +
+                                            "- **On-device Daily Digest**: Calm, feed-balanced RSS picks ranked privately on your phone.\n" +
+                                            "- **Smoother X timeline**: Fixed scroll jumps and added opt-in video hiding.\n" +
+                                            "### Fixes\n" +
+                                            "- **Navigation dock**: Respects `AlwaysShow` and reveals reliably on swipe or tap.",
                                     releaseUrl = CruxLinks.RELEASES,
                                     apkUrl = null,
-                                    apkSizeBytes = 0L,
+                                    apkSizeBytes = 30L * 1024L * 1024L,
                                 )
                             updateInfo = mockInfo
                             val posted = AppUpdateNotificationManager.showUpdateNotification(context, mockInfo)

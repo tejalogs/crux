@@ -54,6 +54,8 @@ internal enum class SiteTweak(
     // Appended, never inserted: entries keep their order for anything that stored them by position.
     // On a post's page, the "Discover more" run of strangers' posts that starts once the replies end.
     XDiscoverMore(LiveWebSite.X),
+    // Opt-in: every timeline post that carries a video or GIF, including one inside a quoted post.
+    XHideVideos(LiveWebSite.X, defaultOn = false),
     ;
 
     companion object {

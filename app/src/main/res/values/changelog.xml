@@ -2,11 +2,11 @@
 <resources>
     <string name="changelog_title">What\'s new in Crux</string>
     <string name="changelog_current"><![CDATA[
-            <span>Version %1$s:</span>
+            <b>Version %1$s</b>
             <ul>
-                <li>First release of Crux: Instagram, X, LinkedIn and Reddit as private web tabs with Privacy &amp; Tweaks.</li>
-                <li>RSS reader with paged reading, OPML import and bookmarks.</li>
-                <li>Smart replies and carousel drafts. Cloud AI and translation stay off until you turn them on.</li>
+                <li><b>Private social tabs:</b> Instagram, X, LinkedIn, and Reddit in isolated WebView profiles with display-only focus tweaks.</li>
+                <li><b>Native RSS &amp; Daily Digest:</b> Calm, feed-balanced daily picks ranked privately on your device, plus paged offline reading and OPML import/export.</li>
+                <li><b>Smoother X browsing:</b> Eliminated timeline scroll jumps, improved dock controls, and added opt-in video hiding.</li>
             </ul>
         ]]></string>
 </resources>

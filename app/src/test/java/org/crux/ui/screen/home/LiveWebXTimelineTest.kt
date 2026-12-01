@@ -188,14 +188,14 @@ class LiveWebXTimelineTest {
 
     @Test
     fun discoverMoreIsANewDefaultOnXTweakAppendedAtTheEnd() {
-        assertEquals(SiteTweak.XDiscoverMore, SiteTweak.entries.last())
+        assertEquals(SiteTweak.XDiscoverMore, SiteTweak.entries[SiteTweak.entries.size - 2])
         assertEquals(LiveWebSite.X, SiteTweak.XDiscoverMore.site)
         assertTrue(SiteTweak.XDiscoverMore.defaultOn)
         assertTrue(SiteTweak.XDiscoverMore in SiteWebSettings.defaultsFor(LiveWebSite.X).tweaks)
         assertTrue(SiteTweak.XDiscoverMore in SiteTweak.forSite(LiveWebSite.X))
         // The tweaks that were there before keep their positions.
         assertEquals(0, SiteTweak.InstagramAds.ordinal)
-        assertEquals(SiteTweak.entries.size - 2, SiteTweak.MastodonTrending.ordinal)
+        assertEquals(SiteTweak.entries.size - 3, SiteTweak.MastodonTrending.ordinal)
     }
 
     @Test

@@ -840,6 +840,15 @@ internal const val X_PROMOTED_CELL: String =
     "div[data-testid=\"cellInnerDiv\"]:has([data-testid=\"placementTracking\"] > article):not(:has(article[tabindex=\"-1\"]))"
 
 /**
+ * A timeline cell whose post holds a video or GIF (X renders both with its video player), its own or
+ * one inside a quoted post. The player is part of the post from the cell's first layout, so the cell
+ * is hidden before X measures it, the same way as [X_PROMOTED_CELL]. The post opened on its own page
+ * (tabindex -1) stays, so a video the person opens from a link still plays.
+ */
+internal const val X_VIDEO_CELL: String =
+    "div[data-testid=\"cellInnerDiv\"]:has([data-testid=\"videoPlayer\"],[data-testid=\"videoComponent\"]):not(:has(article[tabindex=\"-1\"]))"
+
+/**
  * Links to X Premium or verification outside the menus. Each goes only by itself, never inside a
  * post, never when its own words or its card mention a limit, payment, billing or subscription
  * ([ACCOUNT_NOTICE_PATTERN]), and never on X's settings, Premium or monetization pages, so a
@@ -1200,6 +1209,12 @@ internal val SiteTweak.rule: TweakRule
                 // reply shows the post it answers instead of leaving it just above the screen.
                 TweakRule(
                     js = X_DISCOVER_MORE_JS + "\n" + X_SHOW_PARENT_JS.trimIndent(),
+                )
+            }
+
+            SiteTweak.XHideVideos -> {
+                TweakRule(
+                    css = listOf(X_VIDEO_CELL),
                 )
             }
 

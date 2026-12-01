@@ -1024,7 +1024,11 @@ private fun RssStarterFeedsSelector(
                             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
                         ) {
                             Text(
-                                text = stringResource(R.string.crux_onboarding_rss_select_recommended),
+                                text =
+                                    stringResource(
+                                        R.string.crux_onboarding_rss_select_recommended,
+                                        starterFeedPicks().size,
+                                    ),
                                 style = MaterialTheme.typography.labelMedium,
                                 maxLines = 1,
                                 softWrap = false,

@@ -7,6 +7,7 @@ import android.os.Build
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -21,17 +22,21 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SheetValue
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -50,10 +55,15 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import compose.icons.FontAwesomeIcons
 import compose.icons.fontawesomeicons.Solid
@@ -68,7 +78,11 @@ import org.crux.update.AppReleaseInfo
 import org.crux.update.AppUpdateManager
 import org.crux.update.AppUpdateNotificationManager
 import org.crux.update.AppUpdatePrefs
+import org.crux.update.ChangelogBlock
+import org.crux.update.ChangelogRun
 import org.crux.update.UpdateCheckResult
+import org.crux.update.formatApkSizeLabel
+import org.crux.update.parseChangelogBlocks
 import org.crux.update.shouldPromptRelease
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -150,27 +164,50 @@ internal fun AppUpdateBottomSheet(
                 text = stringResource(R.string.settings_update_available, updateInfo.tagName),
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center,
             )
 
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(8.dp))
 
-            // Changelog Box
-            Box(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = 260.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
-                        .verticalScroll(rememberScrollState())
-                        .padding(16.dp),
+            val sizeLabel = remember(updateInfo.apkSizeBytes) { formatApkSizeLabel(updateInfo.apkSizeBytes) }
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(
-                    text = updateInfo.changelog,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f),
+                ) {
+                    Text(
+                        text = "v${BuildConfig.VERSION_NAME} → ${updateInfo.tagName}",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                    )
+                }
+                if (sizeLabel != null) {
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                    ) {
+                        Text(
+                            text = sizeLabel,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                        )
+                    }
+                }
             }
+
+            Spacer(Modifier.height(14.dp))
+
+            // Formatted Changelog Card
+            ChangelogCard(
+                changelog = updateInfo.changelog,
+                modifier = Modifier.fillMaxWidth(),
+            )
 
             note?.let { current ->
                 Spacer(Modifier.height(8.dp))
@@ -383,6 +420,143 @@ internal fun AutoAppUpdatePrompt() {
  * Whether the update sheet may close. While the APK downloads, closing would cancel it silently,
  * so only the explicit Cancel button stops it.
  */
+/** Structured, Material 3 release-notes card rendering headings, bullets, bold lead-ins, and inline code. */
+@Composable
+private fun ChangelogCard(
+    changelog: String,
+    modifier: Modifier = Modifier,
+) {
+    val blocks = remember(changelog) { parseChangelogBlocks(changelog) }
+    val primaryColor = MaterialTheme.colorScheme.primary
+    val onSurface = MaterialTheme.colorScheme.onSurface
+    val onSurfaceVariant = MaterialTheme.colorScheme.onSurfaceVariant
+    val codeBg = MaterialTheme.colorScheme.surfaceContainerHighest
+
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+    ) {
+        Column(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 280.dp)
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.changelog_title),
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
+                color = primaryColor,
+            )
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+            if (blocks.isEmpty()) {
+                Text(
+                    text = changelog,
+                    style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 20.sp),
+                    color = onSurfaceVariant,
+                )
+            } else {
+                blocks.forEachIndexed { index, block ->
+                    when (block) {
+                        is ChangelogBlock.Section -> {
+                            if (index > 0) Spacer(Modifier.height(2.dp))
+                            Text(
+                                text = block.title,
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = onSurface,
+                            )
+                        }
+
+                        is ChangelogBlock.Bullet -> {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.Top,
+                            ) {
+                                Box(
+                                    modifier =
+                                        Modifier
+                                            .padding(top = 7.dp)
+                                            .size(6.dp)
+                                            .clip(CircleShape)
+                                            .background(primaryColor.copy(alpha = 0.85f)),
+                                )
+                                Spacer(Modifier.width(10.dp))
+                                Text(
+                                    text =
+                                        remember(block.runs, onSurface, onSurfaceVariant, codeBg) {
+                                            buildChangelogAnnotatedString(
+                                                runs = block.runs,
+                                                boldColor = onSurface,
+                                                codeBackground = codeBg,
+                                                codeColor = onSurface,
+                                            )
+                                        },
+                                    style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 20.sp),
+                                    color = onSurfaceVariant,
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+                        }
+
+                        is ChangelogBlock.Paragraph -> {
+                            Text(
+                                text =
+                                    remember(block.runs, onSurface, onSurfaceVariant, codeBg) {
+                                        buildChangelogAnnotatedString(
+                                            runs = block.runs,
+                                            boldColor = onSurface,
+                                            codeBackground = codeBg,
+                                            codeColor = onSurface,
+                                        )
+                                    },
+                                style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 20.sp),
+                                color = onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun buildChangelogAnnotatedString(
+    runs: List<ChangelogRun>,
+    boldColor: androidx.compose.ui.graphics.Color,
+    codeBackground: androidx.compose.ui.graphics.Color,
+    codeColor: androidx.compose.ui.graphics.Color,
+) = buildAnnotatedString {
+    runs.forEach { run ->
+        when (run) {
+            is ChangelogRun.Plain -> append(run.text)
+            is ChangelogRun.Bold -> {
+                withStyle(SpanStyle(fontWeight = FontWeight.SemiBold, color = boldColor)) {
+                    append(run.text)
+                }
+            }
+
+            is ChangelogRun.Code -> {
+                withStyle(
+                    SpanStyle(
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 12.sp,
+                        color = codeColor,
+                        background = codeBackground,
+                    ),
+                ) {
+                    append(" ${run.text} ")
+                }
+            }
+        }
+    }
+}
+
 internal fun canDismissUpdateSheet(
     hiding: Boolean,
     isDownloading: Boolean,

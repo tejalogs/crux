@@ -695,8 +695,8 @@
     <string name="crux_onboarding_value_one_body">X, Instagram, LinkedIn, Reddit, Mastodon and your feeds side by side. Switch with a tap instead of juggling apps.</string>
     <string name="crux_onboarding_value_two_title">Kept on your device</string>
     <string name="crux_onboarding_value_two_body">Each site keeps its own cookies and storage, and your logins stay on this phone. Crux has no servers.</string>
-    <string name="crux_onboarding_value_three_title">Calm reading &amp; on-device AI</string>
-    <string name="crux_onboarding_value_three_body">A distraction-free article reader that strips ads, plus optional smart replies that can run fully on your phone.</string>
+    <string name="crux_onboarding_value_three_title">Calm Daily Digest &amp; reader</string>
+    <string name="crux_onboarding_value_three_body">A distraction-free article reader and feed-balanced Daily Digest ranked privately on your phone, plus optional on-device smart replies.</string>
     <string name="crux_onboarding_get_started">Get started</string>
     <string name="crux_onboarding_platforms_title">Which do you use?</string>
     <string name="crux_onboarding_platforms_subtitle">Pick only what you need. You can add or remove platforms any time.</string>
@@ -724,7 +724,7 @@
     <string name="crux_onboarding_sovereign_pill">No Crux account • No tracking by Crux</string>
     <string name="crux_onboarding_dock_preview_title">Live Dock Preview</string>
     <string name="crux_onboarding_dock_preview_subtitle">Updates live as you choose platforms below</string>
-    <string name="crux_onboarding_rss_select_recommended">Recommended (12)</string>
+    <string name="crux_onboarding_rss_select_recommended">Recommended (%1$d)</string>
     <string name="crux_onboarding_signin_optional_banner_title">Sign in now or browse first</string>
     <string name="crux_onboarding_signin_optional_banner_body">You can sign in any time from the site\'s tab.</string>
     <string name="crux_onboarding_calm_preview_title">Live Calm Preview</string>
@@ -1108,6 +1108,8 @@
     <string name="settings_privacy_contacted_first_party">Site\'s own</string>
     <string name="web_tweak_x_discover_more">Hide \"Discover more\" under posts</string>
     <string name="web_tweak_x_discover_more_description">On a post\'s page, hides the posts from strangers X adds after the replies.</string>
+    <string name="web_tweak_x_hide_videos">Hide video posts</string>
+    <string name="web_tweak_x_hide_videos_description">Hides posts with a video or GIF, including ones that quote a video. A video you open from a link still shows.</string>
     <string name="web_opening_link">Opening link…</string>
     <string name="web_close_screen">Close</string>
     <string name="live_web_show_dock">Show dock</string>

@@ -59,7 +59,7 @@ public object AppUpdateNotificationManager {
                 .setSmallIcon(R.mipmap.ic_launcher)
                 .setContentTitle(title)
                 .setContentText(description)
-                .setStyle(NotificationCompat.BigTextStyle().bigText(info.changelog.take(300)))
+                .setStyle(NotificationCompat.BigTextStyle().bigText(changelogPlainText(info.changelog).take(300)))
                 .setPriority(NotificationCompat.PRIORITY_DEFAULT)
                 .setContentIntent(pendingIntent)
                 .setAutoCancel(true)

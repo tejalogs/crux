@@ -37,6 +37,7 @@ class LiveWebTweaksTest {
                 SiteTweak.XHideForYou,
                 SiteTweak.LinkedInSuggested,
                 SiteTweak.RedditUnblurNsfw,
+                SiteTweak.XHideVideos,
             ),
             off,
         )
