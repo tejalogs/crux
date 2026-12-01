@@ -35,6 +35,15 @@ class LiveWebXTimelineTest {
     }
 
     @Test
+    fun explorePromotedSpotlightBannerIsHiddenByXPromoted() {
+        val js = script(setOf(SiteTweak.XPromoted))
+        assertTrue("scoped to Explore tabs", js.contains("/^\\/explore(\\/|$)/i.test(location.pathname||'')"))
+        assertTrue("matches Promoted by <Brand> labels", js.contains("/^Promoted by\\b/i.test(txt)"))
+        assertTrue("never hides an organic tweet or form", js.contains("c.querySelector('article,input,form,textarea')"))
+        assertFalse("off when XPromoted is disabled", script(setOf(SiteTweak.XTrends)).contains("xPromoSpotSeen"))
+    }
+
+    @Test
     fun anOpenedReplyShowsThePostItAnswers() {
         assertTrue("part of the post-page tidy-up", SiteTweak.XDiscoverMore.rule.js.contains(X_SHOW_PARENT_JS.trimIndent()))
         val noDiscover = requireNotNull(buildSiteScript(LiveWebSite.X, SiteTweak.forSite(LiveWebSite.X).toSet() - SiteTweak.XDiscoverMore))

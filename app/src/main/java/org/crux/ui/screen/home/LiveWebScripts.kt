@@ -849,6 +849,31 @@ internal const val X_VIDEO_CELL: String =
     "div[data-testid=\"cellInnerDiv\"]:has([data-testid=\"videoPlayer\"],[data-testid=\"videoComponent\"]):not(:has(article[tabindex=\"-1\"]))"
 
 /**
+ * Promoted Trend Spotlight / hero banners on X's Explore tabs ("Promoted by <Brand>"). These are
+ * not tweet articles, so neither [X_PROMOTED_CELL] nor postLabels reaches them. Scoped strictly to
+ * `/explore`, leaf spans only, WeakSet-cached, and never hides a cell holding an article or form.
+ */
+internal val X_PROMOTED_SPOTLIGHT_JS =
+    """
+    (function(){
+      if(!/^\/explore(\/|${'$'})/i.test(location.pathname||''))return;
+      var seen=keep.xPromoSpotSeen||(keep.xPromoSpotSeen=new WeakSet());
+      var cs='$X_CELL';
+      document.querySelectorAll(cs+' span,[data-testid="eventHero"] span,[data-testid="trend"] span').forEach(function(s){
+        if(seen.has(s)||s.children.length)return;
+        var raw=s.textContent;
+        if(!raw||raw.length>80){seen.add(s);return;}
+        var txt=clean(raw);
+        if(!/^Promoted by\b/i.test(txt)){seen.add(s);return;}
+        if(s.closest('article'))return;
+        var c=s.closest(cs)||s.closest('[data-testid="eventHero"],[data-testid="trend"]');
+        if(!c||hiddenEls.has(c)||c.querySelector('article,input,form,textarea'))return;
+        if(hide(c,false)){hiddenEls.add(c);hiddenEls.add(s);}
+      });
+    })();
+    """.trimIndent()
+
+/**
  * Links to X Premium or verification outside the menus. Each goes only by itself, never inside a
  * post, never when its own words or its card mention a limit, payment, billing or subscription
  * ([ACCOUNT_NOTICE_PATTERN]), and never on X's settings, Premium or monetization pages, so a
@@ -1099,6 +1124,7 @@ internal val SiteTweak.rule: TweakRule
                 TweakRule(
                     css = listOf(X_PROMOTED_CELL),
                     postLabels = listOf("Ad", "Promoted"),
+                    js = X_PROMOTED_SPOTLIGHT_JS,
                 )
             }
 

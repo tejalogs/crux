@@ -40,7 +40,17 @@ internal val GLOBAL_TRACKER_HOSTS: Set<String> =
 internal fun hostMatchesAny(
     host: String?,
     hosts: Set<String>,
-): Boolean = host != null && hosts.any { host == it || host.endsWith(".$it") }
+): Boolean {
+    if (host.isNullOrBlank() || hosts.isEmpty()) return false
+    var current = host.trim().lowercase().trimEnd('.')
+    while (current.isNotEmpty()) {
+        if (current in hosts) return true
+        val dot = current.indexOf('.')
+        if (dot < 0 || dot == current.lastIndex) return false
+        current = current.substring(dot + 1)
+    }
+    return false
+}
 
 /** Hosts refused at this level. Standard refuses nothing, whatever the site. */
 internal fun blockedHostsFor(

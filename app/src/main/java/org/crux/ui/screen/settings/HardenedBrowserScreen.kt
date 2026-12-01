@@ -10,6 +10,7 @@ import android.webkit.PermissionRequest
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient.FileChooserParams
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.widget.FrameLayout
@@ -17,6 +18,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -29,6 +31,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
@@ -36,6 +39,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -55,17 +59,20 @@ import com.kevinnzou.web.AccompanistWebViewClient
 import com.kevinnzou.web.WebView
 import com.kevinnzou.web.rememberWebViewState
 import org.crux.R
+import org.crux.data.privacy.UBlockLiteFilter
 import org.crux.ui.component.BackButton
 import org.crux.ui.component.CruxLargeFlexibleTopAppBar
 import org.crux.ui.component.CruxScaffold
 import org.crux.ui.lock.AppLock
 import org.crux.ui.screen.home.WebSessionLifecycleSuspender
+import org.crux.ui.screen.home.blockedTrackerResponse
 import org.crux.ui.screen.home.configureWebViewHeadersAndDarkening
 import org.crux.ui.screen.home.currentUiNightMask
 import org.crux.ui.screen.home.openInSystemBrowser
 import org.crux.ui.screen.home.restoreUiModeNightMaskIfNeeded
 import org.crux.ui.screen.instagram.LockAwareWebChromeClient
 import java.net.URI
+import java.util.concurrent.atomic.AtomicInteger
 
 private const val HARDENED_BROWSER_PROFILE = "HardenedBrowser"
 private val HARDENED_SAFE_EXTERNAL_SCHEMES = setOf("mailto", "tel", "sms")
@@ -114,6 +121,9 @@ internal fun HardenedBrowserScreen(onBack: () -> Unit) {
         return
     }
     val context = LocalContext.current
+    val uBlockLite = remember(context) { UBlockLiteFilter.get(context) }
+    val blockedCounter = remember { AtomicInteger(0) }
+    var blockedCount by remember { mutableIntStateOf(0) }
     val inputUrlState = remember { mutableStateOf("") }
     val currentUrlState = remember { mutableStateOf("") }
     val webViewRef = remember { mutableStateOf<WebView?>(null) }
@@ -224,6 +234,20 @@ internal fun HardenedBrowserScreen(onBack: () -> Unit) {
                 ) {
                     Text(text = stringResource(id = R.string.browser_open_external))
                 }
+                if (blockedCount > 0) {
+                    Spacer(Modifier.weight(1f))
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f),
+                    ) {
+                        Text(
+                            text = "$blockedCount blocked",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                        )
+                    }
+                }
             }
             val expectedNightMask = remember(context) { context.currentUiNightMask() }
             val webBackgroundColor = MaterialTheme.colorScheme.background.toArgb()
@@ -233,8 +257,20 @@ internal fun HardenedBrowserScreen(onBack: () -> Unit) {
             // The library sets its own clients right after onCreated, so ours go in as parameters;
             // a client assigned inside onCreated would be silently replaced.
             val webViewClient =
-                remember {
+                remember(uBlockLite) {
                     object : AccompanistWebViewClient() {
+                        override fun shouldInterceptRequest(
+                            view: WebView,
+                            request: WebResourceRequest,
+                        ): WebResourceResponse? {
+                            if (!request.isForMainFrame && uBlockLite.shouldBlock(request.url.host)) {
+                                val next = blockedCounter.incrementAndGet()
+                                view.post { blockedCount = next }
+                                return blockedTrackerResponse()
+                            }
+                            return super.shouldInterceptRequest(view, request)
+                        }
+
                         override fun shouldOverrideUrlLoading(
                             view: WebView,
                             request: WebResourceRequest,
@@ -335,6 +371,9 @@ internal fun HardenedBrowserScreen(onBack: () -> Unit) {
                             }
                         }
                         configureWebViewHeadersAndDarkening(view.settings)
+                        if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+                            WebViewCompat.addDocumentStartJavaScript(view, UBlockLiteFilter.COSMETIC_SCRIPT, setOf("*"))
+                        }
                         val cookieManager =
                             if (WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) {
                                 ProfileStore.getInstance().getOrCreateProfile(HARDENED_BROWSER_PROFILE).cookieManager
