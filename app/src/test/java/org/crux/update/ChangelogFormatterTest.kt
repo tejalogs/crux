@@ -48,6 +48,21 @@ class ChangelogFormatterTest {
     }
 
     @Test
+    fun stripsRawHtmlTagsAndHorizontalRules() {
+        val raw =
+            """
+            <p align="center"><img src="icon.png" /></p>
+            ---
+            <h1>Crux</h1>
+            - <strong>Clean</strong> update notes
+            """.trimIndent()
+        val blocks = parseChangelogBlocks(raw)
+        assertEquals(2, blocks.size)
+        assertEquals(ChangelogBlock.Paragraph(listOf(ChangelogRun.Plain("Crux"))), blocks[0])
+        assertEquals(ChangelogBlock.Bullet(listOf(ChangelogRun.Plain("Clean update notes"))), blocks[1])
+    }
+
+    @Test
     fun formatsApkSizeLabelsCleanly() {
         assertNull(formatApkSizeLabel(0L))
         assertNull(formatApkSizeLabel(-5L))

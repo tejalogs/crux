@@ -35,6 +35,8 @@ internal sealed interface ChangelogRun {
 
 private val HEADING_REGEX = Regex("^#{1,6}\\s+(.+)$")
 private val BULLET_REGEX = Regex("^\\s*(?:[-*•])\\s+(.+)$")
+private val HORIZONTAL_RULE_REGEX = Regex("^[-*_]{3,}$")
+private val HTML_TAG_REGEX = Regex("<[^>]+>")
 private val LINK_REGEX = Regex("\\[([^\\]]+)]\\(([^)]+)\\)")
 private val INLINE_TOKEN_REGEX = Regex("(\\*\\*[^*]+\\*\\*|`[^`]+`)")
 
@@ -47,10 +49,10 @@ internal fun parseChangelogBlocks(raw: String): List<ChangelogBlock> {
         .map { it.trimEnd() }
         .forEach { rawLine ->
             val trimmed = rawLine.trim()
-            if (trimmed.isEmpty()) return@forEach
+            if (trimmed.isEmpty() || HORIZONTAL_RULE_REGEX.matches(trimmed)) return@forEach
             val headingMatch = HEADING_REGEX.matchEntire(trimmed)
             if (headingMatch != null) {
-                val title = stripLinks(headingMatch.groupValues[1]).replace("**", "").trim()
+                val title = stripHtmlAndLinks(headingMatch.groupValues[1]).replace("**", "").trim()
                 if (title.isNotEmpty()) blocks += ChangelogBlock.Section(title)
                 return@forEach
             }
@@ -67,7 +69,7 @@ internal fun parseChangelogBlocks(raw: String): List<ChangelogBlock> {
 }
 
 internal fun parseInlineRuns(text: String): List<ChangelogRun> {
-    val cleaned = stripLinks(text)
+    val cleaned = stripHtmlAndLinks(text)
     if (cleaned.isEmpty()) return emptyList()
     val runs = mutableListOf<ChangelogRun>()
     var cursor = 0
@@ -129,4 +131,5 @@ private fun List<ChangelogRun>.plainText(): String =
         }
     }
 
-private fun stripLinks(text: String): String = LINK_REGEX.replace(text) { it.groupValues[1] }
+private fun stripHtmlAndLinks(text: String): String =
+    HTML_TAG_REGEX.replace(LINK_REGEX.replace(text) { it.groupValues[1] }, "").trim()

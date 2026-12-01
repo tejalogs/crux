@@ -183,7 +183,7 @@ jobs:
           if [[ -f "$CL" ]]; then
             echo "path=$CL" >> $GITHUB_OUTPUT
           else
-            echo "path=README.md" >> $GITHUB_OUTPUT
+            echo "path=" >> $GITHUB_OUTPUT
           fi
 
       - name: Publish GitHub Release
