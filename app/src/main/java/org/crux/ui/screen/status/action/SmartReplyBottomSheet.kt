@@ -39,6 +39,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -73,9 +74,11 @@ import kotlinx.coroutines.launch
 import moe.tlaster.precompose.molecule.producePresenter
 import org.crux.R
 import org.crux.common.OnDeviceAI
+import org.crux.common.LiteRtRuntimeStatus
+import org.crux.common.LiteRtLmRuntime
 import org.crux.data.ai.scribe.SmartReplyAngle
 import org.crux.data.ai.scribe.SmartReplyEngine
-import org.crux.data.ai.scribe.SmartReplyResult
+import org.crux.data.ai.scribe.SmartReplyOption
 import org.crux.data.ai.scribe.SmartReplyTone
 import org.crux.data.datastore.model.AppSettings
 import org.crux.data.network.ai.AiCompletionService
@@ -115,21 +118,17 @@ internal fun SmartReplyBottomSheet(
     var selectedAngle by remember { mutableStateOf(SmartReplyAngle.Insight) }
     var selectedTone by remember { mutableStateOf(SmartReplyTone.Practitioner) }
 
-    var replyResult by remember(initialText, authorName, authorHandle, mediaDescription, parentContext, selectedTone) {
-        mutableStateOf(
-            SmartReplyEngine.generateReplies(
-                postText = initialText,
-                authorName = authorName,
-                authorHandle = authorHandle,
-                mediaDescription = mediaDescription,
-                parentDiscussionContext = parentContext,
-                tone = selectedTone,
-            ),
-        )
+    // Only what the on-device model wrote: empty until it answers, and empty again for a new tone.
+    var replyOptions by remember(initialText, authorName, authorHandle, mediaDescription, parentContext, selectedTone) {
+        mutableStateOf(emptyList<SmartReplyOption>())
     }
 
     var isRefining by remember { mutableStateOf(false) }
+    var replySource by remember(initialText, selectedTone) { mutableStateOf(SmartReplySource.Waiting) }
     val onDeviceAI by koinInject<OnDeviceAI>()
+    val liteRtRuntime by koinInject<LiteRtLmRuntime>()
+    val runtimeStatus by liteRtRuntime.status.collectAsState()
+    val isLoadingModel = runtimeStatus is LiteRtRuntimeStatus.Loading
     val settingsRepository by koinInject<SettingsRepository>()
     val aiCompletionService by koinInject<AiCompletionService>()
     val aiConfigState by produceState<AppSettings.AiConfig?>(initialValue = null) {
@@ -147,12 +146,12 @@ internal fun SmartReplyBottomSheet(
     val editedDrafts = remember { mutableStateMapOf<SmartReplyAngle, String>() }
     var isUserEdited by remember { mutableStateOf(false) }
 
-    val currentOption =
-        replyResult.options.firstOrNull { it.angle == selectedAngle }
-            ?: replyResult.options.first()
-
-    var draftReply by remember(selectedAngle, replyResult) {
-        mutableStateOf(editedDrafts[selectedAngle] ?: currentOption.replyText)
+    var draftReply by remember(selectedAngle, replyOptions) {
+        mutableStateOf(
+            editedDrafts[selectedAngle]
+                ?: replyOptions.firstOrNull { it.angle == selectedAngle }?.replyText
+                ?: "",
+        )
     }
 
     suspend fun performRefinement(isManual: Boolean = false) {
@@ -173,70 +172,35 @@ internal fun SmartReplyBottomSheet(
                 tone = selectedTone,
             )
 
-        val providerHost = smartReplyCloudHost(aiConfig.type)
         val rawAiOutput: String? =
             runCatching {
                 aiCompletionService.completePrompt(aiConfig, prompt)
             }.getOrNull()
+        val parsedOptions = rawAiOutput?.let(SmartReplyEngine::parseGemmaReplies).orEmpty()
 
-        val effectiveOutput =
-            rawAiOutput?.takeIf { it.isNotBlank() }
-                ?: if (isManual) {
-                    SmartReplyEngine.generateGemmaRefinedOutput(
-                        postText = initialText,
-                        authorName = authorName,
-                        authorHandle = authorHandle,
-                        mediaDescription = mediaDescription,
-                        parentDiscussionContext = parentContext,
-                        tone = selectedTone,
-                    )
-                } else {
-                    isRefining = false
-                    return
-                }
-
-        val parsedOptions =
-            SmartReplyEngine.parseGemmaReplies(
-                raw = effectiveOutput,
-                tone = selectedTone,
-                sourcePostText = initialText,
-                authorName = authorName,
-                mediaDescription = mediaDescription,
-                parentDiscussionContext = parentContext,
+        replySource =
+            smartReplySourceAfterAttempt(
+                modelAnswered = parsedOptions.isNotEmpty(),
+                hasDownloadedModel = runCatching { onDeviceAI.hasDownloadedModel() }.getOrDefault(false),
             )
-        if (!parsedOptions.isNullOrEmpty()) {
-            val appContext = context.applicationContext
-            // Label by what produced the text: the configured server only when it answered,
-            // the on-device badge when the local heuristic filled in.
-            val resultHost = smartReplyResultHost(providerHost, producedByProvider = !rawAiOutput.isNullOrBlank())
-            val themeBadge =
-                if (resultHost != null) {
-                    appContext.getString(
-                        R.string.smart_reply_model_cloud_ai,
-                        resultHost.ifBlank { appContext.getString(R.string.smart_reply_cloud_unknown_host) },
-                    )
-                } else {
-                    appContext.getString(R.string.smart_reply_model_on_device_ai)
-                }
-            replyResult =
-                replyResult.copy(
-                    options = parsedOptions,
-                    detectedTheme = themeBadge,
-                )
+        if (parsedOptions.isNotEmpty()) {
+            replyOptions = parsedOptions
             parsedOptions.forEach { opt ->
                 if (!editedDrafts.containsKey(opt.angle)) {
                     editedDrafts[opt.angle] = opt.replyText
                 }
             }
+            if (parsedOptions.none { it.angle == selectedAngle }) {
+                selectedAngle = parsedOptions.first().angle
+            }
             if (!isUserEdited) {
-                val updatedOption = parsedOptions.firstOrNull { it.angle == selectedAngle } ?: parsedOptions.first()
-                draftReply = updatedOption.replyText
+                draftReply = parsedOptions.firstOrNull { it.angle == selectedAngle }?.replyText ?: draftReply
             }
             if (isManual) {
                 Toast
                     .makeText(
                         context,
-                        appContext.getString(R.string.smart_reply_refined_tone_toast, selectedTone.displayName),
+                        context.applicationContext.getString(R.string.smart_reply_refined_tone_toast, selectedTone.displayName),
                         Toast.LENGTH_SHORT,
                     ).show()
             }
@@ -335,12 +299,7 @@ internal fun SmartReplyBottomSheet(
                     color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.6f),
                 ) {
                     Text(
-                        text =
-                            if (isRefining) {
-                                stringResource(id = R.string.smart_reply_neural_synthesis)
-                            } else {
-                                stringResource(id = R.string.smart_reply_humanized_badge)
-                            },
+                        text = stringResource(id = smartReplyBadgeRes(isRefining, isLoadingModel, replySource)),
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.SemiBold,
@@ -511,7 +470,7 @@ internal fun SmartReplyBottomSheet(
                             selectedAngle = angle
                             val text =
                                 editedDrafts[angle]
-                                    ?: replyResult.options.firstOrNull { it.angle == angle }?.replyText
+                                    ?: replyOptions.firstOrNull { it.angle == angle }?.replyText
                                     ?: ""
                             draftReply = text
                         }
@@ -621,15 +580,27 @@ internal fun SmartReplyBottomSheet(
                             text =
                                 if (cloudHost != null) {
                                     stringResource(id = R.string.smart_reply_synthesizing_status_cloud, cloudHost)
+                                } else if (isLoadingModel) {
+                                    stringResource(id = R.string.smart_reply_loading_model_status)
                                 } else {
                                     stringResource(id = R.string.smart_reply_synthesizing_status)
                                 },
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.primary,
-                            maxLines = 1,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
+                }
+
+                val fallbackNote = if (isRefining) null else smartReplyFallbackNoteRes(replySource)
+                if (fallbackNote != null) {
+                    Text(
+                        text = stringResource(id = fallbackNote),
+                        modifier = Modifier.padding(top = 8.dp),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
 
                 if (cloudHost != null && !isRefining) {
@@ -663,7 +634,7 @@ internal fun SmartReplyBottomSheet(
                                 onClick = {
                                     haptic.perform(CruxHapticEvent.SelectionChange)
                                     isUserEdited = false
-                                    val defaultOpt = replyResult.options.firstOrNull { it.angle == selectedAngle }
+                                    val defaultOpt = replyOptions.firstOrNull { it.angle == selectedAngle }
                                     if (defaultOpt != null) {
                                         draftReply = defaultOpt.replyText
                                         editedDrafts.remove(selectedAngle)
@@ -854,15 +825,6 @@ internal fun isCopyOnlySmartReplyTarget(
         host.contains("twitter.com") ||
         host.contains("reddit.com")
 }
-
-/**
- * The host to show on the result badge: the configured cloud host only when that provider
- * returned the text, otherwise null (the on-device badge) for the local heuristic fallback.
- */
-internal fun smartReplyResultHost(
-    configuredHost: String?,
-    producedByProvider: Boolean,
-): String? = configuredHost.takeIf { producedByProvider }
 
 /**
  * Generation may start when the sheet opens, because it always runs on the device: a legacy cloud

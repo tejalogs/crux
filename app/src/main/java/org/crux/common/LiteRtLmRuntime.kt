@@ -120,30 +120,55 @@ internal class LiteRtLmRuntime(
         }
     }
 
+    /**
+     * One reply from the active model, or null when no model is installed, it fails to load or it
+     * answers with empty text. Every outcome is logged at warn level, which release builds keep, so a
+     * fallback to templates can be traced from logcat.
+     *
+     * [allowThinking] false (short jobs such as Smart Reply) turns a thinking model's reasoning step
+     * off, so it cannot spend the whole [maxOutputTokens] budget before writing the answer.
+     */
     suspend fun generate(
         prompt: String,
         systemPrompt: String? = null,
         maxOutputTokens: Int? = null,
         temperature: Double = DEFAULT_TEMPERATURE,
+        allowThinking: Boolean = true,
     ): String? =
         withContext(Dispatchers.IO) {
             if (prompt.isBlank()) return@withContext null
             mutex.withLock {
-                val resolved = resolveTargetModel() ?: return@withContext null
+                val resolved = resolveTargetModel()
+                if (resolved == null) {
+                    Log.w(TAG, "No installed .litertlm model found; caller falls back")
+                    return@withContext null
+                }
                 val (spec, file, config) = resolved
+                val thinkingOff = !allowThinking || spec.disableThinkingTemplate
                 try {
                     val engine = ensureEngineLocked(spec, file, config)
-                    val convConfig = buildConversationConfig(spec, systemPrompt, temperature)
-                    val response =
-                        engine.createConversation(convConfig).use { conversation ->
-                            conversation.sendMessage(
-                                message = Message.user(prompt),
-                                extraContext = thinkingExtraContext(spec),
-                                maxOutputToken = maxOutputTokens,
-                                thinkingConfig = thinkingConfigFor(spec),
-                            )
+                    val startMs = System.currentTimeMillis()
+                    val raw =
+                        try {
+                            sendOnce(engine, spec, prompt, systemPrompt, temperature, maxOutputTokens, thinkingOff)
+                        } catch (ce: CancellationException) {
+                            throw ce
+                        } catch (t: Throwable) {
+                            if (!thinkingOff || spec.disableThinkingTemplate) throw t
+                            // A model whose template rejects the thinking switch still answers with
+                            // its own default.
+                            Log.w(TAG, "Thinking-off request failed for ${spec.modelId}; retrying with model default", t)
+                            sendOnce(engine, spec, prompt, systemPrompt, temperature, maxOutputTokens, thinkingOff = false)
                         }
-                    sanitizeModelOutput(response.toString()).takeIf { it.isNotBlank() }
+                    val text = sanitizeModelOutput(raw)
+                    val elapsedMs = System.currentTimeMillis() - startMs
+                    if (text.isBlank()) {
+                        Log.w(TAG, "${spec.modelId} returned empty text after ${elapsedMs}ms (raw ${raw.length} chars)")
+                        null
+                    } else {
+                        Log.w(TAG, "${spec.modelId} answered ${text.length} chars in ${elapsedMs}ms on $loadedBackendLabel")
+                        text
+                    }
                 } catch (ce: CancellationException) {
                     throw ce
                 } catch (t: Throwable) {
@@ -152,6 +177,27 @@ internal class LiteRtLmRuntime(
                 }
             }
         }
+
+    private fun sendOnce(
+        engine: Engine,
+        spec: OnDeviceModelSpec,
+        prompt: String,
+        systemPrompt: String?,
+        temperature: Double,
+        maxOutputTokens: Int?,
+        thinkingOff: Boolean,
+    ): String {
+        val convConfig = buildConversationConfig(systemPrompt, temperature, thinkingOff)
+        return engine.createConversation(convConfig).use { conversation ->
+            conversation
+                .sendMessage(
+                    message = Message.user(prompt),
+                    extraContext = thinkingExtraContext(thinkingOff),
+                    maxOutputToken = maxOutputTokens,
+                    thinkingConfig = thinkingConfigFor(thinkingOff),
+                ).toString()
+        }
+    }
 
     fun generateStreaming(
         prompt: String,
@@ -166,15 +212,16 @@ internal class LiteRtLmRuntime(
                 val (spec, file, config) = resolved
                 try {
                     val engine = ensureEngineLocked(spec, file, config)
-                    val convConfig = buildConversationConfig(spec, systemPrompt, temperature)
+                    val thinkingOff = spec.disableThinkingTemplate
+                    val convConfig = buildConversationConfig(systemPrompt, temperature, thinkingOff)
                     val stripFilter = StreamingThinkTagFilter()
                     engine.createConversation(convConfig).use { conversation ->
                         conversation
                             .sendMessageAsync(
                                 message = Message.user(prompt),
-                                extraContext = thinkingExtraContext(spec),
+                                extraContext = thinkingExtraContext(thinkingOff),
                                 maxOutputToken = maxOutputTokens,
-                                thinkingConfig = thinkingConfigFor(spec),
+                                thinkingConfig = thinkingConfigFor(thinkingOff),
                             ).collect { chunk ->
                                 val filtered = stripFilter.processChunk(chunk.toString())
                                 if (filtered.isNotEmpty()) {
@@ -271,6 +318,7 @@ internal class LiteRtLmRuntime(
                         loadedKey = desiredKey
                         loadedEngine = engine
                         loadedBackendLabel = label
+                        Log.w(TAG, "Loaded ${spec.modelId} on $label in ${elapsedMs}ms")
                         _status.value =
                             LiteRtRuntimeStatus.Ready(
                                 modelSpec = spec,
@@ -323,9 +371,9 @@ internal class LiteRtLmRuntime(
     }
 
     private fun buildConversationConfig(
-        spec: OnDeviceModelSpec,
         systemPrompt: String?,
         temperature: Double,
+        thinkingOff: Boolean,
     ): ConversationConfig =
         ConversationConfig(
             systemInstruction = systemPrompt?.takeIf { it.isNotBlank() }?.let { Contents.of(it) },
@@ -335,15 +383,15 @@ internal class LiteRtLmRuntime(
                     topP = DEFAULT_TOP_P,
                     temperature = temperature.coerceIn(0.0, 2.0),
                 ),
-            extraContext = thinkingExtraContext(spec),
-            thinkingConfig = thinkingConfigFor(spec),
+            extraContext = thinkingExtraContext(thinkingOff),
+            thinkingConfig = thinkingConfigFor(thinkingOff),
         )
 
-    private fun thinkingExtraContext(spec: OnDeviceModelSpec): Map<String, Any> =
-        if (spec.disableThinkingTemplate) mapOf("enable_thinking" to false) else emptyMap()
+    private fun thinkingExtraContext(thinkingOff: Boolean): Map<String, Any> =
+        if (thinkingOff) mapOf("enable_thinking" to false) else emptyMap()
 
-    private fun thinkingConfigFor(spec: OnDeviceModelSpec): ThinkingConfig? =
-        if (spec.disableThinkingTemplate) ThinkingConfig(enableThinking = false) else null
+    private fun thinkingConfigFor(thinkingOff: Boolean): ThinkingConfig? =
+        if (thinkingOff) ThinkingConfig(enableThinking = false) else null
 
     companion object {
         private const val TAG = "LiteRtLmRuntime"

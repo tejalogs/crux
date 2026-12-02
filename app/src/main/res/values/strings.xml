@@ -545,7 +545,12 @@
     <string name="smart_reply_tone_direct">Direct</string>
     <string name="smart_reply_tone_skeptical">Skeptical</string>
     <string name="smart_reply_tone_learner">Curious</string>
-    <string name="smart_reply_humanized_badge">Humanized</string>
+    <string name="smart_reply_badge_no_model">No model</string>
+    <string name="smart_reply_badge_no_answer">No answer</string>
+    <string name="smart_reply_badge_loading_model">Loading model…</string>
+    <string name="smart_reply_loading_model_status">Loading the on-device model. The first time can take up to 30 seconds.</string>
+    <string name="smart_reply_note_no_model">No on-device model is downloaded. Download one in Settings → AI to get reply ideas, or write your own.</string>
+    <string name="smart_reply_note_model_failed">The on-device model didn\'t answer. Tap Regenerate to try again, or write your own.</string>
 
     <!-- Web Screen Toasts & Labels -->
     <string name="linkedin_reading_list_removed">Removed from Reading List</string>
@@ -1030,7 +1035,6 @@
     <string name="agent_open_link_title">Open this link?</string>
     <string name="agent_open_link_message">This link comes from the AI reply. Check the full address before opening it:</string>
     <string name="agent_open_link_confirm">Open</string>
-    <string name="smart_reply_model_cloud_ai">Cloud AI (%1$s)</string>
     <string name="smart_reply_synthesizing_status_cloud">Sending the post to %1$s to generate replies…</string>
     <string name="smart_reply_cloud_tap_hint">Tap Regenerate to send this post to %1$s for AI replies.</string>
     <string name="smart_reply_cloud_unknown_host">your AI server</string>

@@ -38,6 +38,8 @@ internal class FossOnDeviceAI(
             systemPrompt = effectiveSystem,
             maxOutputTokens = maxTokens,
             temperature = temperature,
+            // Short structured replies: reasoning would eat the small token budget.
+            allowThinking = !isSmartReply,
         )
     }
 
@@ -77,6 +79,7 @@ internal class FossOnDeviceAI(
                     systemPrompt = TLDR_SYSTEM_PROMPT,
                     maxOutputTokens = 192,
                     temperature = 0.3,
+                    allowThinking = false,
                 )?.trim()
                 ?.takeIf { it.isNotBlank() }
                 ?.let { return it }

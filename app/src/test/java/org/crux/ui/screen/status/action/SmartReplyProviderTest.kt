@@ -31,12 +31,4 @@ class SmartReplyProviderTest {
         assertNull(smartReplyCloudHost(AppSettings.AiConfig.Type.OpenAI(serverUrl = " ", apiKey = "test")))
         assertTrue(smartReplyAutoRefineAllowed(AppSettings.AiConfig.Type.OpenAI(serverUrl = "", apiKey = "")))
     }
-
-    @Test
-    fun resultBadgeNamesCloudHostOnlyWhenProviderAnswered() {
-        assertEquals("api.example.com", smartReplyResultHost("api.example.com", producedByProvider = true))
-        assertNull(smartReplyResultHost("api.example.com", producedByProvider = false))
-        assertNull(smartReplyResultHost(null, producedByProvider = true))
-        assertEquals("", smartReplyResultHost("", producedByProvider = true))
-    }
 }

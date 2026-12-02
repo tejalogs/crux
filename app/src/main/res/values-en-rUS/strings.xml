@@ -477,7 +477,6 @@
     <string name="smart_reply_tone_direct">Direct</string>
     <string name="smart_reply_tone_skeptical">Skeptical</string>
     <string name="smart_reply_tone_learner">Curious</string>
-    <string name="smart_reply_humanized_badge">Humanized</string>
 
     <!-- Web Screen Toasts & Labels -->
     <string name="linkedin_reading_list_removed">Removed from Reading List</string>
