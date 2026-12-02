@@ -1,0 +1,5 @@
+### Fixes
+- **Smart Reply uses only the on-device model**: The built-in template replies are gone. Every suggestion now comes from the model you downloaded, and an angle the model leaves out is no longer filled in.
+- **Clear states instead of silent fallbacks**: The sheet says "Loading model…" while the model starts (the first load can take up to 30 seconds), "No model" when none is downloaded, and "No answer" when the model fails, with a Regenerate button.
+- **Thinking turned off for short jobs**: Smart Reply and summaries ask the model to skip its reasoning step, so it no longer spends the whole reply budget before writing an answer.
+- **Traceable model runs**: Model load time, reply length and empty answers are now logged, so a failure can be diagnosed from logcat.
