@@ -1,0 +1,4 @@
+### Smart Reply sounds like a real X reply
+- **Shorter replies**: Insight and Counterpoint are capped at 180 characters (was 280), so they come back faster and read like a quick reply, not a paragraph.
+- **X-style voice**: The model is told it is someone else on X replying to the author: straight to the point, a real opinion, talking to them as "you", never writing as the author.
+- **No assistant habits**: Openers and sign-offs no one writes on X ("Hey!", "Thanks for sharing", "Great point!", "I'm glad…", "Let me know!") are removed, and one-sentence replies drop the final full stop.
