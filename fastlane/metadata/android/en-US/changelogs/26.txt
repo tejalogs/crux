@@ -1,0 +1,7 @@
+### Improvements
+- **Newer on-device AI engine**: Upgraded LiteRT-LM from 0.19.1 to 0.20.0, which brings Google's updated LiteRT runtime and GPU accelerator.
+- **Reliable Smart Reply format**: The model now answers with a fixed set of four replies (insight, question, counterpoint, punchy). Where the GPU supports it the format is enforced, so no angle goes missing; otherwise Crux falls back to plain text automatically.
+- **Smaller download**: Unused 32-bit AI libraries are left out, so the APK is about 2 MB smaller.
+
+### Fixes
+- **No raw JSON in Smart Reply**: A blank model answer now shows "No answer" instead of the model's raw output.
