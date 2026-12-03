@@ -38,8 +38,9 @@ internal class FossOnDeviceAI(
             systemPrompt = effectiveSystem,
             maxOutputTokens = maxTokens,
             temperature = temperature,
-            // Short structured replies: reasoning would eat the small token budget.
-            allowThinking = !isSmartReply,
+            // One-shot jobs: with no thinking budget, reasoning can use the whole output budget and
+            // leave an empty answer.
+            allowThinking = false,
         )
     }
 

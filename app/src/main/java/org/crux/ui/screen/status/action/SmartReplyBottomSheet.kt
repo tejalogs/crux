@@ -40,6 +40,9 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.mutableIntStateOf
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -124,6 +127,8 @@ internal fun SmartReplyBottomSheet(
     }
 
     var isRefining by remember { mutableStateOf(false) }
+    var refineJob by remember { mutableStateOf<Job?>(null) }
+    var refineGeneration by remember { mutableIntStateOf(0) }
     var replySource by remember(initialText, selectedTone) { mutableStateOf(SmartReplySource.Waiting) }
     val onDeviceAI by koinInject<OnDeviceAI>()
     val liteRtRuntime by koinInject<LiteRtLmRuntime>()
@@ -154,13 +159,14 @@ internal fun SmartReplyBottomSheet(
         )
     }
 
-    suspend fun performRefinement(isManual: Boolean = false) {
-        if (isRefining) return
-        isRefining = true
+    suspend fun refineOnce(
+        isManual: Boolean,
+        isCurrent: () -> Boolean,
+    ) {
         val aiConfig =
-            runCatching {
+            runCatchingKeepCancel {
                 settingsRepository.appSettings.first().aiConfig
-            }.getOrNull() ?: AppSettings.AiConfig.default
+            } ?: AppSettings.AiConfig.default
 
         val prompt =
             SmartReplyEngine.buildGemmaPrompt(
@@ -173,21 +179,19 @@ internal fun SmartReplyBottomSheet(
             )
 
         val rawAiOutput: String? =
-            runCatching {
+            runCatchingKeepCancel {
                 aiCompletionService.completeStructured(
                     config = aiConfig,
                     prompt = prompt,
                     jsonSchema = SmartReplyEngine.REPLIES_JSON_SCHEMA,
                     maxOutputTokens = SmartReplyEngine.MAX_OUTPUT_TOKENS,
                 )
-            }.getOrNull()
+            }
         val parsedOptions = rawAiOutput?.let(SmartReplyEngine::parseGemmaReplies).orEmpty()
 
-        replySource =
-            smartReplySourceAfterAttempt(
-                modelAnswered = parsedOptions.isNotEmpty(),
-                hasDownloadedModel = runCatching { onDeviceAI.hasDownloadedModel() }.getOrDefault(false),
-            )
+        val hasModel = runCatchingKeepCancel { onDeviceAI.hasDownloadedModel() } ?: false
+        if (!isCurrent()) return
+        replySource = smartReplySourceAfterAttempt(modelAnswered = parsedOptions.isNotEmpty(), hasDownloadedModel = hasModel)
         if (parsedOptions.isNotEmpty()) {
             replyOptions = parsedOptions
             parsedOptions.forEach { opt ->
@@ -210,7 +214,27 @@ internal fun SmartReplyBottomSheet(
                     ).show()
             }
         }
-        isRefining = false
+    }
+
+    // One generation at a time: a new one (tone change, Regenerate) cancels the last, and only the
+    // newest may write results, so a cancelled run never shows stale replies or a false state.
+    suspend fun performRefinement(
+        generation: Int,
+        isManual: Boolean,
+    ) {
+        fun isCurrent() = generation == refineGeneration
+        isRefining = true
+        try {
+            refineOnce(isManual, ::isCurrent)
+        } finally {
+            if (isCurrent()) isRefining = false
+        }
+    }
+
+    fun startRefinement(isManual: Boolean) {
+        refineJob?.cancel()
+        val generation = ++refineGeneration
+        refineJob = scope.launch { performRefinement(generation, isManual) }
     }
 
     LaunchedEffect(initialText, authorName, authorHandle, mediaDescription, parentContext, selectedTone, aiConfigState) {
@@ -218,7 +242,7 @@ internal fun SmartReplyBottomSheet(
         // explicit Regenerate tap, never automatically when the sheet opens.
         val config = aiConfigState ?: return@LaunchedEffect
         if (smartReplyAutoRefineAllowed(config.type)) {
-            performRefinement(isManual = false)
+            startRefinement(isManual = false)
         }
     }
 
@@ -654,12 +678,10 @@ internal fun SmartReplyBottomSheet(
                         TextButton(
                             onClick = {
                                 if (!isRefining) {
-                                    scope.launch {
-                                        haptic.perform(CruxHapticEvent.SelectionChange)
-                                        isUserEdited = false
-                                        editedDrafts.clear()
-                                        performRefinement(isManual = true)
-                                    }
+                                    haptic.perform(CruxHapticEvent.SelectionChange)
+                                    isUserEdited = false
+                                    editedDrafts.clear()
+                                    startRefinement(isManual = true)
                                 }
                             },
                             enabled = !isRefining,
@@ -713,6 +735,8 @@ internal fun SmartReplyBottomSheet(
                             onBack()
                         }
                     },
+                    // Nothing to copy until the model answers or the person writes.
+                    enabled = draftReply.isNotBlank(),
                     modifier =
                         Modifier
                             .fillMaxWidth()
@@ -757,6 +781,8 @@ internal fun SmartReplyBottomSheet(
                                 ).show()
                         }
                     },
+                    // Nothing to copy until the model answers or the person writes.
+                    enabled = draftReply.isNotBlank(),
                     modifier =
                         Modifier
                             .weight(1f)
@@ -845,3 +871,13 @@ internal fun smartReplyAutoRefineAllowed(type: AppSettings.AiConfig.Type): Boole
 internal fun smartReplyCloudHost(
     @Suppress("UNUSED_PARAMETER") type: AppSettings.AiConfig.Type,
 ): String? = null
+
+/** Like runCatching, but a cancellation still cancels: it is never turned into a failed result. */
+private inline fun <T> runCatchingKeepCancel(block: () -> T): T? =
+    try {
+        block()
+    } catch (ce: CancellationException) {
+        throw ce
+    } catch (_: Throwable) {
+        null
+    }

@@ -92,15 +92,6 @@ android {
                 "META-INF/io.netty.versions.properties",
             )
         }
-        jniLibs {
-            // LiteRT-LM ships its language-model library for arm64 only, so the LiteRT runtime it
-            // pulls in for 32-bit devices can never be loaded there: leave it out (~6 MB).
-            excludes += setOf(
-                "lib/armeabi-v7a/libLiteRt.so",
-                "lib/armeabi-v7a/libLiteRtClGlAccelerator.so",
-                "lib/armeabi-v7a/liblitert_jni.so",
-            )
-        }
     }
 
     // Reproducible, F-Droid friendly: no signing-block dependency metadata.
@@ -175,3 +166,25 @@ kotlin {
         }
     }
 }
+
+// Crux ships without Google Play code. A library can bring it in indirectly (LiteRT 2.4.0 pulled in
+// Play AI delivery, Play Services and WorkManager, whose startup crashed the v2.0.8 release), so the
+// release build fails if any such module reaches the release runtime classpath.
+val proprietaryGroups = listOf("com.google.android.gms", "com.google.android.play", "com.google.firebase", "androidx.work")
+val verifyNoProprietaryDeps by tasks.registering {
+    val classpath = configurations.named("releaseRuntimeClasspath")
+    inputs.files(classpath)
+    doLast {
+        val offending =
+            classpath.get().incoming.resolutionResult.allComponents
+                .mapNotNull { it.moduleVersion }
+                .filter { module -> proprietaryGroups.any { module.group == it || module.group.startsWith("$it.") } }
+                .map { "${it.group}:${it.name}:${it.version}" }
+                .sorted()
+        check(offending.isEmpty()) {
+            "Non-FOSS or Play modules in the release build (find the parent with ':app:dependencies'):\n" +
+                offending.joinToString("\n")
+        }
+    }
+}
+tasks.matching { it.name == "preReleaseBuild" }.configureEach { dependsOn(verifyNoProprietaryDeps) }
