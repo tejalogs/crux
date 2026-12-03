@@ -1,12 +1,12 @@
 package org.crux.ui.screen.settings
 
+import android.content.Context
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.ui.platform.LocalContext
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.toImmutableList
 import org.crux.data.model.IconType
@@ -15,6 +15,7 @@ import org.crux.data.model.tab.LiveWebTimelineSpecs
 import org.crux.data.model.tab.RssTimelineData
 import org.crux.data.model.tab.UiTimelineTabItem
 import org.crux.data.model.tab.toUiTimelineTabItem
+import org.crux.di.koinInject
 import org.crux.rss.NativeRssTimelineSpecs
 import org.crux.rss.RssFeed
 import org.crux.rss.RssRepository
@@ -27,9 +28,10 @@ import org.crux.ui.presenter.PresenterBase
  * onto the Home tab bar.
  */
 internal class AllTabsPresenter : PresenterBase<AllTabsPresenter.State>() {
+    private val context: Context by koinInject()
+
     @Composable
     override fun body(): State {
-        val context = LocalContext.current
         val repo = remember(context) { RssRepository.get(context) }
         val feeds by repo.feeds.collectAsState()
         LaunchedEffect(repo) {

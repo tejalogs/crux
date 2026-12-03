@@ -8,9 +8,9 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.launch
 import org.crux.di.koinGet
+import org.crux.di.koinInject
 import org.crux.rss.RssRepository
 import org.crux.ui.presenter.PresenterBase
 
@@ -23,9 +23,10 @@ public interface StorageState {
 }
 
 public class StoragePresenter : PresenterBase<StorageState>() {
+    private val context: Context by koinInject()
+
     @Composable
     override fun body(): StorageState {
-        val context = LocalContext.current
         val repo = remember(context) { RssRepository.get(context) }
         val feeds by repo.feeds.collectAsState()
         val articles by repo.articles.collectAsState()
