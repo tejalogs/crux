@@ -1,0 +1,6 @@
+### Fixes
+- **Crash on launch fixed**: v2.0.8 crashed as soon as it opened. Its AI engine upgrade (LiteRT-LM 0.20.0) pulled in Google Play libraries whose startup failed. Crux is back on LiteRT-LM 0.19.1, and every release build now fails if Google Play, Firebase or WorkManager code gets in. If you are on v2.0.8, download this version from GitHub, because the crashing app cannot update itself.
+- **Smart Reply keeps the fixed reply format**: The four-reply format from v2.0.8 stays; it works on 0.19.1.
+- **Changing tone mid-reply**: Switching tone while replies were being generated could show "No model" or never generate. Each new request now replaces the last one cleanly.
+- **Carousel review**: The model's thinking step is off for one-shot tasks, so it can no longer use up the reply budget and return nothing.
+- **Copy buttons** stay disabled until there is a reply to copy.
