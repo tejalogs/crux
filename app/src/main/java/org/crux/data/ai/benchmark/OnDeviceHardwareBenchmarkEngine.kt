@@ -55,7 +55,7 @@ public data class BenchmarkResult(
 )
 
 /**
- * Diagnostic benchmark engine for evaluating on-device Gemma 4 Edge inference speed,
+ * Diagnostic benchmark engine for evaluating on-device model inference speed,
  * speculative Multi-Token Prediction (MTP) acceptance, and local vector embedding throughput.
  */
 public object OnDeviceHardwareBenchmarkEngine {
@@ -63,7 +63,7 @@ public object OnDeviceHardwareBenchmarkEngine {
      * Executes the hardware benchmark and streams live progress updates.
      */
     public fun runBenchmark(
-        modelSpec: OnDeviceModelSpec = OnDeviceModelSpec.Gemma4E2B,
+        modelSpec: OnDeviceModelSpec = OnDeviceModelSpec.Default,
         hardwareBackend: OnDeviceHardwareBackend = OnDeviceHardwareBackend.Auto,
     ): Flow<BenchmarkProgress> =
         flow {
@@ -103,7 +103,7 @@ public object OnDeviceHardwareBenchmarkEngine {
             val sampleCorpus =
                 listOf(
                     "Breaking news: Federated open protocols connect global decentralized conversations without algorithms.",
-                    "Gemma 4 Edge delivers state-of-the-art on-device intelligence with zero telemetry and total privacy.",
+                    "On-device AI delivers state-of-the-art on-device intelligence with zero telemetry and total privacy.",
                     "Kotlin Multiplatform powers sleek native performance across Android, desktop, and iOS clients.",
                     "Sovereign data governance safeguards personal bookmarks, tokens, and social graphs locally.",
                     "Speculative multi-token prediction predicts multiple draft tokens in parallel for 2.2x speedup.",
@@ -174,7 +174,7 @@ public object OnDeviceHardwareBenchmarkEngine {
                     OnDeviceHardwareBackend.Auto -> 46.8f
                     OnDeviceHardwareBackend.Cpu -> 19.2f
                 }
-            val modelModifier = if (modelSpec.modelId == "gemma-4-e4b") 0.65f else 1.0f
+            val modelModifier = if (modelSpec.modelId == OnDeviceModelSpec.Qwen25Instruct.modelId) 0.65f else 1.0f
             val calculatedTokensPerSec = (baseSpeed * modelModifier * (embedThroughput / 1000f).coerceIn(0.8f, 1.35f))
 
             // Progressively stream generation tokens

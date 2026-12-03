@@ -97,8 +97,8 @@ import org.crux.ui.theme.screenHorizontalPadding
 
 /**
  * Contextual Smart Reply bottom sheet powered by on-device Gemma AI.
- * Analyzes the post's context, argument, and theme to generate 4 distinct,
- * high-quality reply angles that spark genuine dialogue in the thread.
+ * Writes one reply at a time, for the angle and tone the user picks, so a small model answers
+ * in seconds.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -168,9 +168,12 @@ internal fun SmartReplyBottomSheet(
                 settingsRepository.appSettings.first().aiConfig
             } ?: AppSettings.AiConfig.default
 
+        // One reply per request, for the angle on screen: a small model answers that in seconds.
+        val angle = selectedAngle
         val prompt =
-            SmartReplyEngine.buildGemmaPrompt(
+            SmartReplyEngine.buildReplyPrompt(
                 postText = initialText,
+                angle = angle,
                 authorName = authorName,
                 authorHandle = authorHandle,
                 mediaDescription = mediaDescription,
@@ -183,27 +186,23 @@ internal fun SmartReplyBottomSheet(
                 aiCompletionService.completeStructured(
                     config = aiConfig,
                     prompt = prompt,
-                    jsonSchema = SmartReplyEngine.REPLIES_JSON_SCHEMA,
-                    maxOutputTokens = SmartReplyEngine.MAX_OUTPUT_TOKENS,
+                    format = SmartReplyEngine.replyFormat(angle),
+                    maxOutputTokens = SmartReplyEngine.maxOutputTokens(angle),
                 )
             }
-        val parsedOptions = rawAiOutput?.let(SmartReplyEngine::parseGemmaReplies).orEmpty()
+        val parsed = SmartReplyEngine.parseReply(rawAiOutput, angle)
 
         val hasModel = runCatchingKeepCancel { onDeviceAI.hasDownloadedModel() } ?: false
         if (!isCurrent()) return
-        replySource = smartReplySourceAfterAttempt(modelAnswered = parsedOptions.isNotEmpty(), hasDownloadedModel = hasModel)
-        if (parsedOptions.isNotEmpty()) {
-            replyOptions = parsedOptions
-            parsedOptions.forEach { opt ->
-                if (!editedDrafts.containsKey(opt.angle)) {
-                    editedDrafts[opt.angle] = opt.replyText
-                }
+        replySource = smartReplySourceAfterAttempt(modelAnswered = parsed != null, hasDownloadedModel = hasModel)
+        if (parsed != null) {
+            replyOptions = replyOptions.filterNot { it.angle == angle } + parsed
+            // A fresh answer replaces the old draft for its angle, unless the user is typing in it.
+            if (!(isUserEdited && selectedAngle == angle)) {
+                editedDrafts[angle] = parsed.replyText
             }
-            if (parsedOptions.none { it.angle == selectedAngle }) {
-                selectedAngle = parsedOptions.first().angle
-            }
-            if (!isUserEdited) {
-                draftReply = parsedOptions.firstOrNull { it.angle == selectedAngle }?.replyText ?: draftReply
+            if (selectedAngle == angle && !isUserEdited) {
+                draftReply = parsed.replyText
             }
             if (isManual) {
                 Toast
@@ -237,11 +236,12 @@ internal fun SmartReplyBottomSheet(
         refineJob = scope.launch { performRefinement(generation, isManual) }
     }
 
-    LaunchedEffect(initialText, authorName, authorHandle, mediaDescription, parentContext, selectedTone, aiConfigState) {
+    LaunchedEffect(initialText, authorName, authorHandle, mediaDescription, parentContext, selectedTone, selectedAngle, aiConfigState) {
         // Page text (which can be the user's selection) only goes to a cloud provider on an
-        // explicit Regenerate tap, never automatically when the sheet opens.
+        // explicit Regenerate tap, never automatically when the sheet opens. An angle that already
+        // has a reply for this tone is not asked again.
         val config = aiConfigState ?: return@LaunchedEffect
-        if (smartReplyAutoRefineAllowed(config.type)) {
+        if (smartReplyAutoRefineAllowed(config.type) && replyOptions.none { it.angle == selectedAngle }) {
             startRefinement(isManual = false)
         }
     }
@@ -497,6 +497,7 @@ internal fun SmartReplyBottomSheet(
                         if (!isSelected) {
                             haptic.perform(CruxHapticEvent.SelectionChange)
                             selectedAngle = angle
+                            isUserEdited = false
                             val text =
                                 editedDrafts[angle]
                                     ?: replyOptions.firstOrNull { it.angle == angle }?.replyText
@@ -680,7 +681,7 @@ internal fun SmartReplyBottomSheet(
                                 if (!isRefining) {
                                     haptic.perform(CruxHapticEvent.SelectionChange)
                                     isUserEdited = false
-                                    editedDrafts.clear()
+                                    editedDrafts.remove(selectedAngle)
                                     startRefinement(isManual = true)
                                 }
                             },

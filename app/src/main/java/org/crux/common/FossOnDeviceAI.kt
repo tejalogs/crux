@@ -47,7 +47,7 @@ internal class FossOnDeviceAI(
     override suspend fun generateStructured(
         prompt: String,
         systemPrompt: String?,
-        jsonSchema: String,
+        format: StructuredFormat,
         maxOutputTokens: Int,
     ): String? {
         val trimmed = prompt.trim()
@@ -58,7 +58,7 @@ internal class FossOnDeviceAI(
             maxOutputTokens = maxOutputTokens,
             temperature = 0.75,
             allowThinking = false,
-            jsonSchema = jsonSchema,
+            format = format,
         )
     }
 
@@ -113,7 +113,7 @@ internal class FossOnDeviceAI(
         private const val SMART_REPLY_SYSTEM_PROMPT =
             "You write short, authentic social media replies in the exact requested output tag format without preamble or commentary."
         private const val STRUCTURED_SYSTEM_PROMPT =
-            "You answer with one JSON object that matches the requested fields, with no preamble or commentary."
+            "You do exactly the task the user gives you and write only the requested text, with no preamble, labels or commentary."
         private const val TLDR_SYSTEM_PROMPT =
             "You write ultra-concise plain-text summaries under 200 characters with no markdown or preamble."
     }

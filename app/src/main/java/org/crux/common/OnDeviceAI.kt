@@ -27,13 +27,13 @@ public interface OnDeviceAI {
         )
 
     /**
-     * A reply constrained to JSON matching [jsonSchema] where the engine supports it. Engines without
+     * A reply constrained to [format] where the engine supports it. Engines without
      * constrained decoding answer as plain [generate], so callers still parse free text.
      */
     public suspend fun generateStructured(
         prompt: String,
         systemPrompt: String?,
-        jsonSchema: String,
+        format: StructuredFormat,
         maxOutputTokens: Int,
     ): String? = generate(prompt, systemPrompt)
 

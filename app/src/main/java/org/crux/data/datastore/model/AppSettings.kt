@@ -143,7 +143,7 @@ public data class AppSettings(
                 val localhostEndpoint: String = DEFAULT_LOCALHOST_ENDPOINT,
             ) : Type {
                 public companion object {
-                    public const val DEFAULT_MODEL: String = "gemma-4-e2b"
+                    public const val DEFAULT_MODEL: String = "qwen2.5-1.5b"
                     public const val DEFAULT_HARDWARE_BACKEND: String = "auto"
                     public const val DEFAULT_CONTEXT_LENGTH: Long = 8192L
                     public const val DEFAULT_LOCALHOST_ENDPOINT: String = "http://localhost:11434"

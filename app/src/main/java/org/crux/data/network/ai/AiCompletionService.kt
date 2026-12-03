@@ -20,15 +20,15 @@ public class AiCompletionService internal constructor(
             onDeviceAI.generate(prompt)
         }
 
-    /** A reply constrained to [jsonSchema] JSON where the on-device engine supports it. */
+    /** A reply constrained to [format] where the on-device engine supports it. */
     public suspend fun completeStructured(
         @Suppress("UNUSED_PARAMETER") config: AppSettings.AiConfig,
         prompt: String,
-        jsonSchema: String,
+        format: org.crux.common.StructuredFormat,
         maxOutputTokens: Int,
     ): String? =
         completeOnDevice {
-            onDeviceAI.generateStructured(prompt, systemPrompt = null, jsonSchema = jsonSchema, maxOutputTokens = maxOutputTokens)
+            onDeviceAI.generateStructured(prompt, systemPrompt = null, format = format, maxOutputTokens = maxOutputTokens)
         }
 
     public suspend fun tldr(

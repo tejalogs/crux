@@ -1,90 +1,82 @@
 package org.crux.data.ai.scribe
 
+import org.crux.common.StructuredFormat
 import org.junit.Assert.assertEquals
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.jsonArray
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SmartReplyParserTest {
     @Test
-    fun allFourTaggedRepliesComeBackInAngleOrder() {
-        val raw =
-            """
-            [PUNCHY]: Three minute builds, finally.
-            [INSIGHT]: Most of that is warm caches.
-            [QUESTION]: Who gets paged when a runner dies?
-            [COUNTERPOINT]: Someone now maintains runners.
-            """.trimIndent()
-        val options = requireNotNull(SmartReplyEngine.parseGemmaReplies(raw))
-        assertEquals(SmartReplyAngle.entries, options.map { it.angle })
-        assertEquals("Most of that is warm caches.", options.first().replyText)
+    fun aPlainReplyIsReadForItsAngle() {
+        val option = requireNotNull(SmartReplyEngine.parseReply("Who gets paged when a runner dies at 2am?", SmartReplyAngle.Question))
+        assertEquals(SmartReplyAngle.Question, option.angle)
+        assertEquals("Who gets paged when a runner dies at 2am?", option.replyText)
     }
 
     @Test
-    fun anAngleTheModelLeftOutIsNotInvented() {
-        val raw = "**[INSIGHT]:** Most of that is warm caches.\n- QUESTION: Who gets paged at 2am?"
-        val options = requireNotNull(SmartReplyEngine.parseGemmaReplies(raw))
-        assertEquals(listOf(SmartReplyAngle.Insight, SmartReplyAngle.Question), options.map { it.angle })
+    fun labelsQuotesAndExtraLinesAreDropped() {
+        val raw = "\n Reply: \"Warm caches did most of that, not the hardware.\"\nSecond line the model added."
+        val option = requireNotNull(SmartReplyEngine.parseReply(raw, SmartReplyAngle.Insight))
+        assertEquals("Warm caches did most of that, not the hardware.", option.replyText)
     }
 
     @Test
-    fun untaggedOutputBecomesOneInsightReply() {
-        val options = requireNotNull(SmartReplyEngine.parseGemmaReplies("Honestly the caching is doing the heavy lifting here."))
-        assertEquals(listOf(SmartReplyAngle.Insight), options.map { it.angle })
+    fun emptyOrTinyAnswersAreNotReplies() {
+        assertNull(SmartReplyEngine.parseReply(null, SmartReplyAngle.Punchy))
+        assertNull(SmartReplyEngine.parseReply("   \n  ", SmartReplyAngle.Punchy))
+        assertNull(SmartReplyEngine.parseReply("ok", SmartReplyAngle.Punchy))
     }
 
     @Test
-    fun blankOrUnusableOutputGivesNoReplies() {
-        assertNull(SmartReplyEngine.parseGemmaReplies(""))
-        assertNull(SmartReplyEngine.parseGemmaReplies("   \n  "))
-        assertNull(SmartReplyEngine.parseGemmaReplies("ok"))
+    fun thePatternAcceptsOneCappedLine() {
+        val insight = Regex(SmartReplyEngine.replyPattern(SmartReplyAngle.Insight))
+        assertTrue(insight.matches("Warm caches did most of it."))
+        assertTrue(insight.matches("x".repeat(280)))
+        assertFalse(insight.matches("x".repeat(281)))
+        assertFalse(insight.matches("two\nlines"))
+        assertFalse(insight.matches(""))
+        val punchy = Regex(SmartReplyEngine.replyPattern(SmartReplyAngle.Punchy))
+        assertFalse(punchy.matches("x".repeat(91)))
     }
 
     @Test
-    fun aConstrainedJsonAnswerGivesAllFourReplies() {
-        val raw =
-            "{\"insight\":\"Most of that is warm caches.\",\"question\":\"Who gets paged at 2am?\"," +
-                "\"counterpoint\":\"Someone now maintains runners.\",\"punchy\":\"Three minute builds, finally.\"}"
-        val options = requireNotNull(SmartReplyEngine.parseGemmaReplies(raw))
-        assertEquals(SmartReplyAngle.entries, options.map { it.angle })
-        assertEquals("Who gets paged at 2am?", options[1].replyText)
+    fun thePatternRejectsTheStrayOpenersSmallModelsWrite() {
+        val pattern = Regex(SmartReplyEngine.replyPattern(SmartReplyAngle.Question))
+        listOf(": Who?", ". Who?", " Who?", "{\"question\":\"Who?\"}", "- Who?", "#ci Who?").forEach {
+            assertFalse(it, pattern.matches(it))
+        }
+        assertTrue(pattern.matches("¿Quién responde a las 2am?"))
+        assertFalse("a question must end with ?", pattern.matches("Who gets paged"))
+        assertTrue(pattern.matches("x".repeat(159) + "?"))
+        assertFalse(pattern.matches("x".repeat(160) + "?"))
     }
 
     @Test
-    fun jsonInsideACodeFenceOrSentenceIsStillRead() {
-        val raw = "Sure, here you go:\n```json\n{\"question\": \"Who gets paged at 2am?\", \"punchy\": \"Finally.\"}\n```"
-        val options = requireNotNull(SmartReplyEngine.parseGemmaReplies(raw))
-        assertEquals(listOf(SmartReplyAngle.Question, SmartReplyAngle.Punchy), options.map { it.angle })
+    fun theFormatAndBudgetFollowTheAngle() {
+        SmartReplyAngle.entries.forEach { angle ->
+            assertEquals(StructuredFormat.Pattern(SmartReplyEngine.replyPattern(angle)), SmartReplyEngine.replyFormat(angle))
+            assertTrue(SmartReplyEngine.maxOutputTokens(angle) >= SmartReplyEngine.maxChars(angle) / 3)
+        }
+        assertTrue(SmartReplyEngine.maxOutputTokens(SmartReplyAngle.Punchy) < SmartReplyEngine.maxOutputTokens(SmartReplyAngle.Insight))
     }
 
     @Test
-    fun emptyJsonValuesAreNotReplies() {
-        assertNull(SmartReplyEngine.parseGemmaReplies("{\"insight\": \"\", \"question\": \"  \"}"))
-    }
-
-    @Test
-    fun brokenJsonFallsBackToTaggedLines() {
-        val raw = "{ not json\n[INSIGHT]: Most of that is warm caches."
-        val options = requireNotNull(SmartReplyEngine.parseGemmaReplies(raw))
-        assertEquals(listOf(SmartReplyAngle.Insight), options.map { it.angle })
-    }
-
-    @Test
-    fun theSchemaRequiresExactlyTheFourAngles() {
-        val schema = Json.parseToJsonElement(SmartReplyEngine.REPLIES_JSON_SCHEMA).jsonObject
-        val required = schema.getValue("required").jsonArray.map { it.jsonPrimitive.content }
-        assertEquals(listOf("insight", "question", "counterpoint", "punchy"), required)
-        assertEquals(required.toSet(), schema.getValue("properties").jsonObject.keys)
-        assertEquals("false", schema.getValue("additionalProperties").jsonPrimitive.content)
-    }
-
-    @Test
-    fun thePromptAsksForTheSameJsonKeys() {
-        val prompt = SmartReplyEngine.buildGemmaPrompt(postText = "Moved CI to self-hosted runners.")
-        assertTrue(prompt.contains("OUTPUT FORMAT: one JSON object with the keys insight, question, counterpoint and punchy"))
+    fun thePromptIsOneShortTaskWithNoExampleToCopy() {
+        val prompt =
+            SmartReplyEngine.buildReplyPrompt(
+                postText = "Moved CI to self-hosted runners.",
+                angle = SmartReplyAngle.Question,
+                tone = SmartReplyTone.Casual,
+            )
+        assertTrue(prompt.contains("replying to them"))
+        assertTrue(prompt.contains("Ask one specific question"))
+        assertTrue(prompt.contains(SmartReplyTone.Casual.promptDirective))
+        assertTrue(prompt.startsWith("Someone posted this:"))
+        assertTrue(prompt.contains("\"Moved CI to self-hosted runners.\""))
+        assertTrue(prompt.contains("You are a different person replying"))
+        assertFalse(prompt.contains("Example"))
+        assertTrue("prompt too long: ${prompt.length}", prompt.length < 800)
     }
 }

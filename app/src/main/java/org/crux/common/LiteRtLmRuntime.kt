@@ -73,6 +73,34 @@ internal class LiteRtLmRuntime(
     private var loadedEngine: Engine? = null
     private var loadedBackendLabel: String = ""
 
+    // Models whose GPU output was garbage on this phone (some int4/int8 files on some GPUs). Kept
+    // across restarts, keyed by model and file size, so they load straight on CPU next time.
+    private val backendPrefs by lazy { context.getSharedPreferences(BACKEND_PREFS, Context.MODE_PRIVATE) }
+
+    private fun gpuBrokenKey(spec: OnDeviceModelSpec, file: File): String = "${spec.modelId}:${file.length()}"
+
+    private fun isGpuBroken(spec: OnDeviceModelSpec, file: File): Boolean =
+        backendPrefs.getStringSet(KEY_GPU_BROKEN, emptySet()).orEmpty().contains(gpuBrokenKey(spec, file))
+
+    private fun markGpuBroken(spec: OnDeviceModelSpec, file: File) {
+        val next = backendPrefs.getStringSet(KEY_GPU_BROKEN, emptySet()).orEmpty() + gpuBrokenKey(spec, file)
+        backendPrefs.edit().putStringSet(KEY_GPU_BROKEN, next).apply()
+    }
+
+    /** The backend to load on: CPU for CPU-only models and for models whose GPU output was garbage. */
+    private fun effectiveBackend(
+        spec: OnDeviceModelSpec,
+        file: File,
+        config: AppSettings.AiConfig.Type.OnDevice,
+    ): OnDeviceHardwareBackend {
+        val requested = OnDeviceHardwareBackend.fromId(config.hardwareBackend)
+        return if (requested != OnDeviceHardwareBackend.Cpu && (spec.cpuOnly || isGpuBroken(spec, file))) {
+            OnDeviceHardwareBackend.Cpu
+        } else {
+            requested
+        }
+    }
+
     private val _status = MutableStateFlow<LiteRtRuntimeStatus>(LiteRtRuntimeStatus.Unloaded)
     val status: StateFlow<LiteRtRuntimeStatus> = _status.asStateFlow()
 
@@ -128,8 +156,8 @@ internal class LiteRtLmRuntime(
      *
      * [allowThinking] false (short jobs such as Smart Reply) turns a thinking model's reasoning step
      * off, so it cannot spend the whole [maxOutputTokens] budget before writing the answer.
-     * [jsonSchema] constrains the reply to JSON matching that schema; a backend that refuses
-     * constrained decoding is retried as free text (see [generationAttempts]).
+     * [format] constrains the reply (JSON schema or regex); a backend that refuses constrained
+     * decoding is retried as free text (see [generationAttempts]).
      */
     suspend fun generate(
         prompt: String,
@@ -137,7 +165,7 @@ internal class LiteRtLmRuntime(
         maxOutputTokens: Int? = null,
         temperature: Double = DEFAULT_TEMPERATURE,
         allowThinking: Boolean = true,
-        jsonSchema: String? = null,
+        format: StructuredFormat? = null,
     ): String? =
         withContext(Dispatchers.IO) {
             if (prompt.isBlank()) return@withContext null
@@ -149,29 +177,39 @@ internal class LiteRtLmRuntime(
                 }
                 val (spec, file, config) = resolved
                 try {
-                    val engine = ensureEngineLocked(spec, file, config)
-                    val startMs = System.currentTimeMillis()
                     val attempts =
                         generationAttempts(
                             thinkingOff = !allowThinking || spec.disableThinkingTemplate,
                             modelAlwaysThinkingOff = spec.disableThinkingTemplate,
-                            jsonSchema = jsonSchema,
+                            format = format,
                         )
-                    var raw: String? = null
-                    var lastError: Throwable? = null
-                    for (attempt in attempts) {
-                        try {
-                            raw = sendOnce(engine, prompt, systemPrompt, temperature, maxOutputTokens, attempt)
-                            break
-                        } catch (ce: CancellationException) {
-                            throw ce
-                        } catch (t: Throwable) {
-                            lastError = t
-                            Log.w(TAG, "${spec.modelId} attempt $attempt failed; trying the next one", t)
+
+                    fun runAttempts(engine: Engine): String {
+                        var lastError: Throwable? = null
+                        for (attempt in attempts) {
+                            try {
+                                return sendOnce(engine, prompt, systemPrompt, temperature, maxOutputTokens, attempt)
+                            } catch (ce: CancellationException) {
+                                throw ce
+                            } catch (t: Throwable) {
+                                lastError = t
+                                Log.w(TAG, "${spec.modelId} attempt $attempt failed; trying the next one", t)
+                            }
                         }
+                        throw lastError ?: IllegalStateException("No generation attempt ran")
                     }
-                    if (raw == null) throw lastError ?: IllegalStateException("No generation attempt ran")
-                    val text = sanitizeModelOutput(raw)
+
+                    val startMs = System.currentTimeMillis()
+                    var raw = runAttempts(ensureEngineLocked(spec, file, config))
+                    if (looksDegenerate(raw) && loadedBackendLabel != CPU_LABEL) {
+                        // Garbage such as "!!!!!" or "0555555": this GPU can't run this file. Remember
+                        // it and answer again on CPU.
+                        Log.w(TAG, "${spec.modelId} wrote garbage on $loadedBackendLabel; switching it to CPU")
+                        markGpuBroken(spec, file)
+                        closeLoadedEngineLocked()
+                        raw = runAttempts(ensureEngineLocked(spec, file, config))
+                    }
+                    val text = sanitizeModelOutput(raw).takeUnless { looksDegenerate(it) }.orEmpty()
                     val elapsedMs = System.currentTimeMillis() - startMs
                     if (text.isBlank()) {
                         Log.w(TAG, "${spec.modelId} returned empty text after ${elapsedMs}ms (raw ${raw.length} chars)")
@@ -202,7 +240,8 @@ internal class LiteRtLmRuntime(
                 systemPrompt = systemPrompt,
                 temperature = temperature,
                 thinkingOff = attempt.thinkingOff,
-                enableResponseFormat = attempt.jsonSchema != null,
+                enableResponseFormat = attempt.format != null,
+                maxOutputTokens = maxOutputTokens,
             )
         return engine.createConversation(convConfig).use { conversation ->
             conversation
@@ -211,7 +250,7 @@ internal class LiteRtLmRuntime(
                     extraContext = thinkingExtraContext(attempt.thinkingOff),
                     maxOutputToken = maxOutputTokens,
                     thinkingConfig = thinkingConfigFor(attempt.thinkingOff),
-                    responseFormat = attempt.jsonSchema?.let { ResponseFormat.json(it) },
+                    responseFormat = attempt.format?.toResponseFormat(),
                 ).toString()
         }
     }
@@ -284,11 +323,12 @@ internal class LiteRtLmRuntime(
                 spec.contextWindowTokens.toInt().coerceAtLeast(512),
             ).coerceIn(512, 4096)
 
+        val backend = effectiveBackend(spec, file, config)
         val desiredKey =
             LoadedEngineKey(
                 modelId = spec.modelId,
                 filePath = file.absolutePath,
-                backendId = OnDeviceHardwareBackend.fromId(config.hardwareBackend).id,
+                backendId = backend.id,
                 enableMtp = config.enableMtp && spec.multiTokenPrediction,
                 maxNumTokens = maxNumTokens,
             )
@@ -301,7 +341,7 @@ internal class LiteRtLmRuntime(
 
         closeLoadedEngineLocked()
 
-        val candidates = backendCandidates(OnDeviceHardwareBackend.fromId(config.hardwareBackend))
+        val candidates = backendCandidates(backend)
         val errors = mutableListOf<String>()
         val cacheDir = File(context.cacheDir, "litertlm_cache").apply { mkdirs() }.absolutePath
 
@@ -374,7 +414,7 @@ internal class LiteRtLmRuntime(
 
     private fun backendCandidates(requested: OnDeviceHardwareBackend): List<Pair<String, Backend>> {
         val cpuThreads = Runtime.getRuntime().availableProcessors().coerceIn(2, 6)
-        val cpu = "CPU" to Backend.CPU(threadCount = cpuThreads)
+        val cpu = CPU_LABEL to Backend.CPU(threadCount = cpuThreads)
         val gpu = "GPU" to Backend.GPU()
         val npuDir = context.applicationInfo.nativeLibraryDir.orEmpty()
         val npu = "NPU" to Backend.NPU(nativeLibraryDir = npuDir)
@@ -392,6 +432,7 @@ internal class LiteRtLmRuntime(
         temperature: Double,
         thinkingOff: Boolean,
         enableResponseFormat: Boolean = false,
+        maxOutputTokens: Int? = null,
     ): ConversationConfig =
         ConversationConfig(
             systemInstruction = systemPrompt?.takeIf { it.isNotBlank() }?.let { Contents.of(it) },
@@ -404,6 +445,7 @@ internal class LiteRtLmRuntime(
             extraContext = thinkingExtraContext(thinkingOff),
             thinkingConfig = thinkingConfigFor(thinkingOff),
             enableResponseFormat = enableResponseFormat,
+            maxOutputToken = maxOutputTokens,
         )
 
     private fun thinkingExtraContext(thinkingOff: Boolean): Map<String, Any> =
@@ -414,6 +456,9 @@ internal class LiteRtLmRuntime(
 
     companion object {
         private const val TAG = "LiteRtLmRuntime"
+        private const val CPU_LABEL = "CPU"
+        private const val BACKEND_PREFS = "litertlm_backend"
+        private const val KEY_GPU_BROKEN = "gpu_broken_models"
         private const val DEFAULT_TOP_K = 40
         private const val DEFAULT_TOP_P = 0.95
         private const val DEFAULT_TEMPERATURE = 0.7
@@ -482,24 +527,47 @@ private class StreamingThinkTagFilter {
     }
 }
 
-/** One way of asking the model: with or without its thinking step, and with or without a JSON schema. */
+/** One way of asking the model: with or without its thinking step, and with or without a format. */
 internal data class GenerationAttempt(
     val thinkingOff: Boolean,
-    val jsonSchema: String?,
+    val format: StructuredFormat?,
 )
 
+private fun StructuredFormat.toResponseFormat(): ResponseFormat =
+    when (this) {
+        is StructuredFormat.JsonSchema -> ResponseFormat.json(schema)
+        is StructuredFormat.Pattern -> ResponseFormat.regex(regex)
+    }
+
 /**
- * The ways to ask, best first. A JSON schema is dropped on retry, because constrained decoding is not
+ * The ways to ask, best first. A format is dropped on retry, because constrained decoding is not
  * offered on every backend (NPU, some GPUs); then the thinking switch is dropped, for a model whose
  * chat template rejects it. Each later attempt only removes a request, never adds one.
  */
 internal fun generationAttempts(
     thinkingOff: Boolean,
     modelAlwaysThinkingOff: Boolean,
-    jsonSchema: String?,
+    format: StructuredFormat?,
 ): List<GenerationAttempt> =
     buildList {
-        add(GenerationAttempt(thinkingOff, jsonSchema))
-        if (jsonSchema != null) add(GenerationAttempt(thinkingOff, null))
-        if (thinkingOff && !modelAlwaysThinkingOff) add(GenerationAttempt(thinkingOff = false, jsonSchema = null))
+        add(GenerationAttempt(thinkingOff, format))
+        if (format != null) add(GenerationAttempt(thinkingOff, null))
+        if (thinkingOff && !modelAlwaysThinkingOff) add(GenerationAttempt(thinkingOff = false, format = null))
     }
+
+/**
+ * True for the garbage a model writes on a GPU that can't run its file ("!!!!!!", "0055555…"): a
+ * long answer made of at most three different characters, or one character repeated 12+ times.
+ * Short answers are never judged.
+ */
+internal fun looksDegenerate(text: String): Boolean {
+    val chars = text.filterNot { it.isWhitespace() }
+    if (chars.length < 16) return false
+    if (chars.toSet().size <= 3) return true
+    var run = 1
+    for (i in 1 until chars.length) {
+        run = if (chars[i] == chars[i - 1]) run + 1 else 1
+        if (run >= 12) return true
+    }
+    return false
+}

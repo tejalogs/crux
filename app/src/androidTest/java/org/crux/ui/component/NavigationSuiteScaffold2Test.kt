@@ -78,7 +78,7 @@ class NavigationSuiteScaffold2Test {
                                                         .background(Color.Red),
                                                 )
                                             }
-                                            entry<Route.Notification> {
+                                            entry<Route.Settings.About> {
                                                 Box(
                                                     Modifier
                                                         .fillMaxSize()
@@ -105,7 +105,7 @@ class NavigationSuiteScaffold2Test {
             composeRule.onRoot().captureToImage().toPixelMap()[sampleX, sampleY]
 
         composeRule.runOnIdle {
-            backStack += Route.Notification
+            backStack += Route.Settings.About
         }
         composeRule.mainClock.advanceTimeByFrame()
         composeRule.mainClock.advanceTimeBy(50)
@@ -120,7 +120,7 @@ class NavigationSuiteScaffold2Test {
 
     @Test
     fun fullscreenDialogOverlayIsNotClippedToNavigationContent() {
-        val backStack = mutableStateListOf<Route>(Route.Home, Route.Notification)
+        val backStack = mutableStateListOf<Route>(Route.Home, Route.Settings.About)
 
         composeRule.setContent {
             MaterialTheme {
@@ -160,7 +160,7 @@ class NavigationSuiteScaffold2Test {
                                                         .background(Color.Red),
                                                 )
                                             }
-                                            entry<Route.Notification>(
+                                            entry<Route.Settings.About>(
                                                 metadata =
                                                     DialogSceneStrategy.dialog(
                                                         DialogProperties(

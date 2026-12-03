@@ -53,6 +53,8 @@ android {
 
     buildTypes {
         debug {
+            // Installs next to the release app, so on-phone tests never touch the user's data.
+            applicationIdSuffix = ".debug"
             if (hasSigningProps) {
                 signingConfig = signingConfigs.getByName("crux")
             }

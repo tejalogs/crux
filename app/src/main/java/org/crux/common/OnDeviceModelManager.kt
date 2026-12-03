@@ -96,6 +96,15 @@ internal class OnDeviceModelStore(
         return file
     }
 
+    /** Deletes files (and partial downloads) of models Crux no longer offers. Returns the bytes freed. */
+    fun deleteRetiredModelFiles(fileNames: List<String>): Long =
+        fileNames.flatMap { listOf(File(modelsDir, it), File(modelsDir, "$it.part")) }
+            .filter { it.isFile }
+            .sumOf { file ->
+                val size = file.length()
+                if (file.delete()) size else 0L
+            }
+
     fun partialBytes(spec: OnDeviceModelSpec): Long =
         partFile(spec).takeIf { it.exists() && it.isFile }?.length() ?: 0L
 
@@ -364,6 +373,14 @@ internal class OnDeviceModelManager(
             },
         )
     val states: StateFlow<Map<String, OnDeviceModelState>> = _states.asStateFlow()
+
+    init {
+        scope.launch {
+            runCatching { store.deleteRetiredModelFiles(OnDeviceModelSpec.RetiredModelFileNames) }
+                .onSuccess { freed -> if (freed > 0L) Log.w(TAG, "Removed retired model files, freed $freed bytes") }
+                .onFailure { Log.w(TAG, "Could not remove retired model files", it) }
+        }
+    }
 
     fun registerBeforeDeleteHook(hook: suspend (modelId: String) -> Unit) {
         beforeDeleteHook = hook

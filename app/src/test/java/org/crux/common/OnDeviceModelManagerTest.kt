@@ -8,6 +8,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Rule
+import org.crux.data.datastore.model.AppSettings
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.IOException
@@ -19,7 +20,7 @@ class OnDeviceModelManagerTest {
     @Test
     fun supportedModelsCatalogHasValidUrlsAndSizes() {
         val models = OnDeviceModelSpec.SupportedModels
-        assertTrue(models.size >= 4)
+        assertTrue(models.size == 2)
         for (spec in models) {
             assertTrue("Expected .litertlm filename for ${spec.modelId}", spec.fileName.endsWith(".litertlm"))
             assertTrue("Expected positive size for ${spec.modelId}", spec.downloadSizeBytes > 0L)
@@ -29,7 +30,8 @@ class OnDeviceModelManagerTest {
             assertEquals(spec, OnDeviceModelSpec.findById(spec.modelId))
             assertEquals(spec, OnDeviceModelSpec.findById(spec.displayName.lowercase()))
         }
-        assertEquals(OnDeviceModelSpec.Gemma4E2B, OnDeviceModelSpec.findById("unknown-model-id"))
+        assertEquals(OnDeviceModelSpec.Qwen25Instruct, OnDeviceModelSpec.findById("unknown-model-id"))
+        assertEquals(AppSettings.AiConfig.Type.OnDevice.DEFAULT_MODEL, OnDeviceModelSpec.Default.modelId)
     }
 
     @Test
@@ -37,6 +39,7 @@ class OnDeviceModelManagerTest {
         assertEquals("0 MB", OnDeviceModelSpec.formatModelBytes(0L))
         assertEquals("585 MB", OnDeviceModelSpec.formatModelBytes(613_722_264L))
         assertEquals("2.41 GB", OnDeviceModelSpec.formatModelBytes(2_588_147_712L))
+        assertEquals("847 MB", OnDeviceModelSpec.formatModelBytes(888_373_248L))
     }
 
     @Test
@@ -113,7 +116,7 @@ class OnDeviceModelManagerTest {
     fun modelStoreRejectsHtmlOrCorruptPayloadWithoutLiteRtLmHeader() {
         val dir = tempFolder.newFolder("models_corrupt")
         val store = OnDeviceModelStore(modelsDir = dir, minValidModelBytes = 8L)
-        val spec = OnDeviceModelSpec.Gemma4E2B
+        val spec = OnDeviceModelSpec.Qwen3Compact
 
         store.finalFile(spec).writeBytes("<html>403 Forbidden</html>".encodeToByteArray())
         assertNull(store.installedModelFile(spec))
@@ -129,5 +132,22 @@ class OnDeviceModelManagerTest {
     fun sanitizeModelOutputRemovesThinkingTagsCleanly() {
         val raw = "<think>internal chain of thought</think>\n\nFinal concise answer."
         assertEquals("Final concise answer.", LiteRtLmRuntime.sanitizeModelOutput(raw))
+    }
+
+    @Test
+    fun retiredGemmaFilesAreDeletedButSupportedModelsStay() {
+        val dir = tempFolder.newFolder("models_retired")
+        val store = OnDeviceModelStore(modelsDir = dir, minValidModelBytes = 8L)
+        val gemma = java.io.File(dir, "gemma-4-E2B-it.litertlm").apply { writeBytes(ByteArray(100)) }
+        val gemmaPart = java.io.File(dir, "gemma-4-E4B-it.litertlm.part").apply { writeBytes(ByteArray(50)) }
+        val qwen = store.finalFile(OnDeviceModelSpec.Qwen3Compact).apply { writeBytes(ByteArray(10)) }
+
+        val freed = store.deleteRetiredModelFiles(OnDeviceModelSpec.RetiredModelFileNames)
+
+        assertEquals(150L, freed)
+        assertFalse(gemma.exists())
+        assertFalse(gemmaPart.exists())
+        assertTrue(qwen.exists())
+        assertEquals(OnDeviceModelSpec.Default, OnDeviceModelSpec.findById("gemma-4-e2b"))
     }
 }
