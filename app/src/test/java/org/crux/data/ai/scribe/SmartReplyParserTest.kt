@@ -19,7 +19,7 @@ class SmartReplyParserTest {
     fun labelsQuotesAndExtraLinesAreDropped() {
         val raw = "\n Reply: \"Warm caches did most of that, not the hardware.\"\nSecond line the model added."
         val option = requireNotNull(SmartReplyEngine.parseReply(raw, SmartReplyAngle.Insight))
-        assertEquals("Warm caches did most of that, not the hardware.", option.replyText)
+        assertEquals("Warm caches did most of that, not the hardware", option.replyText)
     }
 
     @Test
@@ -33,8 +33,8 @@ class SmartReplyParserTest {
     fun thePatternAcceptsOneCappedLine() {
         val insight = Regex(SmartReplyEngine.replyPattern(SmartReplyAngle.Insight))
         assertTrue(insight.matches("Warm caches did most of it."))
-        assertTrue(insight.matches("x".repeat(280)))
-        assertFalse(insight.matches("x".repeat(281)))
+        assertTrue(insight.matches("x".repeat(180)))
+        assertFalse(insight.matches("x".repeat(181)))
         assertFalse(insight.matches("two\nlines"))
         assertFalse(insight.matches(""))
         val punchy = Regex(SmartReplyEngine.replyPattern(SmartReplyAngle.Punchy))
@@ -70,13 +70,39 @@ class SmartReplyParserTest {
                 angle = SmartReplyAngle.Question,
                 tone = SmartReplyTone.Casual,
             )
-        assertTrue(prompt.contains("replying to them"))
+        assertTrue(prompt.contains("who replies to them"))
         assertTrue(prompt.contains("Ask one specific question"))
         assertTrue(prompt.contains(SmartReplyTone.Casual.promptDirective))
         assertTrue(prompt.startsWith("Someone posted this:"))
         assertTrue(prompt.contains("\"Moved CI to self-hosted runners.\""))
-        assertTrue(prompt.contains("You are a different person replying"))
+        assertTrue(prompt.contains("Never write as the author"))
         assertFalse(prompt.contains("Example"))
         assertTrue("prompt too long: ${prompt.length}", prompt.length < 800)
+    }
+
+    @Test
+    fun assistantOpenersAndSignOffsAreRemoved() {
+        val cases =
+            mapOf(
+                "Hey! So, can you tell me why you moved the CI?" to "Can you tell me why you moved the CI?",
+                "Thanks for the dark mode update. What made the charts hard?" to "What made the charts hard?",
+                "Great point! Single VMs go a long way." to "Single VMs go a long way",
+                "I'm glad you shipped it. Charts in dark mode are a pain" to "Charts in dark mode are a pain",
+                "Warm caches do most of that. Let me know!" to "Warm caches do most of that",
+            )
+        cases.forEach { (raw, expected) -> assertEquals(raw, expected, SmartReplyEngine.humanizeReply(raw)) }
+    }
+
+    @Test
+    fun aReplyThatIsOnlyFramingIsKept() {
+        assertEquals("Thanks!", SmartReplyEngine.humanizeReply("Thanks!"))
+    }
+
+    @Test
+    fun multiSentenceRepliesKeepTheirFullStops() {
+        assertEquals(
+            "Self-hosting is cheaper. Until a runner dies at 2am.",
+            SmartReplyEngine.humanizeReply("Self-hosting is cheaper. Until a runner dies at 2am."),
+        )
     }
 }

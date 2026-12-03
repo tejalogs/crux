@@ -107,10 +107,13 @@ public object SmartReplyEngine {
             SmartReplyAngle.Punchy -> "React in under 12 words."
         }
 
-    /** Longest reply, in characters, the angle may write. */
+    /**
+     * Longest reply, in characters, the angle may write. Writing time grows with length: on a
+     * mid-range phone a 268-character reply took 16-20 s and a 95-character one 12 s.
+     */
     internal fun maxChars(angle: SmartReplyAngle): Int =
         when (angle) {
-            SmartReplyAngle.Insight, SmartReplyAngle.Counterpoint -> 280
+            SmartReplyAngle.Insight, SmartReplyAngle.Counterpoint -> 180
             SmartReplyAngle.Question -> 160
             SmartReplyAngle.Punchy -> 90
         }
@@ -140,12 +143,16 @@ public object SmartReplyEngine {
             }
             appendLine("\"${postText.trim().ifBlank { "[Visual media post with no caption]" }}\"")
             appendLine()
-            appendLine("You are a different person replying to them, the way a real person types a quick reply on their phone.")
+            appendLine(
+                "You are someone else scrolling X who replies to them. Write it the way people really reply on X: " +
+                    "short, direct, talking to them as \"you\".",
+            )
             appendLine("Task: ${angle.task()}")
             appendLine("Voice: ${tone.promptDirective}")
             appendLine(
-                "Rules: start with your point; don't praise or summarise the post. Mention one specific detail " +
-                    "from it. Plain everyday words. Don't invent facts. No hashtags, no emoji.",
+                "Style: jump straight to your point. Have a real opinion. Fragments and lowercase are fine. " +
+                    "Pick up one specific detail from the post. Never write as the author. No greeting, no thanks, " +
+                    "no compliment, no sign-off. Don't invent facts. No hashtags, no emoji.",
             )
             append("Write only the reply.")
         }
@@ -214,6 +221,33 @@ public object SmartReplyEngine {
             "(?i)^(?:it'?s refreshing|really appreciate|i really appreciate|love (?:this|how|that|the)|" +
                 "great to see|well said|absolutely|so true|this resonates|what a)\\b",
         )
+    // Chat-assistant openers and sign-offs that no one writes in an X reply. Each is removed only
+    // from the start (or end) and only when real text is left.
+    private val ChatOpeners: List<Regex> =
+        listOf(
+            Regex("(?i)^(?:hey|hi|hello)(?: there)?\\b[!,.]*\\s+"),
+            Regex("(?i)^(?:thanks|thank you)(?: so much)?(?: for [^.!?,]*)?[!,.]*\\s+"),
+            Regex("(?i)^(?:great|good|nice|interesting|fair|excellent) (?:point|question|post|take|share|update)[!,.]*\\s+"),
+            Regex("(?i)^(?:i'?m glad|glad to see|i appreciate|i can understand|i understand|i see your point|i love that|i love how)[^.!?]*[.!?,]\\s+"),
+            Regex("(?i)^(?:so|well|okay|ok),\\s+"),
+        )
+    private val ChatSignOffs: List<Regex> =
+        listOf(
+            Regex("(?i)\\s*(?:let me know[^.!?]*|hope this helps|cheers|keep it up|keep up the great work)[.!]*$"),
+        )
+
+    /** Removes assistant-style openers and sign-offs, repeating until none is left at either end. */
+    internal fun stripChatFraming(text: String): String {
+        var current = text.trim()
+        while (true) {
+            val next =
+                (ChatOpeners + ChatSignOffs)
+                    .fold(current) { acc, regex -> regex.replace(acc, "").trim().ifEmpty { acc } }
+            if (next == current) return current
+            current = next
+        }
+    }
+
     private val SentenceBreak = Regex("(?<=[.!?])\\s+(?=[\\p{Lu}0-9\"'])")
 
     internal fun humanizeReply(text: String): String {
@@ -233,6 +267,8 @@ public object SmartReplyEngine {
         for (cliche in CannedClichés) {
             result = result.replace(Regex("(?i)^" + Regex.escape(cliche) + "[!.,\\s-]*"), "")
         }
+
+        result = stripChatFraming(result)
 
         var sentences = result.split(SentenceBreak).map { it.trim() }.filter { it.isNotEmpty() }
 
@@ -265,6 +301,9 @@ public object SmartReplyEngine {
         // One exclamation mark reads human; a string of them reads like marketing.
         result = result.replace(Regex("!{2,}"), "!")
         if (result.count { it == '!' } > 1) result = result.replace('!', '.')
+
+        // A one-sentence X reply rarely ends with a full stop.
+        if (kept.size == 1 && result.endsWith(".") && !result.endsWith("..")) result = result.dropLast(1)
 
         return result
             .replace(Regex("\\s+([,.!?])"), "$1")
