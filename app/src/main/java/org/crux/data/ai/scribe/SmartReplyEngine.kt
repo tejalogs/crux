@@ -1,6 +1,10 @@
 package org.crux.data.ai.scribe
 
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonObject
 
 /**
  * Angles for intelligent on-device contextual replies to social posts.
@@ -120,17 +124,19 @@ public object SmartReplyEngine {
             appendLine("- Don't sound like a press release, a LinkedIn post or a motivational quote.")
             appendLine()
             appendLine("The 4 replies:")
-            appendLine("[INSIGHT]: adds one thing the author didn't say. 1-2 sentences, under $MAX_REPLY_WORDS words.")
-            appendLine("[QUESTION]: one specific question you'd genuinely want answered. Under 25 words, ends with ?")
-            appendLine("[COUNTERPOINT]: a fair pushback or catch. 1-2 sentences, under $MAX_REPLY_WORDS words.")
-            appendLine("[PUNCHY]: a quick reaction, under 12 words.")
+            appendLine("insight: adds one thing the author didn't say. 1-2 sentences, under $MAX_REPLY_WORDS words.")
+            appendLine("question: one specific question you'd genuinely want answered. Under 25 words, ends with ?")
+            appendLine("counterpoint: a fair pushback or catch. 1-2 sentences, under $MAX_REPLY_WORDS words.")
+            appendLine("punchy: a quick reaction, under 12 words.")
             appendLine()
             appendLine("Example")
             appendLine("Post: Moved our CI to self-hosted runners. Build time went from 14 min to 3.")
-            appendLine("[INSIGHT]: 14 to 3 is huge. I'd bet most of that is warm caches, not the hardware.")
-            appendLine("[QUESTION]: Who gets paged when a runner dies at 2am?")
-            appendLine("[COUNTERPOINT]: Worth it at your size, but now someone maintains runners instead of shipping.")
-            appendLine("[PUNCHY]: 3 minute builds would change my whole day.")
+            appendLine(
+                "{\"insight\": \"14 to 3 is huge. I'd bet most of that is warm caches, not the hardware.\", " +
+                    "\"question\": \"Who gets paged when a runner dies at 2am?\", " +
+                    "\"counterpoint\": \"Worth it at your size, but now someone maintains runners instead of shipping.\", " +
+                    "\"punchy\": \"3 minute builds would change my whole day.\"}",
+            )
             appendLine()
             appendLine("Now the real post.")
             if (authorName.isNotBlank() || authorHandle.isNotBlank()) {
@@ -149,20 +155,32 @@ public object SmartReplyEngine {
             appendLine("SOURCE POST:")
             appendLine(postText.trim().ifBlank { "[Visual media post with no caption]" })
             appendLine()
-            appendLine("OUTPUT FORMAT: exactly 4 lines, each starting with its tag, nothing else.")
-            appendLine("[INSIGHT]:")
-            appendLine("[QUESTION]:")
-            appendLine("[COUNTERPOINT]:")
-            appendLine("[PUNCHY]:")
+            appendLine("OUTPUT FORMAT: one JSON object with the keys insight, question, counterpoint and punchy, nothing else.")
         }
 
+    /** Smart Reply's answer shape, enforced by constrained decoding where the backend supports it. */
+    public const val REPLIES_JSON_SCHEMA: String =
+        "{\"type\":\"object\",\"properties\":{" +
+            "\"insight\":{\"type\":\"string\"}," +
+            "\"question\":{\"type\":\"string\"}," +
+            "\"counterpoint\":{\"type\":\"string\"}," +
+            "\"punchy\":{\"type\":\"string\"}}," +
+            "\"required\":[\"insight\",\"question\",\"counterpoint\",\"punchy\"]," +
+            "\"additionalProperties\":false}"
+
+    /** Room for four short replies plus the JSON around them. */
+    public const val MAX_OUTPUT_TOKENS: Int = 320
+
     /**
-     * The replies the on-device model wrote, one per tagged angle it answered, in angle order.
+     * The replies the on-device model wrote, one per angle it answered, in angle order: from its JSON
+     * answer, or from [INSIGHT]-style tagged lines when a backend could not constrain the output.
      * Nothing is invented for an angle the model left out. Output without any tags counts as one
      * Insight reply when it has a reply-sized line. Null when nothing usable came back.
      */
     public fun parseGemmaReplies(raw: String): List<SmartReplyOption>? {
         if (raw.isBlank()) return null
+        // A JSON answer is final: its blank fields are not replies, and its text is never shown raw.
+        parseJsonObject(raw)?.let { return jsonReplies(it) }
         val lines = raw.lines()
 
         fun extractAngle(patterns: List<String>): String? {
@@ -203,6 +221,37 @@ public object SmartReplyEngine {
             }.ifEmpty { null }
     }
 
+
+    private val JsonKeys: List<Pair<SmartReplyAngle, String>> =
+        listOf(
+            SmartReplyAngle.Insight to "insight",
+            SmartReplyAngle.Question to "question",
+            SmartReplyAngle.Counterpoint to "counterpoint",
+            SmartReplyAngle.Punchy to "punchy",
+        )
+
+    /**
+     * The JSON object in an answer (what constrained decoding produces), also when a model wraps it in
+     * a code fence or a sentence; null when the answer holds none.
+     */
+    private fun parseJsonObject(raw: String): JsonObject? {
+        val start = raw.indexOf('{')
+        val end = raw.lastIndexOf('}')
+        if (start < 0 || end <= start) return null
+        return runCatching { Json.parseToJsonElement(raw.substring(start, end + 1)).jsonObject }.getOrNull()
+    }
+
+    /** One reply per non-blank angle field, in angle order; null when every field is blank or missing. */
+    private fun jsonReplies(obj: JsonObject): List<SmartReplyOption>? {
+        val byKey = obj.entries.associate { (key, value) -> key.lowercase() to value }
+        return JsonKeys
+            .mapNotNull { (angle, key) ->
+                val text = (byKey[key] as? JsonPrimitive)?.takeIf { it.isString }?.content
+                text?.let(::humanizeReply)?.takeIf { it.isNotBlank() }?.let {
+                    SmartReplyOption(angle = angle, title = angle.displayName, replyText = it)
+                }
+            }.ifEmpty { null }
+    }
 
     // --- Human-voice cleanup, applied to every reply the model writes ---
 

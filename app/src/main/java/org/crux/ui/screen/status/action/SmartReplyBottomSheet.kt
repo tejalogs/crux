@@ -174,7 +174,12 @@ internal fun SmartReplyBottomSheet(
 
         val rawAiOutput: String? =
             runCatching {
-                aiCompletionService.completePrompt(aiConfig, prompt)
+                aiCompletionService.completeStructured(
+                    config = aiConfig,
+                    prompt = prompt,
+                    jsonSchema = SmartReplyEngine.REPLIES_JSON_SCHEMA,
+                    maxOutputTokens = SmartReplyEngine.MAX_OUTPUT_TOKENS,
+                )
             }.getOrNull()
         val parsedOptions = rawAiOutput?.let(SmartReplyEngine::parseGemmaReplies).orEmpty()
 

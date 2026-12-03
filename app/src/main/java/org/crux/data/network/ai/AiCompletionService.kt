@@ -20,6 +20,17 @@ public class AiCompletionService internal constructor(
             onDeviceAI.generate(prompt)
         }
 
+    /** A reply constrained to [jsonSchema] JSON where the on-device engine supports it. */
+    public suspend fun completeStructured(
+        @Suppress("UNUSED_PARAMETER") config: AppSettings.AiConfig,
+        prompt: String,
+        jsonSchema: String,
+        maxOutputTokens: Int,
+    ): String? =
+        completeOnDevice {
+            onDeviceAI.generateStructured(prompt, systemPrompt = null, jsonSchema = jsonSchema, maxOutputTokens = maxOutputTokens)
+        }
+
     public suspend fun tldr(
         @Suppress("UNUSED_PARAMETER") config: AppSettings.AiConfig,
         source: String,

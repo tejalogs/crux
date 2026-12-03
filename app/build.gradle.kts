@@ -92,6 +92,15 @@ android {
                 "META-INF/io.netty.versions.properties",
             )
         }
+        jniLibs {
+            // LiteRT-LM ships its language-model library for arm64 only, so the LiteRT runtime it
+            // pulls in for 32-bit devices can never be loaded there: leave it out (~6 MB).
+            excludes += setOf(
+                "lib/armeabi-v7a/libLiteRt.so",
+                "lib/armeabi-v7a/libLiteRtClGlAccelerator.so",
+                "lib/armeabi-v7a/liblitert_jni.so",
+            )
+        }
     }
 
     // Reproducible, F-Droid friendly: no signing-block dependency metadata.

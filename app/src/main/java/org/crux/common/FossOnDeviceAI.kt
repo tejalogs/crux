@@ -43,6 +43,24 @@ internal class FossOnDeviceAI(
         )
     }
 
+    override suspend fun generateStructured(
+        prompt: String,
+        systemPrompt: String?,
+        jsonSchema: String,
+        maxOutputTokens: Int,
+    ): String? {
+        val trimmed = prompt.trim()
+        if (trimmed.isEmpty() || !liteRtLmRuntime.hasInstalledModel()) return null
+        return liteRtLmRuntime.generate(
+            prompt = trimmed,
+            systemPrompt = systemPrompt?.takeIf { it.isNotBlank() } ?: STRUCTURED_SYSTEM_PROMPT,
+            maxOutputTokens = maxOutputTokens,
+            temperature = 0.75,
+            allowThinking = false,
+            jsonSchema = jsonSchema,
+        )
+    }
+
     override fun generateStreaming(
         prompt: String,
         systemPrompt: String?,
@@ -93,6 +111,8 @@ internal class FossOnDeviceAI(
             "You are Crux's private on-device AI assistant running locally. Be accurate, helpful, and concise."
         private const val SMART_REPLY_SYSTEM_PROMPT =
             "You write short, authentic social media replies in the exact requested output tag format without preamble or commentary."
+        private const val STRUCTURED_SYSTEM_PROMPT =
+            "You answer with one JSON object that matches the requested fields, with no preamble or commentary."
         private const val TLDR_SYSTEM_PROMPT =
             "You write ultra-concise plain-text summaries under 200 characters with no markdown or preamble."
     }

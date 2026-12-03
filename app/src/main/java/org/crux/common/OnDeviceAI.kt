@@ -26,6 +26,17 @@ public interface OnDeviceAI {
             if (systemPrompt.isNullOrBlank()) prompt else "$systemPrompt\n\n$prompt",
         )
 
+    /**
+     * A reply constrained to JSON matching [jsonSchema] where the engine supports it. Engines without
+     * constrained decoding answer as plain [generate], so callers still parse free text.
+     */
+    public suspend fun generateStructured(
+        prompt: String,
+        systemPrompt: String?,
+        jsonSchema: String,
+        maxOutputTokens: Int,
+    ): String? = generate(prompt, systemPrompt)
+
     public fun generateStreaming(
         prompt: String,
         systemPrompt: String? = null,

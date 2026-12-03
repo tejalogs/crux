@@ -8,6 +8,7 @@ import com.google.ai.edge.litertlm.ConversationConfig
 import com.google.ai.edge.litertlm.Engine
 import com.google.ai.edge.litertlm.EngineConfig
 import com.google.ai.edge.litertlm.Message
+import com.google.ai.edge.litertlm.ResponseFormat
 import com.google.ai.edge.litertlm.SamplerConfig
 import com.google.ai.edge.litertlm.SpeculativeDecodingConfig
 import com.google.ai.edge.litertlm.SpeculativeDecodingMode
@@ -123,10 +124,12 @@ internal class LiteRtLmRuntime(
     /**
      * One reply from the active model, or null when no model is installed, it fails to load or it
      * answers with empty text. Every outcome is logged at warn level, which release builds keep, so a
-     * fallback to templates can be traced from logcat.
+     * missing reply can be traced from logcat.
      *
      * [allowThinking] false (short jobs such as Smart Reply) turns a thinking model's reasoning step
      * off, so it cannot spend the whole [maxOutputTokens] budget before writing the answer.
+     * [jsonSchema] constrains the reply to JSON matching that schema; a backend that refuses
+     * constrained decoding is retried as free text (see [generationAttempts]).
      */
     suspend fun generate(
         prompt: String,
@@ -134,32 +137,40 @@ internal class LiteRtLmRuntime(
         maxOutputTokens: Int? = null,
         temperature: Double = DEFAULT_TEMPERATURE,
         allowThinking: Boolean = true,
+        jsonSchema: String? = null,
     ): String? =
         withContext(Dispatchers.IO) {
             if (prompt.isBlank()) return@withContext null
             mutex.withLock {
                 val resolved = resolveTargetModel()
                 if (resolved == null) {
-                    Log.w(TAG, "No installed .litertlm model found; caller falls back")
+                    Log.w(TAG, "No installed .litertlm model found; no reply")
                     return@withContext null
                 }
                 val (spec, file, config) = resolved
-                val thinkingOff = !allowThinking || spec.disableThinkingTemplate
                 try {
                     val engine = ensureEngineLocked(spec, file, config)
                     val startMs = System.currentTimeMillis()
-                    val raw =
+                    val attempts =
+                        generationAttempts(
+                            thinkingOff = !allowThinking || spec.disableThinkingTemplate,
+                            modelAlwaysThinkingOff = spec.disableThinkingTemplate,
+                            jsonSchema = jsonSchema,
+                        )
+                    var raw: String? = null
+                    var lastError: Throwable? = null
+                    for (attempt in attempts) {
                         try {
-                            sendOnce(engine, spec, prompt, systemPrompt, temperature, maxOutputTokens, thinkingOff)
+                            raw = sendOnce(engine, prompt, systemPrompt, temperature, maxOutputTokens, attempt)
+                            break
                         } catch (ce: CancellationException) {
                             throw ce
                         } catch (t: Throwable) {
-                            if (!thinkingOff || spec.disableThinkingTemplate) throw t
-                            // A model whose template rejects the thinking switch still answers with
-                            // its own default.
-                            Log.w(TAG, "Thinking-off request failed for ${spec.modelId}; retrying with model default", t)
-                            sendOnce(engine, spec, prompt, systemPrompt, temperature, maxOutputTokens, thinkingOff = false)
+                            lastError = t
+                            Log.w(TAG, "${spec.modelId} attempt $attempt failed; trying the next one", t)
                         }
+                    }
+                    if (raw == null) throw lastError ?: IllegalStateException("No generation attempt ran")
                     val text = sanitizeModelOutput(raw)
                     val elapsedMs = System.currentTimeMillis() - startMs
                     if (text.isBlank()) {
@@ -180,21 +191,27 @@ internal class LiteRtLmRuntime(
 
     private fun sendOnce(
         engine: Engine,
-        spec: OnDeviceModelSpec,
         prompt: String,
         systemPrompt: String?,
         temperature: Double,
         maxOutputTokens: Int?,
-        thinkingOff: Boolean,
+        attempt: GenerationAttempt,
     ): String {
-        val convConfig = buildConversationConfig(systemPrompt, temperature, thinkingOff)
+        val convConfig =
+            buildConversationConfig(
+                systemPrompt = systemPrompt,
+                temperature = temperature,
+                thinkingOff = attempt.thinkingOff,
+                enableResponseFormat = attempt.jsonSchema != null,
+            )
         return engine.createConversation(convConfig).use { conversation ->
             conversation
                 .sendMessage(
                     message = Message.user(prompt),
-                    extraContext = thinkingExtraContext(thinkingOff),
+                    extraContext = thinkingExtraContext(attempt.thinkingOff),
                     maxOutputToken = maxOutputTokens,
-                    thinkingConfig = thinkingConfigFor(thinkingOff),
+                    thinkingConfig = thinkingConfigFor(attempt.thinkingOff),
+                    responseFormat = attempt.jsonSchema?.let { ResponseFormat.json(it) },
                 ).toString()
         }
     }
@@ -374,6 +391,7 @@ internal class LiteRtLmRuntime(
         systemPrompt: String?,
         temperature: Double,
         thinkingOff: Boolean,
+        enableResponseFormat: Boolean = false,
     ): ConversationConfig =
         ConversationConfig(
             systemInstruction = systemPrompt?.takeIf { it.isNotBlank() }?.let { Contents.of(it) },
@@ -385,6 +403,7 @@ internal class LiteRtLmRuntime(
                 ),
             extraContext = thinkingExtraContext(thinkingOff),
             thinkingConfig = thinkingConfigFor(thinkingOff),
+            enableResponseFormat = enableResponseFormat,
         )
 
     private fun thinkingExtraContext(thinkingOff: Boolean): Map<String, Any> =
@@ -462,3 +481,25 @@ private class StreamingThinkTagFilter {
         return leftover
     }
 }
+
+/** One way of asking the model: with or without its thinking step, and with or without a JSON schema. */
+internal data class GenerationAttempt(
+    val thinkingOff: Boolean,
+    val jsonSchema: String?,
+)
+
+/**
+ * The ways to ask, best first. A JSON schema is dropped on retry, because constrained decoding is not
+ * offered on every backend (NPU, some GPUs); then the thinking switch is dropped, for a model whose
+ * chat template rejects it. Each later attempt only removes a request, never adds one.
+ */
+internal fun generationAttempts(
+    thinkingOff: Boolean,
+    modelAlwaysThinkingOff: Boolean,
+    jsonSchema: String?,
+): List<GenerationAttempt> =
+    buildList {
+        add(GenerationAttempt(thinkingOff, jsonSchema))
+        if (jsonSchema != null) add(GenerationAttempt(thinkingOff, null))
+        if (thinkingOff && !modelAlwaysThinkingOff) add(GenerationAttempt(thinkingOff = false, jsonSchema = null))
+    }
