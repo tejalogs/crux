@@ -1,0 +1,9 @@
+### Faster Smart Reply
+- **One reply per tap**: Smart Reply now writes only the reply for the angle you pick (Insight, Question, Counterpoint or Punchy), in the tone you pick. It takes about 10 seconds, down from more than a minute for four at once. Switching angle writes that one; Regenerate redoes only the one on screen and keeps your edits on the others.
+- **Shorter, clearer prompt**: The model gets one short task and no example, so it answers the real post instead of copying the example.
+- **Length caps**: Each reply is one line with a length cap, so the model cannot ramble or start with stray punctuation.
+
+### Smaller on-device models
+- **Qwen 2.5 1.5B is the new default** (1.5 GB), with Qwen 3 0.6B (585 MB) as the fastest option. Gemma 4 E2B and E4B are gone: on phones they took over a minute per answer.
+- **Old Gemma files are removed** on first start to free 2.5 GB or more. Download a new model once in AI settings.
+- **Garbage check**: If a model writes nonsense on your phone's GPU, Crux answers again on CPU and remembers to use CPU for that model.
