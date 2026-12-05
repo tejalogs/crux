@@ -1,0 +1,8 @@
+### Fixes from a full app audit
+- **Feeds**: adding or editing a feed by URL works again, and so does the full-text reader. Sharing text with a link picks out the link. Editing a feed to one you already follow no longer crashes.
+- **Updates**: in-app updates work on Android 9 and 10.
+- **Backups**: import no longer crashes on unreadable or huge files, accepts backups up to 32 MB and keeps your bookmark folders and their order.
+- **Reading list**: saves are safe against crashes and a full disk; an unreadable list is set aside, never wiped.
+- **Storage**: "Clear saved article text" asks first and keeps your feeds and read state.
+- **Smart Reply**: closing the sheet or changing tone stops the model, switching angle no longer wastes a reply, your typed text is never overwritten, and LinkedIn, Reddit and Mastodon get their own wording.
+- **Other**: Traffic log, onboarding feed picks and post platform picks no longer get lost or crash. 32-bit phones can't download a model they can't run.

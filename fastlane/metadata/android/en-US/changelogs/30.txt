@@ -1,0 +1,2 @@
+### Crash fix
+- Tab Settings and Storage no longer crash when opened.
