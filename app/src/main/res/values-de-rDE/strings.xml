@@ -178,8 +178,6 @@
     <string name="settings_appearance_show_platform_logo_description">Anzeigen, von welcher Plattform jeder Beitrag stammt</string>
     <string name="settings_storage_clear_image_cache">Bild-Cache löschen</string>
     <string name="settings_storage_clear_image_cache_description">%1$s MB zwischengespeicherte Bilder entfernen</string>
-    <string name="settings_storage_clear_database">Datenbank-Cache löschen</string>
-    <string name="settings_storage_clear_database_description">%1$s zwischengespeicherte Benutzer und %2$s Beiträge entfernen</string>
     <string name="settings_storage_app_log">App-Protokolle</string>
     <string name="settings_storage_app_log_description">App-Protokolle ansehen, speichern oder löschen</string>
     <string name="service_select_next_button">Weiter</string>

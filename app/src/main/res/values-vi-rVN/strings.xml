@@ -133,8 +133,6 @@
     <string name="settings_appearance_show_platform_logo_description">Hiển thị bài đăng đến từ nền tảng nào</string>
     <string name="settings_storage_clear_image_cache">Xóa bộ nhớ tạm ảnh</string>
     <string name="settings_storage_clear_image_cache_description">Gỡ bỏ %1$s MB ảnh trong bộ nhớ tạm</string>
-    <string name="settings_storage_clear_database">Xóa bộ nhớ tạm cơ sở dữ liệu</string>
-    <string name="settings_storage_clear_database_description">Gỡ bỏ %1$s người dùng và %2$s bài đăng trong bộ nhớ tạm</string>
     <string name="settings_storage_app_log">Nhật ký ứng dụng</string>
     <string name="settings_storage_app_log_description">Xem, lưu hoặc xóa nhật ký ứng dụng</string>
     <string name="service_select_next_button">Tiếp theo</string>

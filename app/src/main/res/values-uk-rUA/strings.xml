@@ -171,8 +171,6 @@
     <string name="settings_appearance_show_platform_logo_description">Показувати, з якої платформи надійшов допис</string>
     <string name="settings_storage_clear_image_cache">Очистити кеш зображень</string>
     <string name="settings_storage_clear_image_cache_description">Видалити %1$s МБ кешованих зображень</string>
-    <string name="settings_storage_clear_database">Очистити кеш бази даних</string>
-    <string name="settings_storage_clear_database_description">Видалити %1$s кешованих користувачів і %2$s кешованих дописів</string>
     <string name="settings_storage_app_log">Логи додатка</string>
     <string name="settings_storage_app_log_description">Перегляд, збереження або очищення логів</string>
     <string name="service_select_next_button">Далі</string>

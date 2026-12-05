@@ -1,5 +1,9 @@
 package org.crux.data.readinglist
 
+import android.util.Log
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -7,10 +11,22 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import okio.Path
 import org.crux.data.io.FileStorage
 import org.koin.core.annotation.Single
+import java.io.IOException
+
+/** Why a saved reading-list file could not be loaded normally. */
+public enum class ReadingListLoadProblem {
+    /** The unreadable file was moved aside; a fresh list is in use. */
+    MovedAside,
+
+    /** The unreadable file could not be moved aside; it is left untouched and saving is paused. */
+    Blocked,
+}
 
 @Single
 public class ReadingListRepository internal constructor(
@@ -26,6 +42,51 @@ public class ReadingListRepository internal constructor(
             prettyPrint = false
         }
 
+    /** Paths we failed to set aside after a decode failure; never overwritten for the rest of the process. */
+    private val blockedPaths = mutableSetOf<Path>()
+    private val _loadProblem = MutableStateFlow<ReadingListLoadProblem?>(null)
+
+    /**
+     * Set when a saved file could not be read at load: [ReadingListLoadProblem.MovedAside] when it was set
+     * aside, [ReadingListLoadProblem.Blocked] when it could not be and saving is paused (Blocked wins).
+     * Stays set for the whole process.
+     */
+    public val loadProblem: StateFlow<ReadingListLoadProblem?> = _loadProblem.asStateFlow()
+
+    private val _loadProblemNoticeShown = MutableStateFlow(false)
+
+    /** True once the load problem has been shown to the user in this process. */
+    public val loadProblemNoticeShown: StateFlow<Boolean> = _loadProblemNoticeShown.asStateFlow()
+
+    /** Call after the load problem has been shown; the problem itself stays in [loadProblem]. */
+    public fun markLoadProblemNoticeShown() {
+        _loadProblemNoticeShown.value = true
+    }
+
+    private val _itemsLoadProblem = MutableStateFlow<ReadingListLoadProblem?>(null)
+
+    /** Like [loadProblem], but only for the reading list items file (reading_list.json). */
+    public val itemsLoadProblem: StateFlow<ReadingListLoadProblem?> = _itemsLoadProblem.asStateFlow()
+
+    private val _foldersLoadProblem = MutableStateFlow<ReadingListLoadProblem?>(null)
+
+    /** Like [loadProblem], but only for the custom folders file (bookmark_folders.json). */
+    public val foldersLoadProblem: StateFlow<ReadingListLoadProblem?> = _foldersLoadProblem.asStateFlow()
+
+    private fun reportLoadProblem(
+        path: Path,
+        problem: ReadingListLoadProblem,
+    ) {
+        val target = if (path == foldersFilePath) _foldersLoadProblem else _itemsLoadProblem
+        target.value = mergeProblem(target.value, problem)
+        _loadProblem.value = mergeProblem(_loadProblem.value, problem)
+    }
+
+    private fun mergeProblem(
+        current: ReadingListLoadProblem?,
+        problem: ReadingListLoadProblem,
+    ): ReadingListLoadProblem = if (current == ReadingListLoadProblem.Blocked) ReadingListLoadProblem.Blocked else problem
+
     private val _items = MutableStateFlow<List<ReadingListItem>>(loadFromDisk())
     public val items: StateFlow<List<ReadingListItem>> = _items.asStateFlow()
 
@@ -33,41 +94,98 @@ public class ReadingListRepository internal constructor(
     public val folders: StateFlow<List<BookmarkFolder>> = _folders.asStateFlow()
 
     private fun loadFromDisk(): List<ReadingListItem> =
-        runCatching {
-            if (fileStorage.exists(filePath)) {
-                val bytes = fileStorage.read(filePath)
-                json.decodeFromString<List<ReadingListItem>>(bytes.decodeToString())
-            } else {
-                emptyList()
-            }
-        }.getOrElse { emptyList() }
+        loadDecoded(
+            path = filePath,
+            corruptName = { "reading_list.corrupt-$it.json" },
+            fallback = emptyList(),
+        ) { text -> json.decodeFromString<List<ReadingListItem>>(text) }
 
     private fun loadFoldersFromDisk(): List<BookmarkFolder> =
-        runCatching {
-            if (fileStorage.exists(foldersFilePath)) {
-                val bytes = fileStorage.read(foldersFilePath)
-                val decoded = json.decodeFromString<List<BookmarkFolder>>(bytes.decodeToString())
-                decoded.ifEmpty { defaultBookmarkFolders() }
-            } else {
-                defaultBookmarkFolders()
+        loadDecoded(
+            path = foldersFilePath,
+            corruptName = { "bookmark_folders.corrupt-$it.json" },
+            fallback = defaultBookmarkFolders(),
+        ) { text -> json.decodeFromString<List<BookmarkFolder>>(text).ifEmpty { defaultBookmarkFolders() } }
+
+    /**
+     * Reads and decodes [path]. A missing file yields [fallback]. A file that exists but cannot be
+     * read or decoded is renamed aside (so a later save can never overwrite it) and [fallback] is returned.
+     */
+    private fun <T> loadDecoded(
+        path: Path,
+        corruptName: (Long) -> String,
+        fallback: T,
+        decode: (String) -> T,
+    ): T {
+        if (!fileStorage.exists(path)) return fallback
+        return try {
+            decode(fileStorage.read(path).decodeToString())
+        } catch (e: Exception) {
+            Log.e(TAG, "Could not decode ${path.name}; moving it aside", e)
+            reportLoadProblem(path, ReadingListLoadProblem.MovedAside)
+            setAside(path, fileStorage.dataStoreFile(corruptName(System.currentTimeMillis())))
+            fallback
+        }
+    }
+
+    /**
+     * Moves [path] to [corruptPath]; if that fails, copies its raw bytes there; if that also fails,
+     * [path] is blocked so it is never overwritten by a later save in this process.
+     */
+    private fun setAside(
+        path: Path,
+        corruptPath: Path,
+    ) {
+        val moved = runCatching { fileStorage.move(path, corruptPath) }
+        if (moved.isSuccess) return
+        Log.e(TAG, "Could not move corrupt ${path.name} aside", moved.exceptionOrNull())
+        val copied =
+            runCatching { fileStorage.writeAtomically(corruptPath, fileStorage.read(path)) }
+                .onFailure { Log.e(TAG, "Could not copy corrupt ${path.name} aside", it) }
+        if (copied.isFailure) {
+            blockedPaths.add(path)
+            reportLoadProblem(path, ReadingListLoadProblem.Blocked)
+        }
+    }
+
+    /** Encodes and atomically writes on [Dispatchers.IO]. Returns false (after logging) if the write failed. */
+    private suspend fun writeFile(
+        path: Path,
+        encode: () -> String,
+    ): Boolean {
+        if (path in blockedPaths) {
+            Log.e(TAG, "Refusing to overwrite unreadable ${path.name} that could not be backed up")
+            return false
+        }
+        return try {
+            withContext(Dispatchers.IO) {
+                fileStorage.writeAtomically(path, encode().encodeToByteArray())
             }
-        }.getOrElse { defaultBookmarkFolders() }
-
-    private fun persistToDisk(list: List<ReadingListItem>) {
-        runCatching {
-            val bytes = json.encodeToString(list).encodeToByteArray()
-            fileStorage.write(filePath, bytes)
+            true
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.e(TAG, "Could not write ${path.name}", e)
+            false
         }
     }
 
-    private fun persistFoldersToDisk(list: List<BookmarkFolder>) {
-        runCatching {
-            val bytes = json.encodeToString(list).encodeToByteArray()
-            fileStorage.write(foldersFilePath, bytes)
-        }
-    }
+    private suspend fun persistToDisk(list: List<ReadingListItem>): Boolean = writeFile(filePath) { json.encodeToString(list) }
 
-    public suspend fun save(item: ReadingListItem) {
+    private suspend fun persistFoldersToDisk(list: List<BookmarkFolder>): Boolean = writeFile(foldersFilePath) { json.encodeToString(list) }
+
+    /**
+     * Writes [list] and, only if the write succeeded, publishes it. Non-cancellable so a finished
+     * write always reaches the in-memory state even if the caller was cancelled meanwhile.
+     */
+    private suspend fun commitItems(list: List<ReadingListItem>): Boolean =
+        withContext(NonCancellable) { persistToDisk(list).also { ok -> if (ok) _items.value = list } }
+
+    private suspend fun commitFolders(list: List<BookmarkFolder>): Boolean =
+        withContext(NonCancellable) { persistFoldersToDisk(list).also { ok -> if (ok) _folders.value = list } }
+
+    /** Returns true when the item was written to disk. */
+    public suspend fun save(item: ReadingListItem): Boolean =
         mutex.withLock {
             val current = _items.value.toMutableList()
             val existingIndex = current.indexOfFirst { it.id == item.id }
@@ -76,18 +194,13 @@ public class ReadingListRepository internal constructor(
             } else {
                 current.add(0, item)
             }
-            persistToDisk(current)
-            _items.value = current
+            commitItems(current)
         }
-    }
 
     public suspend fun remove(id: String) {
         mutex.withLock {
             val current = _items.value.toMutableList()
-            if (current.removeAll { it.id == id }) {
-                persistToDisk(current)
-                _items.value = current
-            }
+            if (current.removeAll { it.id == id }) commitItems(current)
         }
     }
 
@@ -100,17 +213,13 @@ public class ReadingListRepository internal constructor(
             val index = current.indexOfFirst { it.id == id }
             if (index >= 0) {
                 current[index] = current[index].copy(isRead = isRead)
-                persistToDisk(current)
-                _items.value = current
+                commitItems(current)
             }
         }
     }
 
     public suspend fun clearAll() {
-        mutex.withLock {
-            persistToDisk(emptyList())
-            _items.value = emptyList()
-        }
+        mutex.withLock { commitItems(emptyList()) }
     }
 
     public fun isSaved(id: String): Flow<Boolean> = items.map { list -> list.any { it.id == id } }
@@ -126,8 +235,7 @@ public class ReadingListRepository internal constructor(
             val index = current.indexOfFirst { it.id == id }
             if (index >= 0) {
                 current[index] = current[index].copy(folderId = folderId)
-                persistToDisk(current)
-                _items.value = current
+                commitItems(current)
             }
         }
     }
@@ -141,18 +249,21 @@ public class ReadingListRepository internal constructor(
             val index = current.indexOfFirst { it.id == id }
             if (index >= 0) {
                 current[index] = current[index].copy(note = note.trim())
-                persistToDisk(current)
-                _items.value = current
+                commitItems(current)
             }
         }
     }
 
+    /**
+     * Creates a folder, or returns the existing one when the name is already used.
+     * Returns null when the new folder could not be written to disk.
+     */
     public suspend fun createFolder(
         name: String,
         iconName: String = "folder",
         colorHex: Long = 0xFF6366F1L,
         createdAtTimestamp: Long = 0L,
-    ): BookmarkFolder {
+    ): BookmarkFolder? {
         val trimmed = name.trim().ifEmpty { "New Folder" }
         val slug =
             trimmed
@@ -180,9 +291,7 @@ public class ReadingListRepository internal constructor(
                     isDefault = false,
                 )
             current.add(folder)
-            persistFoldersToDisk(current)
-            _folders.value = current
-            folder
+            if (commitFolders(current)) folder else null
         }
     }
 
@@ -205,33 +314,85 @@ public class ReadingListRepository internal constructor(
                     colorHex = colorHex,
                 )
             current[index] = updated
-            persistFoldersToDisk(current)
-            _folders.value = current
-            updated
+            if (commitFolders(current)) updated else null
         }
     }
 
     public suspend fun deleteFolder(folderId: String) {
         if (folderId == DEFAULT_BOOKMARK_FOLDER_ID) return
         mutex.withLock {
-            val updatedFolders = _folders.value.filterNot { it.id == folderId }
-            if (updatedFolders.size != _folders.value.size) {
-                persistFoldersToDisk(updatedFolders)
-                _folders.value = updatedFolders
+            withContext(NonCancellable) {
+                val currentItems = _items.value
+                if (currentItems.any { it.folderId == folderId }) {
+                    val reassigned =
+                        currentItems.map { item ->
+                            if (item.folderId == folderId) item.copy(folderId = DEFAULT_BOOKMARK_FOLDER_ID) else item
+                        }
+                    // Items first, so no item ever points at a folder that is already gone.
+                    if (!commitItems(reassigned)) return@withContext
+                }
+                val updatedFolders = _folders.value.filterNot { it.id == folderId }
+                if (updatedFolders.size != _folders.value.size) commitFolders(updatedFolders)
             }
-            val currentItems = _items.value
-            if (currentItems.any { it.folderId == folderId }) {
-                val reassigned =
-                    currentItems.map { item ->
-                        if (item.folderId == folderId) item.copy(folderId = DEFAULT_BOOKMARK_FOLDER_ID) else item
+        }
+    }
+
+    /**
+     * Merges a backup in one write per file. Throws [IOException] when a write fails.
+     *
+     * Folders: a backup folder whose id already exists is skipped (the existing one wins); otherwise a
+     * backup folder whose name matches an existing one (ignoring case) is skipped and its items are
+     * pointed at the existing folder; otherwise it is added with its own id, icon and colour.
+     * Items: an existing id is replaced in place but keeps its current read state; new ids are
+     * collected in backup order and inserted at the top as one block, so the backup's order is kept.
+     * If an id appears more than once inside the backup, the first copy wins and later copies are
+     * skipped, whether the id is new or already exists. Items whose folder is unknown fall back to the default folder.
+     */
+    public suspend fun restore(
+        folders: List<BookmarkFolder>,
+        items: List<ReadingListItem>,
+    ) {
+        mutex.withLock {
+            withContext(NonCancellable) {
+                val mergedFolders = _folders.value.toMutableList()
+                val folderIdRemap = mutableMapOf<String, String>()
+                for (folder in folders) {
+                    val byId = mergedFolders.firstOrNull { it.id == folder.id }
+                    val existing = byId ?: mergedFolders.firstOrNull { it.name.equals(folder.name.trim(), ignoreCase = true) }
+                    if (existing != null) {
+                        folderIdRemap[folder.id] = existing.id
+                    } else {
+                        mergedFolders.add(folder.copy(isDefault = false))
                     }
-                persistToDisk(reassigned)
-                _items.value = reassigned
+                }
+                if (mergedFolders.size != _folders.value.size) {
+                    if (!commitFolders(mergedFolders)) throw IOException("Could not write bookmark folders")
+                }
+                if (items.isEmpty()) return@withContext
+                val knownFolderIds = mergedFolders.map { it.id }.toSet()
+                val mergedItems = _items.value.toMutableList()
+                val newItems = mutableListOf<ReadingListItem>()
+                val seenIds = mutableSetOf<String>()
+                for (raw in items) {
+                    if (!seenIds.add(raw.id)) continue
+                    val folderId = folderIdRemap[raw.folderId] ?: raw.folderId
+                    val item = raw.copy(folderId = if (folderId in knownFolderIds) folderId else DEFAULT_BOOKMARK_FOLDER_ID)
+                    val index = mergedItems.indexOfFirst { it.id == item.id }
+                    if (index >= 0) {
+                        mergedItems[index] = item.copy(isRead = mergedItems[index].isRead)
+                    } else {
+                        newItems.add(item)
+                    }
+                }
+                mergedItems.addAll(0, newItems)
+                if (!commitItems(mergedItems)) throw IOException("Could not write reading list")
             }
         }
     }
 
     public companion object {
+        private const val TAG = "ReadingListRepository"
+
         public fun defaultBookmarkFolders(): List<BookmarkFolder> =
             listOf(
                 BookmarkFolder(

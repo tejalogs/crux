@@ -182,8 +182,6 @@
     <string name="settings_appearance_show_platform_logo_description">إظهار المنصة التي جاء منها كل منشور</string>
     <string name="settings_storage_clear_image_cache">مسح ذاكرة الصور المؤقتة</string>
     <string name="settings_storage_clear_image_cache_description">إزالة %1$s ميجابايت من الصور المخزنة مؤقتًا</string>
-    <string name="settings_storage_clear_database">مسح قاعدة البيانات المؤقتة</string>
-    <string name="settings_storage_clear_database_description">إزالة %1$s مستخدم و %2$s منشور مخزن مؤقتًا</string>
     <string name="settings_storage_app_log">سجلات التطبيق</string>
     <string name="settings_storage_app_log_description">عرض أو حفظ أو مسح سجلات التطبيق</string>
     <string name="service_select_next_button">التالي</string>

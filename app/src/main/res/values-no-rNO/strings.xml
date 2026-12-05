@@ -171,8 +171,6 @@
     <string name="settings_appearance_show_platform_logo_description">Vis hvilken plattform hvert innlegg kom fra</string>
     <string name="settings_storage_clear_image_cache">Tøm bildebuffer</string>
     <string name="settings_storage_clear_image_cache_description">Fjern %1$s MB med lagrede bilder</string>
-    <string name="settings_storage_clear_database">Tøm databasen</string>
-    <string name="settings_storage_clear_database_description">Fjern %1$s lagrede brukere og %2$s lagrede innlegg</string>
     <string name="settings_storage_app_log">Applogger</string>
     <string name="settings_storage_app_log_description">Se, lagre eller tøm applogger</string>
     <string name="service_select_next_button">Neste</string>

@@ -164,8 +164,6 @@
     <string name="settings_appearance_show_platform_logo_description">Εμφάνιση από ποια πλατφόρμα προήλθε κάθε δημοσίευση</string>
     <string name="settings_storage_clear_image_cache">Εκκαθάριση προσωρινής μνήμης εικόνων</string>
     <string name="settings_storage_clear_image_cache_description">Αφαίρεση %1$s MB αποθηκευμένων εικόνων</string>
-    <string name="settings_storage_clear_database">Εκκαθάριση προσωρινής βάσης δεδομένων</string>
-    <string name="settings_storage_clear_database_description">Αφαίρεση %1$s αποθηκευμένων χρηστών και %2$s αποθηκευμένων δημοσιεύσεων</string>
     <string name="settings_storage_app_log">Αρχεία καταγραφής εφαρμογής</string>
     <string name="settings_storage_app_log_description">Προβολή, αποθήκευση ή εκκαθάριση αρχείων καταγραφής εφαρμογής</string>
     <string name="service_select_next_button">Επόμενο</string>

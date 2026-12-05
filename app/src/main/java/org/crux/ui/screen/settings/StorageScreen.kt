@@ -36,6 +36,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -44,6 +45,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -60,6 +62,7 @@ import compose.icons.fontawesomeicons.solid.HardDrive
 import compose.icons.fontawesomeicons.solid.Images
 import compose.icons.fontawesomeicons.solid.TrashCan
 import compose.icons.fontawesomeicons.solid.Wifi
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -78,6 +81,7 @@ import org.crux.ui.component.ThemeIconData
 import org.crux.ui.component.ThemedIcon
 import org.crux.ui.presenter.ExportDataPresenter
 import org.crux.ui.presenter.ImportDataPresenter
+import org.crux.ui.presenter.MAX_BACKUP_BYTES
 import org.crux.ui.presenter.invoke
 import org.crux.ui.presenter.settings.StoragePresenter
 import org.crux.ui.presenter.settings.StorageState
@@ -86,8 +90,7 @@ import org.crux.ui.theme.item
 import org.crux.ui.theme.last
 import org.crux.ui.theme.screenHorizontalPadding
 import org.koin.compose.koinInject
-import java.io.BufferedReader
-import java.io.InputStreamReader
+import java.io.ByteArrayOutputStream
 import kotlin.time.Clock
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -118,6 +121,7 @@ internal fun StorageScreen(
     var showImportConfirmation by remember { mutableStateOf(false) }
     var pendingImportUri by remember { mutableStateOf<android.net.Uri?>(null) }
     var showExportWarning by remember { mutableStateOf(false) }
+    var showClearDatabaseConfirmation by remember { mutableStateOf(false) }
     val exportLauncher =
         rememberLauncherForActivityResult(
             contract = ActivityResultContracts.CreateDocument("application/json"),
@@ -143,6 +147,29 @@ internal fun StorageScreen(
             },
             dismissButton = {
                 TextButton(onClick = { showExportWarning = false }) {
+                    Text(text = stringResource(id = android.R.string.cancel))
+                }
+            },
+        )
+    }
+
+    if (showClearDatabaseConfirmation) {
+        AlertDialog(
+            onDismissRequest = { showClearDatabaseConfirmation = false },
+            title = { Text(text = stringResource(id = R.string.settings_storage_clear_database_confirm_title)) },
+            text = { Text(text = stringResource(id = R.string.settings_storage_clear_database_confirm_message)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showClearDatabaseConfirmation = false
+                        state.clearCacheDatabase()
+                    },
+                ) {
+                    Text(text = stringResource(id = R.string.settings_storage_clear_database_confirm))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showClearDatabaseConfirmation = false }) {
                     Text(text = stringResource(id = android.R.string.cancel))
                 }
             },
@@ -321,7 +348,7 @@ internal fun StorageScreen(
                 )
                 SegmentedListItem(
                     onClick = {
-                        state.clearCacheDatabase()
+                        showClearDatabaseConfirmation = true
                     },
                     shapes = ListItemDefaults.item(),
                     content = {
@@ -330,10 +357,10 @@ internal fun StorageScreen(
                     supportingContent = {
                         Text(
                             text =
-                                stringResource(
-                                    id = R.string.settings_storage_clear_database_description,
-                                    state.userCount,
-                                    state.statusCount,
+                                pluralStringResource(
+                                    R.plurals.settings_storage_clear_saved_text_description,
+                                    state.statusCount.toInt(),
+                                    state.statusCount.toInt(),
                                 ),
                         )
                     },
@@ -404,7 +431,7 @@ internal fun StorageScreen(
 
                 SegmentedListItem(
                     onClick = {
-                        importLauncher.launch(arrayOf("*/*"))
+                        importLauncher.launch(arrayOf("application/json", "text/plain", "application/octet-stream"))
                     },
                     shapes = ListItemDefaults.last(),
                     content = {
@@ -644,6 +671,7 @@ internal fun StorageScreen(
                                         ).show()
                                 } finally {
                                     isPruningDatabase = false
+                                    state.refreshSavedTextCount()
                                 }
                             }
                         }
@@ -730,14 +758,19 @@ private fun storagePresenter(context: Context) =
         var importJson by remember { mutableStateOf<String?>(null) }
         val importPresenter = remember(importJson) { importJson?.let { ImportDataPresenter(it) } }
         val importState = importPresenter?.body()
+        val currentImportState by rememberUpdatedState(importState)
 
-        LaunchedEffect(importState) {
-            importState?.let {
+        // Keyed on the input, not the state object: body() returns a new object on every
+        // recomposition, which would cancel a running import part-way through.
+        LaunchedEffect(importJson) {
+            if (importJson != null) {
                 try {
-                    it.import()
+                    currentImportState?.import()
                     notification.message(R.string.import_completed)
+                } catch (e: CancellationException) {
+                    throw e
                 } catch (e: Exception) {
-                    notification.message(R.string.import_error)
+                    notification.errorMessage(R.string.import_error)
                 } finally {
                     importJson = null
                 }
@@ -778,6 +811,10 @@ private fun storagePresenter(context: Context) =
                 }
             }
 
+            fun refreshSavedTextCount() {
+                presenter.refresh()
+            }
+
             fun clearCacheDatabase() {
                 if (isClearingStorage) {
                     return
@@ -786,6 +823,7 @@ private fun storagePresenter(context: Context) =
                     isClearingDatabaseCache = true
                     try {
                         presenter.clearCacheSuspend()
+                        notification.message(R.string.settings_storage_clear_database_done)
                     } finally {
                         isClearingDatabaseCache = false
                     }
@@ -795,31 +833,78 @@ private fun storagePresenter(context: Context) =
             fun export(uri: android.net.Uri) {
                 scope.launch {
                     try {
-                        val json = exportState.export()
+                        val result = exportState.export()
+                        val bytes = result.json.toByteArray(Charsets.UTF_8)
                         withContext(Dispatchers.IO) {
                             context.contentResolver.openOutputStream(uri)?.use { outputStream ->
-                                outputStream.write(json.toByteArray())
+                                outputStream.write(bytes)
                             }
                         }
-                        notification.message(R.string.save_completed)
+                        when {
+                            bytes.size > MAX_BACKUP_BYTES -> notification.errorMessage(R.string.settings_storage_export_too_large)
+                            result.readingListMissing ->
+                                notification.errorMessage(R.string.settings_storage_export_reading_list_missing)
+                            else -> notification.message(R.string.save_completed)
+                        }
+                    } catch (e: CancellationException) {
+                        throw e
                     } catch (e: Exception) {
-                        notification.message(R.string.save_error)
+                        notification.errorMessage(R.string.save_error)
                     }
                 }
             }
 
             fun import(uri: android.net.Uri) {
                 scope.launch {
-                    val json =
-                        withContext(Dispatchers.IO) {
-                            context.contentResolver.openInputStream(uri)?.use { inputStream ->
-                                BufferedReader(InputStreamReader(inputStream)).use { reader ->
-                                    reader.readText()
-                                }
+                    try {
+                        val json =
+                            withContext(Dispatchers.IO) {
+                                readBackupText(context, uri)
                             }
+                        when {
+                            json == null -> notification.errorMessage(R.string.import_error)
+                            json.tooLarge -> notification.errorMessage(R.string.import_file_too_large)
+                            else -> importJson = json.text
                         }
-                    importJson = json
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Throwable) {
+                        notification.errorMessage(R.string.import_error)
+                    }
                 }
             }
         }
     }
+
+private class BackupRead(
+    val text: String?,
+    val tooLarge: Boolean,
+)
+
+/** Reads at most [MAX_BACKUP_BYTES] from [uri]; returns null when the stream cannot be opened. */
+private fun readBackupText(
+    context: Context,
+    uri: android.net.Uri,
+): BackupRead? {
+    val declaredLength =
+        context.contentResolver.openAssetFileDescriptor(uri, "r")?.use { it.length } ?: -1L
+    if (declaredLength > MAX_BACKUP_BYTES) return BackupRead(text = null, tooLarge = true)
+    return context.contentResolver.openInputStream(uri)?.use { input ->
+        val initialSize = if (declaredLength > 0) declaredLength.coerceAtMost(MAX_BACKUP_BYTES.toLong()) else 8L * 1024L
+        val out = ByteArrayOutputStream(initialSize.toInt())
+        val buffer = ByteArray(8 * 1024)
+        var total = 0
+        while (total < MAX_BACKUP_BYTES) {
+            val read = input.read(buffer, 0, minOf(buffer.size, MAX_BACKUP_BYTES - total))
+            if (read < 0) break
+            out.write(buffer, 0, read)
+            total += read
+        }
+        // Exactly at the limit: only a further byte proves the stream is over it, without buffering it.
+        if (total == MAX_BACKUP_BYTES && input.read() >= 0) {
+            BackupRead(text = null, tooLarge = true)
+        } else {
+            BackupRead(text = out.toString(Charsets.UTF_8.name()), tooLarge = false)
+        }
+    }
+}

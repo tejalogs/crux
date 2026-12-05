@@ -136,8 +136,6 @@
     <string name="settings_appearance_show_platform_logo_description">הצג מאיזו פלטפורמה הגיע כל פוסט</string>
     <string name="settings_storage_clear_image_cache">נקה מטמון תמונות</string>
     <string name="settings_storage_clear_image_cache_description">הסר %1$s MB של תמונות במטמון</string>
-    <string name="settings_storage_clear_database">נקה מטמון מסד נתונים</string>
-    <string name="settings_storage_clear_database_description">הסר %1$s משתמשים ו-%2$s פוסטים מהמטמון</string>
     <string name="settings_storage_app_log">לוגים של האפליקציה</string>
     <string name="settings_storage_app_log_description">צפה, שמור או נקה לוגים של האפליקציה</string>
     <string name="service_select_next_button">הבא</string>

@@ -39,10 +39,11 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.mutableIntStateOf
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.job
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -82,6 +83,7 @@ import org.crux.common.LiteRtLmRuntime
 import org.crux.data.ai.scribe.SmartReplyAngle
 import org.crux.data.ai.scribe.SmartReplyEngine
 import org.crux.data.ai.scribe.SmartReplyOption
+import org.crux.data.ai.scribe.SmartReplyPlatform
 import org.crux.data.ai.scribe.SmartReplyTone
 import org.crux.data.datastore.model.AppSettings
 import org.crux.data.network.ai.AiCompletionService
@@ -121,15 +123,26 @@ internal fun SmartReplyBottomSheet(
     var selectedAngle by remember { mutableStateOf(SmartReplyAngle.Insight) }
     var selectedTone by remember { mutableStateOf(SmartReplyTone.Practitioner) }
 
-    // Only what the on-device model wrote: empty until it answers, and empty again for a new tone.
-    var replyOptions by remember(initialText, authorName, authorHandle, mediaDescription, parentContext, selectedTone) {
-        mutableStateOf(emptyList<SmartReplyOption>())
-    }
+    // Only what the on-device model wrote, by angle: empty until it answers. A new tone (or post)
+    // starts fresh maps, so a result is always stored under its own (angle, tone).
+    val replies =
+        remember(initialText, authorName, authorHandle, mediaDescription, parentContext, selectedTone) {
+            mutableStateMapOf<SmartReplyAngle, SmartReplyOption>()
+        }
+    // What happened on each angle's last attempt, so one angle's failure never shows on another.
+    val sources =
+        remember(initialText, authorName, authorHandle, mediaDescription, parentContext, selectedTone) {
+            mutableStateMapOf<SmartReplyAngle, SmartReplySource>()
+        }
+    val replySource = sources[selectedAngle] ?: SmartReplySource.Waiting
 
-    var isRefining by remember { mutableStateOf(false) }
+    // The angle being written right now (the engine runs one at a time), and its job.
+    var generatingAngle by remember { mutableStateOf<SmartReplyAngle?>(null) }
     var refineJob by remember { mutableStateOf<Job?>(null) }
-    var refineGeneration by remember { mutableIntStateOf(0) }
-    var replySource by remember(initialText, selectedTone) { mutableStateOf(SmartReplySource.Waiting) }
+    val isRefining = generatingAngle == selectedAngle
+    val platform = remember(statusKey) { SmartReplyPlatform.fromHost(statusKey.host) }
+    // The on-device engine only ships 64-bit native code.
+    val is64BitDevice = remember { android.os.Process.is64Bit() }
     val onDeviceAI by koinInject<OnDeviceAI>()
     val liteRtRuntime by koinInject<LiteRtLmRuntime>()
     val runtimeStatus by liteRtRuntime.status.collectAsState()
@@ -147,29 +160,38 @@ internal fun SmartReplyBottomSheet(
         aiConfigState
             ?.let { smartReplyCloudHost(it.type) }
             ?.ifBlank { stringResource(id = R.string.smart_reply_cloud_unknown_host) }
+    // AI replies work here unless the on-device engine is chosen on a 32-bit phone; a cloud provider
+    // has no such limit.
+    val supportsOnDeviceAI = is64BitDevice || cloudHost != null
 
+    // Only what the user typed, by angle: an angle is "edited" exactly while it has an entry here, so
+    // no result (late or regenerated) ever overwrites it, and editing one angle never touches another.
     val editedDrafts = remember { mutableStateMapOf<SmartReplyAngle, String>() }
-    var isUserEdited by remember { mutableStateOf(false) }
-
-    var draftReply by remember(selectedAngle, replyOptions) {
-        mutableStateOf(
-            editedDrafts[selectedAngle]
-                ?: replyOptions.firstOrNull { it.angle == selectedAngle }?.replyText
-                ?: "",
-        )
-    }
+    val draftReply = editedDrafts[selectedAngle] ?: replies[selectedAngle]?.replyText.orEmpty()
+    val isUserEdited = selectedAngle in editedDrafts
+    // Waiting its turn behind another angle's generation (the queue effect below starts it next).
+    val queuedBehind = generatingAngle
+    val isQueued =
+        supportsOnDeviceAI &&
+            queuedBehind != null &&
+            queuedBehind != selectedAngle &&
+            replies[selectedAngle] == null &&
+            sources[selectedAngle] == null &&
+            aiConfigState?.let { smartReplyAutoRefineAllowed(it.type) } == true
 
     suspend fun refineOnce(
+        angle: SmartReplyAngle,
+        tone: SmartReplyTone,
+        store: MutableMap<SmartReplyAngle, SmartReplyOption>,
+        sourceStore: MutableMap<SmartReplyAngle, SmartReplySource>,
         isManual: Boolean,
-        isCurrent: () -> Boolean,
     ) {
         val aiConfig =
             runCatchingKeepCancel {
                 settingsRepository.appSettings.first().aiConfig
             } ?: AppSettings.AiConfig.default
 
-        // One reply per request, for the angle on screen: a small model answers that in seconds.
-        val angle = selectedAngle
+        // One reply per request: a small model answers that in seconds.
         val prompt =
             SmartReplyEngine.buildReplyPrompt(
                 postText = initialText,
@@ -178,7 +200,8 @@ internal fun SmartReplyBottomSheet(
                 authorHandle = authorHandle,
                 mediaDescription = mediaDescription,
                 parentDiscussionContext = parentContext,
-                tone = selectedTone,
+                tone = tone,
+                platform = platform,
             )
 
         val rawAiOutput: String? =
@@ -190,59 +213,96 @@ internal fun SmartReplyBottomSheet(
                     maxOutputTokens = SmartReplyEngine.maxOutputTokens(angle),
                 )
             }
-        val parsed = SmartReplyEngine.parseReply(rawAiOutput, angle)
+        val parsed = SmartReplyEngine.parseReply(rawAiOutput, angle, platform)
 
         val hasModel = runCatchingKeepCancel { onDeviceAI.hasDownloadedModel() } ?: false
-        if (!isCurrent()) return
-        replySource = smartReplySourceAfterAttempt(modelAnswered = parsed != null, hasDownloadedModel = hasModel)
+        // The stores belong to this tone; a cancelled run throws before it gets here.
+        sourceStore[angle] = smartReplySourceAfterAttempt(modelAnswered = parsed != null, hasDownloadedModel = hasModel)
         if (parsed != null) {
-            replyOptions = replyOptions.filterNot { it.angle == angle } + parsed
-            // A fresh answer replaces the old draft for its angle, unless the user is typing in it.
-            if (!(isUserEdited && selectedAngle == angle)) {
-                editedDrafts[angle] = parsed.replyText
-            }
-            if (selectedAngle == angle && !isUserEdited) {
-                draftReply = parsed.replyText
-            }
+            // Never touches editedDrafts: what the user typed for this angle stays.
+            store[angle] = parsed
             if (isManual) {
                 Toast
                     .makeText(
                         context,
-                        context.applicationContext.getString(R.string.smart_reply_refined_tone_toast, selectedTone.displayName),
+                        context.applicationContext.getString(R.string.smart_reply_refined_tone_toast, tone.displayName),
                         Toast.LENGTH_SHORT,
                     ).show()
             }
         }
     }
 
-    // One generation at a time: a new one (tone change, Regenerate) cancels the last, and only the
-    // newest may write results, so a cancelled run never shows stale replies or a false state.
-    suspend fun performRefinement(
-        generation: Int,
-        isManual: Boolean,
-    ) {
-        fun isCurrent() = generation == refineGeneration
-        isRefining = true
-        try {
-            refineOnce(isManual, ::isCurrent)
-        } finally {
-            if (isCurrent()) isRefining = false
-        }
-    }
-
-    fun startRefinement(isManual: Boolean) {
+    fun cancelRefinement() {
         refineJob?.cancel()
-        val generation = ++refineGeneration
-        refineJob = scope.launch { performRefinement(generation, isManual) }
+        refineJob = null
+        generatingAngle = null
     }
 
-    LaunchedEffect(initialText, authorName, authorHandle, mediaDescription, parentContext, selectedTone, selectedAngle, aiConfigState) {
+    // One generation at a time (the engine has a mutex). Switching angle does not cancel it; only a
+    // tone change, Regenerate or leaving the sheet does (see cancelRefinement).
+    fun startRefinement(
+        angle: SmartReplyAngle,
+        isManual: Boolean,
+        typed: String? = null,
+    ) {
+        refineJob?.cancel()
+        val store = replies
+        val replyBefore = store[angle]
+        val sourceStore = sources
+        val tone = selectedTone
+        generatingAngle = angle
+        val newJob =
+            scope.launch {
+                val self = coroutineContext.job
+                try {
+                    refineOnce(angle, tone, store, sourceStore, isManual)
+                } finally {
+                    // A refinement that wrote nothing new must not cost the user their own text
+                    // (not into another tone: a tone change cancels and starts fresh).
+                    if (typed != null &&
+                        store[angle] === replyBefore &&
+                        selectedTone == tone &&
+                        angle !in editedDrafts
+                    ) {
+                        editedDrafts[angle] = typed
+                    }
+                    // Only the newest job clears the flag; a cancelled one must not hide its successor.
+                    if (refineJob === self) {
+                        refineJob = null
+                        generatingAngle = null
+                    }
+                }
+            }
+        refineJob = newJob
+    }
+
+    DisposableEffect(Unit) {
+        onDispose { refineJob?.cancel() }
+    }
+
+    LaunchedEffect(
+        initialText,
+        authorName,
+        authorHandle,
+        mediaDescription,
+        parentContext,
+        selectedTone,
+        selectedAngle,
+        aiConfigState,
+        generatingAngle,
+    ) {
         // Page text (which can be the user's selection) only goes to a cloud provider on an
         // explicit Regenerate tap, never automatically when the sheet opens. An angle that already
-        // has a reply for this tone is not asked again.
+        // has a reply, or was already tried for this tone, is not asked again; and the selected
+        // angle waits while another one is being written, then starts when that one finishes.
         val config = aiConfigState ?: return@LaunchedEffect
-        if (smartReplyAutoRefineAllowed(config.type) && replyOptions.none { it.angle == selectedAngle }) {
-            startRefinement(isManual = false)
+        if (supportsOnDeviceAI &&
+            generatingAngle == null &&
+            smartReplyAutoRefineAllowed(config.type) &&
+            replies[selectedAngle] == null &&
+            sources[selectedAngle] == null
+        ) {
+            startRefinement(selectedAngle, isManual = false)
         }
     }
 
@@ -289,7 +349,7 @@ internal fun SmartReplyBottomSheet(
                             .background(MaterialTheme.colorScheme.primaryContainer),
                     contentAlignment = Alignment.Center,
                 ) {
-                    if (isRefining) {
+                    if (isRefining || isQueued) {
                         CircularProgressIndicator(
                             modifier = Modifier.size(18.dp),
                             strokeWidth = 2.dp,
@@ -328,7 +388,7 @@ internal fun SmartReplyBottomSheet(
                     color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.6f),
                 ) {
                     Text(
-                        text = stringResource(id = smartReplyBadgeRes(isRefining, isLoadingModel, replySource)),
+                        text = stringResource(id = if (supportsOnDeviceAI) smartReplyBadgeRes(isRefining, isLoadingModel, replySource) else R.string.smart_reply_badge_unsupported),
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.SemiBold,
@@ -435,8 +495,8 @@ internal fun SmartReplyBottomSheet(
                     onClick = {
                         if (!isToneSelected) {
                             haptic.perform(CruxHapticEvent.SelectionChange)
+                            cancelRefinement()
                             selectedTone = tone
-                            isUserEdited = false
                             editedDrafts.clear()
                         }
                     },
@@ -497,12 +557,6 @@ internal fun SmartReplyBottomSheet(
                         if (!isSelected) {
                             haptic.perform(CruxHapticEvent.SelectionChange)
                             selectedAngle = angle
-                            isUserEdited = false
-                            val text =
-                                editedDrafts[angle]
-                                    ?: replyOptions.firstOrNull { it.angle == angle }?.replyText
-                                    ?: ""
-                            draftReply = text
                         }
                     },
                     label = {
@@ -574,9 +628,7 @@ internal fun SmartReplyBottomSheet(
                 OutlinedTextField(
                     value = draftReply,
                     onValueChange = {
-                        draftReply = it
                         editedDrafts[selectedAngle] = it
-                        isUserEdited = true
                     },
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(12.dp),
@@ -623,7 +675,47 @@ internal fun SmartReplyBottomSheet(
                     }
                 }
 
-                val fallbackNote = if (isRefining) null else smartReplyFallbackNoteRes(replySource)
+                val otherAngleBusy = generatingAngle != null && generatingAngle != selectedAngle && !isQueued
+                if (isQueued || otherAngleBusy) {
+                    val busyAngle = generatingAngle
+                    Row(
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(top = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(12.dp),
+                            strokeWidth = 1.5.dp,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text =
+                                if (isQueued) {
+                                    stringResource(id = R.string.smart_reply_queued_status, queuedBehind.displayName)
+                                } else {
+                                    stringResource(id = R.string.smart_reply_other_angle_status, busyAngle?.displayName.orEmpty())
+                                },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+
+                if (!supportsOnDeviceAI) {
+                    Text(
+                        text = stringResource(id = R.string.on_device_ai_needs_64bit),
+                        modifier = Modifier.padding(top = 8.dp),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+
+                val fallbackNote = if (isRefining || !supportsOnDeviceAI) null else smartReplyFallbackNoteRes(replySource, hasKeptReply = replies[selectedAngle] != null)
                 if (fallbackNote != null) {
                     Text(
                         text = stringResource(id = fallbackNote),
@@ -659,16 +751,11 @@ internal fun SmartReplyBottomSheet(
                     )
 
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (isUserEdited) {
+                        if (isUserEdited && replies[selectedAngle] != null) {
                             TextButton(
                                 onClick = {
                                     haptic.perform(CruxHapticEvent.SelectionChange)
-                                    isUserEdited = false
-                                    val defaultOpt = replyOptions.firstOrNull { it.angle == selectedAngle }
-                                    if (defaultOpt != null) {
-                                        draftReply = defaultOpt.replyText
-                                        editedDrafts.remove(selectedAngle)
-                                    }
+                                    editedDrafts.remove(selectedAngle)
                                 },
                             ) {
                                 Text(stringResource(id = R.string.smart_reply_reset), fontSize = 11.sp)
@@ -678,14 +765,14 @@ internal fun SmartReplyBottomSheet(
 
                         TextButton(
                             onClick = {
-                                if (!isRefining) {
+                                if (generatingAngle == null && !isQueued && supportsOnDeviceAI) {
                                     haptic.perform(CruxHapticEvent.SelectionChange)
-                                    isUserEdited = false
-                                    editedDrafts.remove(selectedAngle)
-                                    startRefinement(isManual = true)
+                                    val typed = editedDrafts.remove(selectedAngle)
+                                    sources.remove(selectedAngle)
+                                    startRefinement(selectedAngle, isManual = true, typed = typed)
                                 }
                             },
-                            enabled = !isRefining,
+                            enabled = generatingAngle == null && !isQueued && supportsOnDeviceAI,
                         ) {
                             FAIcon(
                                 imageVector = FontAwesomeIcons.Solid.WandMagicSparkles,

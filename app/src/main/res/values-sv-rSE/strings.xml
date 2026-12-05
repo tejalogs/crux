@@ -178,8 +178,6 @@
     <string name="settings_appearance_show_platform_logo_description">Visa vilken plattform varje inlägg kom ifrån</string>
     <string name="settings_storage_clear_image_cache">Rensa bildcache</string>
     <string name="settings_storage_clear_image_cache_description">Ta bort %1$s MB cachade bilder</string>
-    <string name="settings_storage_clear_database">Rensa cachad databas</string>
-    <string name="settings_storage_clear_database_description">Ta bort %1$s cachade användare och %2$s cachade inlägg</string>
     <string name="settings_storage_app_log">Apploggar</string>
     <string name="settings_storage_app_log_description">Visa, spara eller rensa apploggar</string>
     <string name="service_select_next_button">Nästa</string>

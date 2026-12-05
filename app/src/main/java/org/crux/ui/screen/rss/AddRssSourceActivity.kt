@@ -119,21 +119,12 @@ class AddRssSourceActivity : ComponentActivity() {
                 }
 
                 intent?.action == Intent.ACTION_SEND -> {
-                    intent.getStringExtra(Intent.EXTRA_TEXT) ?: ""
+                    rewriteFeedScheme(sharedFeedUrl(intent.getStringExtra(Intent.EXTRA_TEXT).orEmpty()))
                 }
 
                 else -> {
                     val raw = intent?.dataString.orEmpty()
-                    when {
-                        raw.startsWith("file:", ignoreCase = true) -> ""
-                        raw.startsWith("feed://", ignoreCase = true) -> "https://${raw.removePrefix("feed://")}"
-                        raw.startsWith("feed:https://", ignoreCase = true) -> raw.removePrefix("feed:")
-                        raw.startsWith("feed:http://", ignoreCase = true) -> raw.removePrefix("feed:")
-                        raw.startsWith("rss://", ignoreCase = true) -> "https://${raw.removePrefix("rss://")}"
-                        raw.startsWith("rss:https://", ignoreCase = true) -> raw.removePrefix("rss:")
-                        raw.startsWith("rss:http://", ignoreCase = true) -> raw.removePrefix("rss:")
-                        else -> raw
-                    }
+                    if (raw.startsWith("file:", ignoreCase = true)) "" else rewriteFeedScheme(raw)
                 }
             }
 
@@ -214,4 +205,49 @@ class AddRssSourceActivity : ComponentActivity() {
         super.onStop()
         AppLock.onActivityStopped(changingConfigurations = isChangingConfigurations)
     }
+}
+
+private val SHARED_URL_REGEX = Regex("""https?://[^\s<>"']+""", RegexOption.IGNORE_CASE)
+
+private const val CJK_CLOSING_PUNCTUATION = "\u3002\u3001\uFF0C\uFF01\uFF1F\uFF1A\uFF1B\u300D\u300F\uFF09\u3011"
+
+/** Maps feed:// , feed:https:// , rss:// and rss:https:// links onto plain http(s) URLs. */
+internal fun rewriteFeedScheme(raw: String): String =
+    when {
+        raw.startsWith("feed://", ignoreCase = true) -> "https://${raw.substring("feed://".length)}"
+        raw.startsWith("feed:https://", ignoreCase = true) -> raw.substring("feed:".length)
+        raw.startsWith("feed:http://", ignoreCase = true) -> raw.substring("feed:".length)
+        raw.startsWith("rss://", ignoreCase = true) -> "https://${raw.substring("rss://".length)}"
+        raw.startsWith("rss:https://", ignoreCase = true) -> raw.substring("rss:".length)
+        raw.startsWith("rss:http://", ignoreCase = true) -> raw.substring("rss:".length)
+        else -> raw
+    }
+
+private fun String.occurrences(c: Char): Int = count { it == c }
+
+private fun shouldTrimTrailing(url: String): Boolean {
+    val last = url.last()
+    val type = Character.getType(last)
+    return when {
+        last in ".,!?;:*_" -> true
+        last == ')' -> url.occurrences(')') > url.occurrences('(')
+        last == ']' -> url.occurrences(']') > url.occurrences('[')
+        last in CJK_CLOSING_PUNCTUATION -> true
+        type == Character.END_PUNCTUATION.toInt() || type == Character.FINAL_QUOTE_PUNCTUATION.toInt() ->
+            last != ')' && last != ']'
+        else -> false
+    }
+}
+
+/**
+ * Many apps share "Headline https://example.com/post" rather than a bare URL. Pull out the first
+ * http(s) link so the URL field gets something it can check; with no link, keep the trimmed text so a
+ * bare "example.com" still works (the sheet adds the scheme). Trailing sentence punctuation, markdown
+ * emphasis and closing brackets or quotes are dropped, but a bracket that closes one opened inside the
+ * URL (as in a Wikipedia link) stays.
+ */
+internal fun sharedFeedUrl(sharedText: String): String {
+    var url = SHARED_URL_REGEX.find(sharedText)?.value ?: return sharedText.trim()
+    while (url.isNotEmpty() && shouldTrimTrailing(url)) url = url.dropLast(1)
+    return url
 }

@@ -1,5 +1,6 @@
 package org.crux.ui.screen.rss
 
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
@@ -62,6 +63,7 @@ import org.crux.rss.DiscoveredFeed
 import org.crux.rss.RssFeedDisplayMode
 import org.crux.rss.RssNetworkClient
 import org.crux.rss.RssRepository
+import org.crux.rss.UpdateFeedResult
 import org.crux.ui.component.FAIcon
 import org.crux.ui.theme.screenHorizontalPadding
 import org.crux.ui.theme.segmentedShapes2
@@ -101,6 +103,7 @@ internal fun RssSourceEditSheet(
     var discoveryState by remember { mutableStateOf<FeedDiscoveryState>(FeedDiscoveryState.Idle) }
     val selectedDiscovered = remember { mutableStateListOf<DiscoveredFeed>() }
     var saving by remember { mutableStateOf(false) }
+    var saveErrorRes by remember { mutableStateOf<Int?>(null) }
 
     LaunchedEffect(existingFeed) {
         if (existingFeed != null && urlText.isBlank()) {
@@ -119,7 +122,7 @@ internal fun RssSourceEditSheet(
             return@LaunchedEffect
         }
         val normalized = RssNetworkClient.normalizeWebUrl(raw)
-        if (!PublicUrlValidator.isSafePublicHttpUrl(normalized)) {
+        if (!PublicUrlValidator.isSyntacticallySafePublicHttpUrl(normalized)) {
             discoveryState = FeedDiscoveryState.Idle
             return@LaunchedEffect
         }
@@ -161,7 +164,7 @@ internal fun RssSourceEditSheet(
         }
 
     val normalizedUrl = remember(urlText) { RssNetworkClient.normalizeWebUrl(urlText) }
-    val urlLooksValid = remember(normalizedUrl) { PublicUrlValidator.isSafePublicHttpUrl(normalizedUrl) }
+    val urlLooksValid = remember(normalizedUrl) { PublicUrlValidator.isSyntacticallySafePublicHttpUrl(normalizedUrl) }
 
     Column(
         modifier =
@@ -179,7 +182,10 @@ internal fun RssSourceEditSheet(
 
         OutlinedTextField(
             value = urlText,
-            onValueChange = { urlText = it },
+            onValueChange = {
+                urlText = it
+                saveErrorRes = null
+            },
             modifier =
                 Modifier
                     .fillMaxWidth()
@@ -187,14 +193,19 @@ internal fun RssSourceEditSheet(
             label = { Text(stringResource(R.string.rss_sources_url_label)) },
             singleLine = true,
             supportingText = {
+                val saveError = saveErrorRes
                 val hint =
-                    when (val ds = discoveryState) {
-                        is FeedDiscoveryState.Failed -> ds.message
-                        else -> stringResource(R.string.subscription_url_hint)
+                    when {
+                        saveError != null -> stringResource(saveError)
+                        else ->
+                            when (val ds = discoveryState) {
+                                is FeedDiscoveryState.Failed -> ds.message
+                                else -> stringResource(R.string.subscription_url_hint)
+                            }
                     }
                 Text(text = hint)
             },
-            isError = discoveryState is FeedDiscoveryState.Failed,
+            isError = saveErrorRes != null || discoveryState is FeedDiscoveryState.Failed,
             trailingIcon = {
                 val checkingDesc = stringResource(R.string.rss_source_checking)
                 when (discoveryState) {
@@ -298,16 +309,26 @@ internal fun RssSourceEditSheet(
                 RssCuratedSourcesSection(
                     existingUrls = feeds.map { it.url }.toSet(),
                     onQuickAdd = { curated ->
+                        saveErrorRes = null
                         scope.launch {
-                            repo.addFeed(
-                                url = curated.url,
-                                title = curated.title,
-                                category = curated.category,
-                                displayMode = curated.displayMode,
-                            )
+                            try {
+                                repo.addFeed(
+                                    url = curated.url,
+                                    title = curated.title,
+                                    category = curated.category,
+                                    displayMode = curated.displayMode,
+                                )
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (e: Exception) {
+                                saveErrorRes = R.string.rss_source_save_failed
+                                // The URL field is often scrolled off-screen, so say it out loud too.
+                                Toast.makeText(context, R.string.rss_source_save_failed, Toast.LENGTH_SHORT).show()
+                            }
                         }
                     },
                     onFillUrl = { curated ->
+                        saveErrorRes = null
                         urlText = curated.url
                         titleText = curated.title
                         categoryText = curated.category
@@ -329,16 +350,22 @@ internal fun RssSourceEditSheet(
                 enabled = canSave,
                 onClick = {
                     saving = true
+                    saveErrorRes = null
                     scope.launch {
                         try {
                             if (id != null) {
-                                repo.updateFeed(
-                                    id = id.toLong(),
-                                    url = normalizedUrl,
-                                    title = titleText.trim().ifEmpty { normalizedUrl },
-                                    category = categoryText.trim().ifEmpty { null },
-                                    displayMode = displayMode,
-                                )
+                                val result =
+                                    repo.updateFeed(
+                                        id = id.toLong(),
+                                        url = normalizedUrl,
+                                        title = titleText.trim().ifEmpty { normalizedUrl },
+                                        category = categoryText.trim().ifEmpty { null },
+                                        displayMode = displayMode,
+                                    )
+                                if (result == UpdateFeedResult.AlreadySubscribed) {
+                                    saveErrorRes = R.string.rss_source_already_subscribed
+                                    return@launch
+                                }
                             } else if (discoveredFeeds.size > 1) {
                                 selectedDiscovered.forEach { chosen ->
                                     repo.addFeed(
@@ -362,6 +389,10 @@ internal fun RssSourceEditSheet(
                                 )
                             }
                             onDismissRequest()
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            saveErrorRes = R.string.rss_source_save_failed
                         } finally {
                             saving = false
                         }
@@ -377,8 +408,14 @@ internal fun RssSourceEditSheet(
             TextButton(
                 onClick = {
                     scope.launch {
-                        repo.deleteFeed(id.toLong())
-                        onDismissRequest()
+                        try {
+                            repo.deleteFeed(id.toLong())
+                            onDismissRequest()
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            saveErrorRes = R.string.rss_source_remove_failed
+                        }
                     }
                 },
                 modifier = Modifier.fillMaxWidth(),

@@ -1,5 +1,6 @@
 package org.crux.ui.screen.readinglist
 
+import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -97,6 +98,7 @@ import org.crux.common.OfflineMediaPrefetcher
 import org.crux.data.readinglist.BookmarkFolder
 import org.crux.data.readinglist.DEFAULT_BOOKMARK_FOLDER_ID
 import org.crux.data.readinglist.ReadingListItem
+import org.crux.data.readinglist.ReadingListLoadProblem
 import org.crux.data.readinglist.ReadingListRepository
 import org.crux.di.koinInject
 import org.crux.model.AccountType
@@ -133,6 +135,34 @@ internal fun ReadingListScreen(
     val repository by koinInject<ReadingListRepository>()
     val prefetcher = remember { OfflineMediaPrefetcher(context) }
     val scope = rememberCoroutineScope()
+    val itemsProblem by repository.itemsLoadProblem.collectAsState()
+    val foldersProblem by repository.foldersLoadProblem.collectAsState()
+    var loadProblemMessage by remember { mutableStateOf<Int?>(null) }
+    LaunchedEffect(itemsProblem, foldersProblem) {
+        val message =
+            when {
+                itemsProblem == ReadingListLoadProblem.Blocked ||
+                    foldersProblem == ReadingListLoadProblem.Blocked -> R.string.reading_list_load_blocked
+                itemsProblem == ReadingListLoadProblem.MovedAside -> R.string.reading_list_load_problem
+                foldersProblem == ReadingListLoadProblem.MovedAside -> R.string.reading_list_folders_reset
+                else -> null
+            }
+        if (message != null && !repository.loadProblemNoticeShown.value) {
+            loadProblemMessage = message
+            repository.markLoadProblemNoticeShown()
+        }
+    }
+    loadProblemMessage?.let { message ->
+        AlertDialog(
+            onDismissRequest = { loadProblemMessage = null },
+            text = { Text(stringResource(message)) },
+            confirmButton = {
+                TextButton(onClick = { loadProblemMessage = null }) {
+                    Text(stringResource(android.R.string.ok))
+                }
+            },
+        )
+    }
 
     val items by repository.items.collectAsState()
     val folders by repository.folders.collectAsState()
@@ -192,8 +222,15 @@ internal fun ReadingListScreen(
                             colorHex = colorHex,
                             createdAtTimestamp = System.currentTimeMillis(),
                         )
-                    selectedFolderId = folder.id
-                    showCreateFolderDialog = false
+                    if (folder == null) {
+                        val blocked = repository.foldersLoadProblem.value == ReadingListLoadProblem.Blocked
+                        val message =
+                            if (blocked) R.string.reading_list_load_blocked else R.string.reading_list_folder_create_failed
+                        Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+                    } else {
+                        selectedFolderId = folder.id
+                        showCreateFolderDialog = false
+                    }
                 }
             },
         )

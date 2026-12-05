@@ -134,8 +134,6 @@
     <string name="settings_appearance_show_platform_logo_description">Annak jelzése, hogy melyik platformról érkezett a bejegyzés</string>
     <string name="settings_storage_clear_image_cache">Kép gyorsítótár törlése</string>
     <string name="settings_storage_clear_image_cache_description">%1$s MB gyorsítótárazott kép törlése</string>
-    <string name="settings_storage_clear_database">Adatbázis gyorsítótár törlése</string>
-    <string name="settings_storage_clear_database_description">%1$s gyorsítótárazott felhasználó és %2$s bejegyzés törlése</string>
     <string name="settings_storage_app_log">Alkalmazás naplók</string>
     <string name="settings_storage_app_log_description">Naplók megtekintése, mentése vagy törlése</string>
     <string name="service_select_next_button">Tovább</string>

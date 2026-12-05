@@ -1,5 +1,8 @@
 package org.crux.data.network
 
+import android.os.NetworkOnMainThreadException
+import android.util.Log
+import org.crux.BuildConfig
 import java.net.IDN
 import java.net.Inet4Address
 import java.net.Inet6Address
@@ -17,24 +20,36 @@ public object PublicUrlValidator {
     private val BLOCKED_HOST_SUFFIXES = setOf(".localhost", ".local", ".internal", ".home.arpa")
 
     public fun isSafePublicHttpUrl(rawUrl: String?): Boolean {
-        val trimmed = rawUrl?.trim() ?: return false
-        if (trimmed.isEmpty() || trimmed.any { it.isWhitespace() || it.code < 0x20 || it == '\\' }) return false
-        val parsed = runCatching { Url(trimmed) }.getOrNull() ?: return false
-        val scheme = parsed.protocol.name.lowercase()
-        if (scheme !in ALLOWED_SCHEMES) return false
-        if (!parsed.user.isNullOrEmpty() || !parsed.password.isNullOrEmpty()) return false
-        val authority = trimmed.substringAfter("://", "").substringBefore('/').substringBefore('?').substringBefore('#')
-        if (authority.contains('@')) return false
+        val asciiHost = syntacticAsciiHost(rawUrl) ?: return false
+        return !resolvesToNonPublicAddress(asciiHost)
+    }
 
-        if (isNonPublicHostLiteral(parsed.host)) return false
+    /**
+     * Everything [isSafePublicHttpUrl] checks except the DNS lookup, so it is cheap and safe to call
+     * from the main thread (for example while composing UI). The fetch layer still resolves and
+     * vets the host on an IO dispatcher.
+     */
+    public fun isSyntacticallySafePublicHttpUrl(rawUrl: String): Boolean = syntacticAsciiHost(rawUrl) != null
+
+    /** The ASCII host to resolve when [rawUrl] passes every text-only check, or null when it is refused. */
+    private fun syntacticAsciiHost(rawUrl: String?): String? {
+        val trimmed = rawUrl?.trim() ?: return null
+        if (trimmed.isEmpty() || trimmed.any { it.isWhitespace() || it.code < 0x20 || it == '\\' }) return null
+        val parsed = runCatching { Url(trimmed) }.getOrNull() ?: return null
+        val scheme = parsed.protocol.name.lowercase()
+        if (scheme !in ALLOWED_SCHEMES) return null
+        if (!parsed.user.isNullOrEmpty() || !parsed.password.isNullOrEmpty()) return null
+        val authority = trimmed.substringAfter("://", "").substringBefore('/').substringBefore('?').substringBefore('#')
+        if (authority.contains('@')) return null
+
+        if (isNonPublicHostLiteral(parsed.host)) return null
         // The system resolver does no IDN conversion, so look up the ASCII name OkHttp will connect
         // to. A host whose ASCII form cannot be predicted here is refused rather than resolved.
         val asciiHost =
             toResolvableAsciiHost(parsed.host)
                 ?: parsed.host.takeUnless { host -> host.any { it in IDNA_DEVIATION_CHARS } }?.let(::platformAsciiHost)
-                ?: return false
-        if (resolvesToNonPublicAddress(asciiHost)) return false
-        return true
+                ?: return null
+        return asciiHost
     }
 
     public fun requireSafePublicHttpUrl(rawUrl: String): String {
@@ -518,6 +533,11 @@ internal fun resolvesToNonPublicAddress(host: String): Boolean =
     } catch (_: UnknownHostException) {
         // Offline/mocked hostnames fall through to the HTTP client so unit tests and error paths behave normally.
         false
+    } catch (e: NetworkOnMainThreadException) {
+        // Never let a main-thread lookup silently read as "non-public": fail loudly in debug builds.
+        if (BuildConfig.DEBUG) throw e
+        Log.w("PublicUrlValidator", "DNS check attempted on the main thread for $host", e)
+        true
     } catch (_: Throwable) {
         true
     }

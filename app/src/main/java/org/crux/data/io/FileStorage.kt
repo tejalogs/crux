@@ -16,6 +16,18 @@ internal interface FileStorage {
         bytes: ByteArray,
     )
 
+    /** Writes to `<path>.tmp` and then atomically moves it onto [path], so a cut-off write never truncates [path]. */
+    fun writeAtomically(
+        path: Path,
+        bytes: ByteArray,
+    )
+
+    /** Moves [from] to [to], replacing [to] if it exists. */
+    fun move(
+        from: Path,
+        to: Path,
+    )
+
     fun read(path: Path): ByteArray
 
     fun delete(path: Path)
@@ -42,6 +54,24 @@ internal open class OkioFileStorage(
         fileSystem.write(path) {
             write(bytes)
         }
+    }
+
+    override fun writeAtomically(
+        path: Path,
+        bytes: ByteArray,
+    ) {
+        val tmp = tempPathFor(path)
+        fileSystem.write(tmp) {
+            write(bytes)
+        }
+        fileSystem.atomicMove(tmp, path)
+    }
+
+    override fun move(
+        from: Path,
+        to: Path,
+    ) {
+        fileSystem.atomicMove(from, to)
     }
 
     override fun read(path: Path): ByteArray =
@@ -79,6 +109,20 @@ internal class InMemoryFileStorage(
         files[path] = bytes.copyOf()
     }
 
+    override fun writeAtomically(
+        path: Path,
+        bytes: ByteArray,
+    ) {
+        write(path, bytes)
+    }
+
+    override fun move(
+        from: Path,
+        to: Path,
+    ) {
+        files[to] = checkNotNull(files.remove(from)) { "File not found: $from" }
+    }
+
     override fun read(path: Path): ByteArray =
         checkNotNull(files[path]) { "File not found: $path" }
             .copyOf()
@@ -95,3 +139,5 @@ internal class InMemoryFileStorage(
             .toList()
             .sorted()
 }
+
+internal fun tempPathFor(path: Path): Path = path.parent?.resolve("${path.name}.tmp") ?: "${path.name}.tmp".toPath()

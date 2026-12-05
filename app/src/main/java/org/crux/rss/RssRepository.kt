@@ -1,6 +1,7 @@
 package org.crux.rss
 
 import android.content.Context
+import android.database.sqlite.SQLiteConstraintException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -18,6 +19,12 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import java.util.concurrent.atomic.AtomicInteger
+
+/** Outcome of [RssRepository.updateFeed]. */
+internal enum class UpdateFeedResult {
+    Updated,
+    AlreadySubscribed,
+}
 
 /**
  * Pure-Android reactive RSS repository with bounded parallel ETag/304 syncing, offline full-text
@@ -236,11 +243,18 @@ internal class RssRepository private constructor(
         title: String,
         category: String?,
         displayMode: RssFeedDisplayMode,
-    ) {
+    ): UpdateFeedResult {
         ensureLoaded()
-        withContext(Dispatchers.IO) {
-            db.updateFeedDetails(id = id, url = url, title = title, category = category, displayMode = displayMode)
+        return withContext(Dispatchers.IO) {
+            val duplicate = db.getFeedByUrl(url)
+            if (duplicate != null && duplicate.id != id) return@withContext UpdateFeedResult.AlreadySubscribed
+            try {
+                db.updateFeedDetails(id = id, url = url, title = title, category = category, displayMode = displayMode)
+            } catch (_: SQLiteConstraintException) {
+                return@withContext UpdateFeedResult.AlreadySubscribed
+            }
             reloadStateFromDb()
+            UpdateFeedResult.Updated
         }
     }
 
@@ -426,6 +440,11 @@ internal class RssRepository private constructor(
             db.clearArticleCache()
             reloadStateFromDb()
         }
+    }
+
+    suspend fun countCachedArticles(): Long {
+        ensureLoaded()
+        return withContext(Dispatchers.IO) { db.countCachedArticles() }
     }
 
     suspend fun pruneArticlesOlderThan(cutoffEpochMs: Long): Int {

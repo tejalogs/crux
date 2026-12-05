@@ -172,8 +172,6 @@
     <string name="settings_appearance_show_platform_logo_description">Näytä, miltä alustalta kukin julkaisu on peräisin</string>
     <string name="settings_storage_clear_image_cache">Tyhjennä kuvien välimuisti</string>
     <string name="settings_storage_clear_image_cache_description">Poista %1$s Mt välimuistiin tallennettuja kuvia</string>
-    <string name="settings_storage_clear_database">Tyhjennä tietokannan välimuisti</string>
-    <string name="settings_storage_clear_database_description">Poista %1$s välimuistiin tallennettua käyttäjää ja %2$s julkaisua</string>
     <string name="settings_storage_app_log">Sovelluksen lokit</string>
     <string name="settings_storage_app_log_description">Tarkastele, tallenna tai tyhjennä sovelluksen lokeja</string>
     <string name="service_select_next_button">Seuraava</string>

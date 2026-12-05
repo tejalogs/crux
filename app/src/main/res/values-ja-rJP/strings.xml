@@ -160,8 +160,6 @@
     <string name="settings_appearance_show_platform_logo_description">各投稿の送信元プラットフォームを表示する</string>
     <string name="settings_storage_clear_image_cache">画像キャッシュを消去</string>
     <string name="settings_storage_clear_image_cache_description">%1$s MB のキャッシュ画像を削除します</string>
-    <string name="settings_storage_clear_database">データベースキャッシュを消去</string>
-    <string name="settings_storage_clear_database_description">キャッシュされた %1$s 人のユーザーと %2$s 件の投稿を削除します</string>
     <string name="settings_storage_app_log">アプリログ</string>
     <string name="settings_storage_app_log_description">アプリログの表示、保存、消去</string>
     <string name="service_select_next_button">次へ</string>

@@ -132,8 +132,6 @@
     <string name="settings_appearance_show_platform_logo_description">Wys van watter platform elke pos gekom het</string>
     <string name="settings_storage_clear_image_cache">Vee beelduitleg uit</string>
     <string name="settings_storage_clear_image_cache_description">Verwyder %1$s MB se gekasde beelde</string>
-    <string name="settings_storage_clear_database">Vee gekasde databasis uit</string>
-    <string name="settings_storage_clear_database_description">Verwyder %1$s gekasde gebruikers en %2$s gekasde poste</string>
     <string name="settings_storage_app_log">Toepassingslogboeke</string>
     <string name="settings_storage_app_log_description">Bekyk, stoor of vee toepassingslogboeke uit</string>
     <string name="service_select_next_button">Volgende</string>

@@ -14,7 +14,13 @@ import com.google.ai.edge.litertlm.SpeculativeDecodingConfig
 import com.google.ai.edge.litertlm.SpeculativeDecodingMode
 import com.google.ai.edge.litertlm.ThinkingConfig
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.DisposableHandle
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.InternalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.job
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -32,6 +38,7 @@ import org.crux.data.repository.SettingsRepository
 import org.koin.core.annotation.Provided
 import org.koin.core.annotation.Single
 import java.io.File
+import java.util.concurrent.atomic.AtomicBoolean
 
 internal sealed interface LiteRtRuntimeStatus {
     data object Unloaded : LiteRtRuntimeStatus
@@ -169,6 +176,7 @@ internal class LiteRtLmRuntime(
     ): String? =
         withContext(Dispatchers.IO) {
             if (prompt.isBlank()) return@withContext null
+            val job = currentCoroutineContext().job
             mutex.withLock {
                 val resolved = resolveTargetModel()
                 if (resolved == null) {
@@ -187,8 +195,9 @@ internal class LiteRtLmRuntime(
                     fun runAttempts(engine: Engine): String {
                         var lastError: Throwable? = null
                         for (attempt in attempts) {
+                            job.ensureActive()
                             try {
-                                return sendOnce(engine, prompt, systemPrompt, temperature, maxOutputTokens, attempt)
+                                return sendOnce(job, engine, prompt, systemPrompt, temperature, maxOutputTokens, attempt)
                             } catch (ce: CancellationException) {
                                 throw ce
                             } catch (t: Throwable) {
@@ -200,13 +209,17 @@ internal class LiteRtLmRuntime(
                     }
 
                     val startMs = System.currentTimeMillis()
+                    job.ensureActive()
                     var raw = runAttempts(ensureEngineLocked(spec, file, config))
+                    // A cancelled job's partial output must never mark the GPU broken.
+                    job.ensureActive()
                     if (looksDegenerate(raw) && loadedBackendLabel != CPU_LABEL) {
                         // Garbage such as "!!!!!" or "0555555": this GPU can't run this file. Remember
                         // it and answer again on CPU.
                         Log.w(TAG, "${spec.modelId} wrote garbage on $loadedBackendLabel; switching it to CPU")
                         markGpuBroken(spec, file)
                         closeLoadedEngineLocked()
+                        job.ensureActive()
                         raw = runAttempts(ensureEngineLocked(spec, file, config))
                     }
                     val text = sanitizeModelOutput(raw).takeUnless { looksDegenerate(it) }.orEmpty()
@@ -227,7 +240,9 @@ internal class LiteRtLmRuntime(
             }
         }
 
+    @OptIn(InternalCoroutinesApi::class)
     private fun sendOnce(
+        job: Job,
         engine: Engine,
         prompt: String,
         systemPrompt: String?,
@@ -244,14 +259,38 @@ internal class LiteRtLmRuntime(
                 maxOutputTokens = maxOutputTokens,
             )
         return engine.createConversation(convConfig).use { conversation ->
-            conversation
-                .sendMessage(
-                    message = Message.user(prompt),
-                    extraContext = thinkingExtraContext(attempt.thinkingOff),
-                    maxOutputToken = maxOutputTokens,
-                    thinkingConfig = thinkingConfigFor(attempt.thinkingOff),
-                    responseFormat = attempt.format?.toResponseFormat(),
-                ).toString()
+            // The native call blocks and ignores coroutine cancellation, so ask it to stop. The flag
+            // keeps cancelProcess from ever running on a conversation that is already closed.
+            val finished = AtomicBoolean(false)
+            val handle: DisposableHandle =
+                job.invokeOnCompletion(onCancelling = true) {
+                    synchronized(finished) {
+                        if (!finished.get()) runCatching { conversation.cancelProcess() }
+                    }
+                }
+            try {
+                // cancelProcess only stops work that has started, so a cancel that landed between
+                // the loop's check and here would be lost; check again now that the handler is set.
+                job.ensureActive()
+                val text =
+                    conversation
+                        .sendMessage(
+                            message = Message.user(prompt),
+                            extraContext = thinkingExtraContext(attempt.thinkingOff),
+                            maxOutputToken = maxOutputTokens,
+                            thinkingConfig = thinkingConfigFor(attempt.thinkingOff),
+                            responseFormat = attempt.format?.toResponseFormat(),
+                        ).toString()
+                job.ensureActive()
+                text
+            } catch (t: Throwable) {
+                // A cancelled job surfaces as CancellationException, whatever the native call threw.
+                job.ensureActive()
+                throw t
+            } finally {
+                synchronized(finished) { finished.set(true) }
+                handle.dispose()
+            }
         }
     }
 

@@ -132,8 +132,6 @@
     <string name="settings_appearance_show_platform_logo_description">Mostra de quina plataforma prové cada publicació</string>
     <string name="settings_storage_clear_image_cache">Esborra la memòria cau d\'imatges</string>
     <string name="settings_storage_clear_image_cache_description">Elimina %1$s MB d\'imatges a la memòria cau</string>
-    <string name="settings_storage_clear_database">Esborra la base de dades a la memòria cau</string>
-    <string name="settings_storage_clear_database_description">Elimina %1$s usuaris i %2$s publicacions a la memòria cau</string>
     <string name="settings_storage_app_log">Registres de l\'aplicació</string>
     <string name="settings_storage_app_log_description">Visualitza, desa o esborra els registres de l\'aplicació</string>
     <string name="service_select_next_button">Següent</string>

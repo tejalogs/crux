@@ -180,8 +180,6 @@
     <string name="settings_appearance_show_platform_logo_description">Zobrazit, ze které platformy každý příspěvek pochází</string>
     <string name="settings_storage_clear_image_cache">Vymazat mezipaměť obrázků</string>
     <string name="settings_storage_clear_image_cache_description">Odstranit %1$s MB mezipaměti obrázků</string>
-    <string name="settings_storage_clear_database">Vymazat mezipaměť databáze</string>
-    <string name="settings_storage_clear_database_description">Odstranit %1$s uživatelů a %2$s příspěvků z mezipaměti</string>
     <string name="settings_storage_app_log">Protokoly aplikace</string>
     <string name="settings_storage_app_log_description">Zobrazit, uložit nebo vymazat protokoly aplikace</string>
     <string name="service_select_next_button">Další</string>

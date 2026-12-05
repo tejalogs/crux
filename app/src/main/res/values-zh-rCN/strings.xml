@@ -184,8 +184,6 @@
     <string name="settings_appearance_show_reactions_description">在帖子下方显示 Emoji 回应</string>
     <string name="settings_storage_clear_image_cache">清除图片缓存</string>
     <string name="settings_storage_clear_image_cache_description">移除 %1$s MB 缓存图片</string>
-    <string name="settings_storage_clear_database">清除缓存数据库</string>
-    <string name="settings_storage_clear_database_description">移除 %1$s 个缓存用户和 %2$s 条缓存动态</string>
     <string name="settings_storage_app_log">应用日志</string>
     <string name="settings_storage_app_log_description">查看、保存或清除应用日志</string>
     <string name="service_select_next_button">下一步</string>

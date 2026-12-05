@@ -307,7 +307,7 @@ public object AppUpdateManager {
     ): String? {
         val pm = context.packageManager
         val archive =
-            pm.getPackageArchiveInfo(apk.absolutePath, signingFlags())
+            pm.getPackageArchiveInfo(apk.absolutePath, archiveSigningFlags())
                 ?: return "The downloaded file is not a valid app package."
         if (archive.packageName != context.packageName) {
             return "The downloaded app is not Crux."
@@ -332,6 +332,19 @@ public object AppUpdateManager {
     private fun signingFlags(): Int =
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             PackageManager.GET_SIGNING_CERTIFICATES
+        } else {
+            PackageManager.GET_SIGNATURES
+        }
+
+    /**
+     * On Android 9-10, getPackageArchiveInfo only reads an APK's certificates when GET_SIGNATURES
+     * is set; with GET_SIGNING_CERTIFICATES alone signingInfo stays null and every update would be
+     * refused as "not signed with the same key". Asking for both fills signingInfo on all versions.
+     */
+    @Suppress("DEPRECATION")
+    private fun archiveSigningFlags(): Int =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            PackageManager.GET_SIGNING_CERTIFICATES or PackageManager.GET_SIGNATURES
         } else {
             PackageManager.GET_SIGNATURES
         }

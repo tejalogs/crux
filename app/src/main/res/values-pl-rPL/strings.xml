@@ -179,8 +179,6 @@
     <string name="settings_appearance_show_platform_logo_description">Pokazuj, z jakiej platformy pochodzi dany wpis</string>
     <string name="settings_storage_clear_image_cache">Wyczyść pamięć podręczną obrazów</string>
     <string name="settings_storage_clear_image_cache_description">Usuń %1$s MB zapisanych obrazów</string>
-    <string name="settings_storage_clear_database">Wyczyść pamięć podręczną bazy danych</string>
-    <string name="settings_storage_clear_database_description">Usuń %1$s zapisanych użytkowników i %2$s zapisanych wpisów</string>
     <string name="settings_storage_app_log">Logi aplikacji</string>
     <string name="settings_storage_app_log_description">Przeglądaj, zapisuj lub czyść logi aplikacji</string>
     <string name="service_select_next_button">Dalej</string>

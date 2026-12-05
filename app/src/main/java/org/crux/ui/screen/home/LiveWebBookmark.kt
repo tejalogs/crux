@@ -94,10 +94,12 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import org.crux.R
 import org.crux.common.OfflineMediaPrefetcher
 import org.crux.data.readinglist.BookmarkFolder
 import org.crux.data.readinglist.DEFAULT_BOOKMARK_FOLDER_ID
 import org.crux.data.readinglist.ReadingListItem
+import org.crux.data.readinglist.ReadingListLoadProblem
 import org.crux.data.readinglist.ReadingListRepository
 import org.crux.di.koinInject
 import org.crux.ui.component.FAIcon
@@ -715,8 +717,15 @@ internal fun SaveToBookmarkFolderSheet(
                             colorHex = colorHex,
                             createdAtTimestamp = System.currentTimeMillis(),
                         )
-                    selectedFolderId = created.id
-                    showCreateFolderDialog = false
+                    if (created == null) {
+                        val blocked = repository.foldersLoadProblem.value == ReadingListLoadProblem.Blocked
+                        val message =
+                            if (blocked) R.string.reading_list_load_blocked else R.string.reading_list_folder_create_failed
+                        Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+                    } else {
+                        selectedFolderId = created.id
+                        showCreateFolderDialog = false
+                    }
                 }
             },
         )
@@ -1023,7 +1032,13 @@ internal fun SaveToBookmarkFolderSheet(
                                     note = noteText.trim(),
                                 )
                             scope.launch {
-                                repository.save(item)
+                                if (!repository.save(item)) {
+                                    val blocked = repository.itemsLoadProblem.value == ReadingListLoadProblem.Blocked
+                                    val message =
+                                        if (blocked) R.string.reading_list_load_blocked else R.string.reading_list_save_failed
+                                    Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+                                    return@launch
+                                }
                                 prefetcher.prefetchItem(item)
                                 Toast
                                     .makeText(

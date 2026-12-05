@@ -179,8 +179,6 @@
     <string name="settings_appearance_show_platform_logo_description">Arată de pe ce platformă provine fiecare postare</string>
     <string name="settings_storage_clear_image_cache">Șterge cache imagini</string>
     <string name="settings_storage_clear_image_cache_description">Elimină %1$s MB de imagini stocate în cache</string>
-    <string name="settings_storage_clear_database">Șterge baza de date cache</string>
-    <string name="settings_storage_clear_database_description">Elimină %1$s utilizatori și %2$s postări stocate în cache</string>
     <string name="settings_storage_app_log">Log-uri aplicație</string>
     <string name="settings_storage_app_log_description">Vezi, salvează sau șterge log-urile aplicației</string>
     <string name="service_select_next_button">Înainte</string>

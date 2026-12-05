@@ -81,6 +81,60 @@ class SmartReplyParserTest {
     }
 
     @Test
+    fun linkedInStyleLineLeavesTheRegisterToTheTone() {
+        val prompt =
+            SmartReplyEngine.buildReplyPrompt(
+                "Moved CI.",
+                SmartReplyAngle.Insight,
+                tone = SmartReplyTone.Casual,
+                platform = SmartReplyPlatform.LinkedIn,
+            )
+        assertTrue(prompt.contains("full sentences"))
+        assertFalse(prompt.contains("professional"))
+    }
+
+    @Test
+    fun linkedInKeepsTheFullStopOnOneSentenceRepliesAndXDropsIt() {
+        val raw = "Self-hosted runners also mean you own the patching."
+        val linkedIn = requireNotNull(SmartReplyEngine.parseReply(raw, SmartReplyAngle.Insight, SmartReplyPlatform.LinkedIn))
+        assertEquals(raw, linkedIn.replyText)
+        val x = requireNotNull(SmartReplyEngine.parseReply(raw, SmartReplyAngle.Insight))
+        assertEquals("Self-hosted runners also mean you own the patching", x.replyText)
+    }
+
+    @Test
+    fun otherPlatformsChangeTheFramingAndLinkedInStyle() {
+        val x = SmartReplyEngine.buildReplyPrompt(postText = "Moved CI.", angle = SmartReplyAngle.Insight)
+        assertTrue(x.contains("scrolling X who replies to them"))
+        assertEquals(x, SmartReplyEngine.buildReplyPrompt("Moved CI.", SmartReplyAngle.Insight, platform = SmartReplyPlatform.X))
+        val linkedIn =
+            SmartReplyEngine.buildReplyPrompt("Moved CI.", SmartReplyAngle.Insight, platform = SmartReplyPlatform.LinkedIn)
+        assertTrue(linkedIn.contains("a comment on LinkedIn"))
+        assertFalse(linkedIn.contains("scrolling X"))
+        assertTrue(linkedIn.contains("Add one thing the author didn't say"))
+        assertFalse(linkedIn.contains("Fragments and lowercase"))
+        assertTrue(linkedIn.contains("full sentences"))
+        assertTrue(x.contains("Fragments and lowercase are fine."))
+        val reddit = SmartReplyEngine.buildReplyPrompt("Moved CI.", SmartReplyAngle.Insight, platform = SmartReplyPlatform.Reddit)
+        assertTrue(reddit.contains("a Reddit comment"))
+        assertTrue(reddit.contains("Fragments and lowercase are fine."))
+        val mastodon =
+            SmartReplyEngine.buildReplyPrompt("Moved CI.", SmartReplyAngle.Insight, platform = SmartReplyPlatform.Mastodon)
+        assertTrue(mastodon.contains("a reply on Mastodon"))
+    }
+
+    @Test
+    fun platformIsReadFromTheStatusHost() {
+        assertEquals(SmartReplyPlatform.X, SmartReplyPlatform.fromHost("x"))
+        assertEquals(SmartReplyPlatform.X, SmartReplyPlatform.fromHost("twitter.com"))
+        assertEquals(SmartReplyPlatform.LinkedIn, SmartReplyPlatform.fromHost("LinkedIn"))
+        assertEquals(SmartReplyPlatform.Reddit, SmartReplyPlatform.fromHost("reddit"))
+        assertEquals(SmartReplyPlatform.Mastodon, SmartReplyPlatform.fromHost("mastodon.social"))
+        assertEquals(SmartReplyPlatform.Bluesky, SmartReplyPlatform.fromHost("bsky.social"))
+        assertEquals(SmartReplyPlatform.Other, SmartReplyPlatform.fromHost("rss"))
+    }
+
+    @Test
     fun assistantOpenersAndSignOffsAreRemoved() {
         val cases =
             mapOf(

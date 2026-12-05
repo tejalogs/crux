@@ -402,7 +402,15 @@ internal class OnDeviceModelManager(
         return store.modelsDir.usableSpace
     }
 
+    /** Whether this phone can run LiteRT-LM (64-bit only); replaceable so JVM tests need no Android. */
+    @Volatile
+    internal var is64Bit: () -> Boolean = { android.os.Process.is64Bit() }
+
     fun startDownload(spec: OnDeviceModelSpec) {
+        if (!is64Bit()) {
+            Log.w(TAG, "Refusing to download ${spec.modelId}: on-device AI needs a 64-bit phone")
+            return
+        }
         synchronized(jobLock) {
             if (activeJobs[spec.modelId]?.isActive == true) {
                 return

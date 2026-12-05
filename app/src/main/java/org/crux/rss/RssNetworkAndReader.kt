@@ -20,6 +20,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import moe.tlaster.readability.Readability
 import org.crux.data.network.PublicUrlValidator
 import org.crux.data.network.getPublic
+import org.crux.data.network.isSafePublicHttpUrlCancellable
 import org.crux.data.network.publicWebClient
 import java.io.IOException
 import java.nio.charset.Charset
@@ -64,6 +65,12 @@ internal fun Throwable.rssArticleHttpStatus(): Int? =
         else -> cause?.takeIf { it !== this }?.rssArticleHttpStatus()
     }
 
+/** Keeps the candidates whose host passes [isSafe], preserving order. */
+internal suspend fun filterPublicFeeds(
+    candidates: List<DiscoveredFeed>,
+    isSafe: suspend (String) -> Boolean,
+): List<DiscoveredFeed> = candidates.filter { isSafe(it.url) }
+
 /**
  * Network fetcher for RSS feeds (with ETag / If-Modified-Since 304 support), HTML feed
  * auto-discovery, and full-article Readability extraction — protected on every hop by
@@ -71,6 +78,7 @@ internal fun Throwable.rssArticleHttpStatus(): Int? =
  */
 internal class RssNetworkClient(
     private val httpClient: HttpClient = sharedClient,
+    private val isSafeUrl: suspend (String) -> Boolean = ::isSafePublicHttpUrlCancellable,
 ) {
     suspend fun fetchFeed(
         url: String,
@@ -78,9 +86,8 @@ internal class RssNetworkClient(
         lastModified: String? = null,
     ): FeedFetchResult =
         withTimeoutOrNull(FEED_TIMEOUT_MS) {
-            val safeUrl = PublicUrlValidator.requireSafePublicHttpUrl(url)
             val response =
-                httpClient.getPublic(safeUrl) {
+                httpClient.getPublic(url) {
                     header(HttpHeaders.Accept, FEED_ACCEPT_HEADER)
                     if (!etag.isNullOrBlank()) header(HttpHeaders.IfNoneMatch, etag)
                     if (!lastModified.isNullOrBlank()) header(HttpHeaders.IfModifiedSince, lastModified)
@@ -108,9 +115,8 @@ internal class RssNetworkClient(
     suspend fun discoverFeeds(rawInput: String): List<DiscoveredFeed> =
         withTimeoutOrNull(FEED_TIMEOUT_MS) {
             val candidateUrl = normalizeWebUrl(rawInput)
-            val safeUrl = PublicUrlValidator.requireSafePublicHttpUrl(candidateUrl)
             val response =
-                httpClient.getPublic(safeUrl) {
+                httpClient.getPublic(candidateUrl) {
                     header(HttpHeaders.Accept, "$FEED_ACCEPT_HEADER, text/html;q=0.8")
                 }
             if (!response.status.isSuccess()) {
@@ -133,7 +139,7 @@ internal class RssNetworkClient(
             }
 
             // 2. HTML page -> extract <link rel="alternate" type="application/rss+xml|atom+xml|feed+json">
-            withContext(Dispatchers.Default) {
+            val candidates = withContext(Dispatchers.Default) {
                 val doc = Ksoup.parse(body, finalUrl)
                 val pageTitle = doc.title().trim()
                 val iconUrl =
@@ -152,7 +158,8 @@ internal class RssNetworkClient(
                         type == "text/xml"
                     ) {
                         val href = link.absUrl("href").ifBlank { RssFeedParser.resolveUrl(finalUrl, link.attr("href")) }
-                        if (href.isNotBlank() && PublicUrlValidator.isSafePublicHttpUrl(href)) {
+                        // Syntax only here; the DNS check runs below, cancellably, so the timeout can stop it.
+                        if (href.isNotBlank() && PublicUrlValidator.isSyntacticallySafePublicHttpUrl(href)) {
                             val feedTitle = link.attr("title").trim().ifEmpty { pageTitle }.ifEmpty { href }
                             found.putIfAbsent(
                                 href.lowercase(Locale.ROOT),
@@ -168,6 +175,8 @@ internal class RssNetworkClient(
                 }
                 found.values.toList()
             }
+            // Keeps links to private hosts (which could never sync) out of the results, in page order.
+            filterPublicFeeds(candidates, isSafeUrl)
         } ?: throw RssArticleTimeoutException()
 
     suspend fun extractArticle(
@@ -196,8 +205,7 @@ internal class RssNetworkClient(
 
     private suspend fun extractFullPage(url: String): RssDocument =
         withTimeoutOrNull(ARTICLE_TIMEOUT_MS) {
-            val safeUrl = PublicUrlValidator.requireSafePublicHttpUrl(url)
-            val response = httpClient.getPublic(safeUrl)
+            val response = httpClient.getPublic(url)
             if (!response.status.isSuccess()) throw ResponseException(response, "HTTP ${response.status.value}")
             val html = decodeBody(response, maxBytes = MAX_ARTICLE_BYTES)
             val finalUrl = response.call.request.url.toString()

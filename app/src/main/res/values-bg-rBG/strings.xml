@@ -134,8 +134,6 @@
     <string name="settings_appearance_show_platform_logo_description">Показване от коя платформа идва всяка публикация</string>
     <string name="settings_storage_clear_image_cache">Изчистване на кеша с изображения</string>
     <string name="settings_storage_clear_image_cache_description">Премахване на %1$s MB кеширани изображения</string>
-    <string name="settings_storage_clear_database">Изчистване на кешираната база данни</string>
-    <string name="settings_storage_clear_database_description">Премахване на %1$s кеширани потребители и %2$s кеширани публикации</string>
     <string name="settings_storage_app_log">Лог файлове на приложението</string>
     <string name="settings_storage_app_log_description">Преглед, запазване или изчистване на лог файловете</string>
     <string name="service_select_next_button">Напред</string>

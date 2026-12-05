@@ -27,6 +27,15 @@ internal data class CruxBackupPayload(
     val bookmarkFolders: List<BookmarkFolder> = emptyList(),
 )
 
+/** Largest backup, in bytes, that import accepts; export warns when it writes a bigger one. */
+internal const val MAX_BACKUP_BYTES: Int = 32 * 1024 * 1024
+
+/** Encoded backup plus whether the reading list had to be left out because it could not be loaded. */
+public class ExportResult(
+    public val json: String,
+    public val readingListMissing: Boolean,
+)
+
 public class ExportDataPresenter : PresenterBase<ExportDataPresenter.State>() {
     private val context: Context by koinInject()
     private val settingsRepository: SettingsRepository by koinInject()
@@ -34,13 +43,13 @@ public class ExportDataPresenter : PresenterBase<ExportDataPresenter.State>() {
 
     @Immutable
     public interface State {
-        public suspend fun export(): String
+        public suspend fun export(): ExportResult
     }
 
     @Composable
     override fun body(): State =
         object : State {
-            override suspend fun export(): String {
+            override suspend fun export(): ExportResult {
                 val appSettings = settingsRepository.appSettings.first()
                 val appearance = settingsRepository.appearanceBag.first()
                 val tabs = settingsRepository.tabSettingsV2.first()
@@ -54,7 +63,10 @@ public class ExportDataPresenter : PresenterBase<ExportDataPresenter.State>() {
                         readingList = readingListRepository.items.value,
                         bookmarkFolders = readingListRepository.folders.value,
                     )
-                return JSON.encodeToString(CruxBackupPayload.serializer(), payload)
+                return ExportResult(
+                    json = JSON.encodeToString(CruxBackupPayload.serializer(), payload),
+                    readingListMissing = readingListRepository.itemsLoadProblem.value != null,
+                )
             }
         }
 }

@@ -5,16 +5,16 @@ import org.crux.R
 
 /** Where Smart Reply stands with the on-device model, the only source of replies. */
 internal enum class SmartReplySource {
-    /** The model has not answered yet; no replies are shown. */
+    /** The model has not answered yet on this angle; an earlier reply may still be shown. */
     Waiting,
 
     /** The on-device model wrote the replies. */
     OnDeviceModel,
 
-    /** No model is downloaded, so there are no replies. */
+    /** No model is downloaded, so the latest attempt wrote nothing; an earlier reply may still be shown. */
     ModelMissing,
 
-    /** A model is downloaded but failed to load or answered with nothing. */
+    /** A model is downloaded but the latest attempt failed or answered with nothing; an earlier reply may still be shown. */
     ModelFailed,
 }
 
@@ -33,12 +33,19 @@ internal fun smartReplyBadgeRes(
         else -> R.string.smart_reply_model_on_device_ai
     }
 
-/** A line under the draft explaining why there are no replies, or null when nothing needs saying. */
+/**
+ * A line under the draft explaining why the latest attempt wrote nothing, or null when nothing
+ * needs saying. When [hasKeptReply] an earlier reply is still shown, and a failed attempt says so.
+ */
 @StringRes
-internal fun smartReplyFallbackNoteRes(source: SmartReplySource): Int? =
+internal fun smartReplyFallbackNoteRes(
+    source: SmartReplySource,
+    hasKeptReply: Boolean = false,
+): Int? =
     when (source) {
         SmartReplySource.ModelMissing -> R.string.smart_reply_note_no_model
-        SmartReplySource.ModelFailed -> R.string.smart_reply_note_model_failed
+        SmartReplySource.ModelFailed ->
+            if (hasKeptReply) R.string.smart_reply_note_model_failed_kept else R.string.smart_reply_note_model_failed
         SmartReplySource.Waiting, SmartReplySource.OnDeviceModel -> null
     }
 

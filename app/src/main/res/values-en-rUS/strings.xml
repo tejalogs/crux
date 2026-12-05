@@ -148,8 +148,6 @@
     <string name="settings_storage_clear_image_cache">Clear image cache</string>
     <string name="settings_storage_clear_image_cache_description">Remove %1$s MB of cached images</string>
 
-    <string name="settings_storage_clear_database">Clear cached database</string>
-    <string name="settings_storage_clear_database_description">Remove %1$s cached users and %2$s cached posts</string>
     <string name="settings_storage_app_log">App logs</string>
     <string name="settings_storage_app_log_description">View, save, or clear app logs</string>
     <string name="settings_media_save_location">Media save location</string>

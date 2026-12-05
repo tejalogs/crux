@@ -41,11 +41,8 @@ public class ImportDataPresenter(
                 payload.opmlXml?.takeIf { it.isNotBlank() }?.let { opml ->
                     RssRepository.get(context).importOpml(opml)
                 }
-                payload.bookmarkFolders.forEach { folder ->
-                    readingListRepository.createFolder(folder.name)
-                }
-                payload.readingList.forEach { item ->
-                    readingListRepository.save(item)
+                if (payload.bookmarkFolders.isNotEmpty() || payload.readingList.isNotEmpty()) {
+                    readingListRepository.restore(payload.bookmarkFolders, payload.readingList)
                 }
             }
         }

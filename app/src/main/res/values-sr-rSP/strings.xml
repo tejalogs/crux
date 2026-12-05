@@ -135,8 +135,6 @@
     <string name="settings_appearance_show_platform_logo_description">Прикажи са које платформе је свака објава дошла</string>
     <string name="settings_storage_clear_image_cache">Обриши кеш слика</string>
     <string name="settings_storage_clear_image_cache_description">Уклоните %1$s MB кешираних слика</string>
-    <string name="settings_storage_clear_database">Обриши кеширану базу података</string>
-    <string name="settings_storage_clear_database_description">Уклоните %1$s кешираних корисника и %2$s кешираних објава</string>
     <string name="settings_storage_app_log">Дневници апликације</string>
     <string name="settings_storage_app_log_description">Прегледајте, сачувајте или обришите дневнике апликације</string>
     <string name="service_select_next_button">Следеће</string>

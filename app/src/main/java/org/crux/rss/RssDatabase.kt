@@ -383,16 +383,32 @@ internal class RssDatabase(
         writableDatabase.update("rss_articles", cv, "link = ?", arrayOf(link))
     }
 
+    /**
+     * Drops only the cached full-text columns. Article rows, read state, and feed sync
+     * markers (etag, last_modified, last_synced_at) are kept.
+     */
     fun clearArticleCache() {
-        writableDatabase.delete("rss_articles", null, null)
         val cv =
             ContentValues().apply {
-                putNull("etag")
-                putNull("last_modified")
-                put("last_synced_at", 0L)
+                putNull("cached_full_html")
+                putNull("cached_byline")
+                putNull("cached_site_name")
             }
-        writableDatabase.update("rss_feeds", cv, null, null)
+        writableDatabase.update(
+            "rss_articles",
+            cv,
+            "cached_full_html IS NOT NULL OR cached_byline IS NOT NULL OR cached_site_name IS NOT NULL",
+            null,
+        )
     }
+
+    /** Number of articles that currently hold saved full-text, byline or site name. */
+    fun countCachedArticles(): Long =
+        readableDatabase
+            .rawQuery(
+                "SELECT COUNT(*) FROM rss_articles WHERE cached_full_html IS NOT NULL OR cached_byline IS NOT NULL OR cached_site_name IS NOT NULL",
+                null,
+            ).use { c -> if (c.moveToFirst()) c.getLong(0) else 0L }
 
     fun recordSignal(
         articleId: String,

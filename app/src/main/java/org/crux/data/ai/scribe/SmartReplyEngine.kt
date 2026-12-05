@@ -90,6 +90,38 @@ public data class SmartReplyOption(
 )
 
 /**
+ * Where the post being answered lives. It picks the prompt's framing sentence and, for LinkedIn,
+ * the full-sentence style line, and it keeps the full stop on a one-sentence reply (other
+ * platforms drop it).
+ */
+public enum class SmartReplyPlatform {
+    X,
+    LinkedIn,
+    Reddit,
+    Mastodon,
+    Bluesky,
+    Threads,
+    Other,
+    ;
+
+    public companion object {
+        /** The platform for a status key host ("x", "linkedin", "reddit", an instance domain...). */
+        public fun fromHost(host: String): SmartReplyPlatform {
+            val h = host.lowercase()
+            return when {
+                h == "x" || h.contains("x.com") || h.contains("twitter") -> X
+                h.contains("linkedin") -> LinkedIn
+                h.contains("reddit") -> Reddit
+                h.contains("mastodon") -> Mastodon
+                h.contains("bluesky") || h.contains("bsky") -> Bluesky
+                h.contains("threads") -> Threads
+                else -> Other
+            }
+        }
+    }
+}
+
+/**
  * Smart Reply's prompt and parser for the on-device model. Every reply shown comes from the model:
  * there are no built-in templates, so with no model or no answer the sheet shows none.
  *
@@ -121,6 +153,17 @@ public object SmartReplyEngine {
     /** Output budget for one reply: about one token per three characters, plus a little slack. */
     public fun maxOutputTokens(angle: SmartReplyAngle): Int = maxChars(angle) / 3 + 8
 
+    private fun SmartReplyPlatform.commentNoun(): String =
+        when (this) {
+            SmartReplyPlatform.X -> "a reply on X"
+            SmartReplyPlatform.LinkedIn -> "a comment on LinkedIn"
+            SmartReplyPlatform.Reddit -> "a Reddit comment"
+            SmartReplyPlatform.Mastodon -> "a reply on Mastodon"
+            SmartReplyPlatform.Bluesky -> "a reply on Bluesky"
+            SmartReplyPlatform.Threads -> "a reply on Threads"
+            SmartReplyPlatform.Other -> "a comment"
+        }
+
     public fun buildReplyPrompt(
         postText: String,
         angle: SmartReplyAngle,
@@ -129,6 +172,7 @@ public object SmartReplyEngine {
         authorHandle: String = "",
         mediaDescription: String = "",
         parentDiscussionContext: String = "",
+        platform: SmartReplyPlatform = SmartReplyPlatform.X,
     ): String =
         buildString {
             // The post comes first and the model is told it is someone else: small models otherwise
@@ -144,13 +188,27 @@ public object SmartReplyEngine {
             appendLine("\"${postText.trim().ifBlank { "[Visual media post with no caption]" }}\"")
             appendLine()
             appendLine(
-                "You are someone else scrolling X who replies to them. Write it the way people really reply on X: " +
-                    "short, direct, talking to them as \"you\".",
+                if (platform == SmartReplyPlatform.X) {
+                    "You are someone else scrolling X who replies to them. Write it the way people really reply on X: " +
+                        "short, direct, talking to them as \"you\"."
+                } else if (platform == SmartReplyPlatform.LinkedIn) {
+                    "You are someone else reading this who writes ${platform.commentNoun()} to them. " +
+                        "Write it the way people really comment: brief, clear, full sentences, talking to them as \"you\"."
+                } else {
+                    "You are someone else reading this who writes ${platform.commentNoun()} to them. " +
+                        "Write it the way people really comment: short, direct, talking to them as \"you\"."
+                },
             )
             appendLine("Task: ${angle.task()}")
             appendLine("Voice: ${tone.promptDirective}")
+            val register =
+                if (platform == SmartReplyPlatform.LinkedIn) {
+                    "Write in full sentences with normal capitalisation."
+                } else {
+                    "Fragments and lowercase are fine."
+                }
             appendLine(
-                "Style: jump straight to your point. Have a real opinion. Fragments and lowercase are fine. " +
+                "Style: jump straight to your point. Have a real opinion. $register " +
                     "Pick up one specific detail from the post. Never write as the author. No greeting, no thanks, " +
                     "no compliment, no sign-off. Don't invent facts. No hashtags, no emoji.",
             )
@@ -180,9 +238,10 @@ public object SmartReplyEngine {
     public fun parseReply(
         raw: String?,
         angle: SmartReplyAngle,
+        platform: SmartReplyPlatform = SmartReplyPlatform.X,
     ): SmartReplyOption? {
         val line = raw?.lineSequence()?.map { it.trim() }?.firstOrNull { it.isNotEmpty() } ?: return null
-        val text = humanizeReply(line.replace(LeadingLabel, "").removeSurrounding("\""))
+        val text = humanizeReply(line.replace(LeadingLabel, "").removeSurrounding("\""), platform)
         if (text.length < 3) return null
         return SmartReplyOption(angle = angle, title = angle.displayName, replyText = text)
     }
@@ -250,7 +309,10 @@ public object SmartReplyEngine {
 
     private val SentenceBreak = Regex("(?<=[.!?])\\s+(?=[\\p{Lu}0-9\"'])")
 
-    internal fun humanizeReply(text: String): String {
+    internal fun humanizeReply(
+        text: String,
+        platform: SmartReplyPlatform = SmartReplyPlatform.X,
+    ): String {
         var result =
             text
                 .trim()
@@ -302,8 +364,8 @@ public object SmartReplyEngine {
         result = result.replace(Regex("!{2,}"), "!")
         if (result.count { it == '!' } > 1) result = result.replace('!', '.')
 
-        // A one-sentence X reply rarely ends with a full stop.
-        if (kept.size == 1 && result.endsWith(".") && !result.endsWith("..")) result = result.dropLast(1)
+        // A one-sentence reply rarely ends with a full stop, except on LinkedIn (full sentences).
+        if (platform != SmartReplyPlatform.LinkedIn && kept.size == 1 && result.endsWith(".") && !result.endsWith("..")) result = result.dropLast(1)
 
         return result
             .replace(Regex("\\s+([,.!?])"), "$1")

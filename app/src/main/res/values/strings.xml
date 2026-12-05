@@ -292,8 +292,17 @@
     <string name="settings_storage_clear_image_cache">Clear image cache</string>
     <string name="settings_storage_clear_image_cache_description">Remove %1$s MB of cached images</string>
 
-    <string name="settings_storage_clear_database">Clear cached database</string>
-    <string name="settings_storage_clear_database_description">Remove %1$s cached users and %2$s cached posts</string>
+    <string name="settings_storage_clear_database">Clear saved article text</string>
+    <plurals name="settings_storage_clear_saved_text_description">
+        <item quantity="one">Remove saved text from %d article</item>
+        <item quantity="other">Remove saved text from %d articles</item>
+    </plurals>
+    <string name="settings_storage_export_too_large">Backup saved, but it\'s over 32 MB, so it can\'t be imported back</string>
+    <string name="settings_storage_export_reading_list_missing">Backup saved, but your reading list couldn\'t be loaded, so it isn\'t included</string>
+    <string name="settings_storage_clear_database_confirm_title">Clear saved article text?</string>
+    <string name="settings_storage_clear_database_confirm_message">Saved full text is removed and downloaded again when you open an article. Your feeds and read state are kept.</string>
+    <string name="settings_storage_clear_database_confirm">Clear</string>
+    <string name="settings_storage_clear_database_done">Saved article text cleared</string>
     <string name="settings_storage_app_log">App logs</string>
     <string name="settings_storage_app_log_description">View, save, or clear app logs</string>
     <string name="settings_media_save_location">Media save location</string>
@@ -408,6 +417,14 @@
     <string name="rss_source_options_available">Feed options available</string>
     <string name="rss_source_invalid">Feed is not valid</string>
     <string name="rss_source_checking">Checking feed</string>
+    <string name="rss_source_already_subscribed">You already follow this feed</string>
+    <string name="rss_source_remove_failed">Couldn\'t remove this feed. Try again.</string>
+    <string name="rss_source_save_failed">Couldn\'t save this feed. Try again.</string>
+    <string name="reading_list_save_failed">Couldn\'t save. Your phone may be out of storage.</string>
+    <string name="reading_list_folder_create_failed">Couldn\'t create the folder. Try again.</string>
+    <string name="reading_list_load_blocked">Your saved list couldn\'t be read. It was left untouched, and saving is paused until you restart the app.</string>
+    <string name="reading_list_folders_reset">Your custom folders couldn\'t be read, so they were reset. Your saved items are safe.</string>
+    <string name="reading_list_load_problem">Your saved list couldn\'t be read after an update. It was kept in a backup file, not deleted.</string>
     <string name="rss_title">Feeds</string>
     <string name="rss_sources_rss_hub_host_label">RSSHub Host</string>
     <string name="rss_sources_rss_hub_host_hint">Set an RSSHub host to use RSSHub, or choose the public RSSHub server</string>
@@ -480,6 +497,7 @@
     <string name="save_error">Export failed</string>
     <string name="import_completed">Import complete</string>
     <string name="import_error">Import failed</string>
+    <string name="import_file_too_large">This file is too large to import (over 32 MB)</string>
     <string name="import_confirmation_title">Import backup</string>
     <string name="import_confirmation_message">This will import data from the selected backup file. Existing records with matching IDs will be replaced. Continue?</string>
 
@@ -540,16 +558,21 @@
     <string name="smart_reply_chars_count">%1$d chars</string>
     <string name="smart_reply_edited_badge">• Edited</string>
     <string name="smart_reply_synthesizing_status">Generating reply options on device…</string>
+    <string name="smart_reply_other_angle_status">Writing “%1$s”…</string>
+    <string name="smart_reply_queued_status">Finishing “%1$s” first. This one starts next.</string>
     <string name="smart_reply_tone_casual">Casual</string>
     <string name="smart_reply_tone_professional">Professional</string>
     <string name="smart_reply_tone_direct">Direct</string>
     <string name="smart_reply_tone_skeptical">Skeptical</string>
     <string name="smart_reply_tone_learner">Curious</string>
     <string name="smart_reply_badge_no_model">No model</string>
+    <string name="smart_reply_badge_unsupported">64-bit only</string>
     <string name="smart_reply_badge_no_answer">No answer</string>
     <string name="smart_reply_badge_loading_model">Loading model…</string>
     <string name="smart_reply_loading_model_status">Loading the on-device model. The first time can take up to 30 seconds.</string>
     <string name="smart_reply_note_no_model">No on-device model is downloaded. Download one in Settings → AI to get reply ideas, or write your own.</string>
+    <string name="on_device_ai_needs_64bit">On-device AI needs a 64-bit phone. Feeds and live tabs still work.</string>
+    <string name="smart_reply_note_model_failed_kept">Couldn\'t write a new reply. Your previous one is kept.</string>
     <string name="smart_reply_note_model_failed">The on-device model didn\'t answer. Tap Regenerate to try again, or write your own.</string>
 
     <!-- Web Screen Toasts & Labels -->

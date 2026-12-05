@@ -173,8 +173,6 @@
     <string name="settings_appearance_show_platform_logo_description">Afficher de quelle plateforme provient chaque post</string>
     <string name="settings_storage_clear_image_cache">Effacer le cache des images</string>
     <string name="settings_storage_clear_image_cache_description">Supprimer %1$s Mo d\'images en cache</string>
-    <string name="settings_storage_clear_database">Effacer la base de données</string>
-    <string name="settings_storage_clear_database_description">Supprimer %1$s utilisateurs et %2$s posts mis en cache</string>
     <string name="settings_storage_app_log">Journaux</string>
     <string name="settings_storage_app_log_description">Voir, enregistrer ou effacer les journaux</string>
     <string name="service_select_next_button">Suivant</string>

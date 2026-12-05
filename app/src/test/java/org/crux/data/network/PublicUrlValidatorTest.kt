@@ -243,4 +243,33 @@ class PublicUrlValidatorTest {
         }
         return out.toIntArray()
     }
+
+    @Test
+    fun syntacticCheckAcceptsPublicHostnamesWithoutDns() {
+        assertTrue(PublicUrlValidator.isSyntacticallySafePublicHttpUrl("https://example.com/feed.xml"))
+        assertTrue(PublicUrlValidator.isSyntacticallySafePublicHttpUrl("https://feeds.example.invalid/rss"))
+        assertTrue(PublicUrlValidator.isSyntacticallySafePublicHttpUrl("http://93.184.216.34/rss"))
+    }
+
+    @Test
+    fun syntacticCheckRejectsUnsafeUrls() {
+        val blocked =
+            listOf(
+                "",
+                "ftp://example.com/feed",
+                "file:///etc/passwd",
+                "javascript:alert(1)",
+                "https://user@example.com/feed",
+                "https://user:pass@example.com/feed",
+                "https://example.com\\@evil.com/",
+                "https://exa mple.com/feed",
+                "https://example.com/fe ed",
+                "http://192.168.1.1/",
+                "http://127.0.0.1/",
+                "http://localhost/",
+            )
+        blocked.forEach { url ->
+            assertFalse(PublicUrlValidator.isSyntacticallySafePublicHttpUrl(url), "should be refused: $url")
+        }
+    }
 }

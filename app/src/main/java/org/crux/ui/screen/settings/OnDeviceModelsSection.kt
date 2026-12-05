@@ -74,6 +74,8 @@ internal fun OnDeviceModelsSection(
     }
 
     val hasAnyInstalled = states.values.any { it is OnDeviceModelState.Downloaded }
+    // The on-device engine only ships 64-bit native code, so a 32-bit phone cannot run a model.
+    val supports64Bit = remember { android.os.Process.is64Bit() }
 
     Surface(
         shape = MaterialTheme.shapes.large,
@@ -126,6 +128,14 @@ internal fun OnDeviceModelsSection(
                 )
             }
 
+            if (!supports64Bit) {
+                Text(
+                    text = stringResource(id = R.string.on_device_ai_needs_64bit),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+
             RuntimeStatusBanner(
                 runtimeStatus = runtimeStatus,
                 hasAnyInstalled = hasAnyInstalled,
@@ -140,6 +150,7 @@ internal fun OnDeviceModelsSection(
                     spec = spec,
                     state = state,
                     isActive = isActive,
+                    downloadEnabled = supports64Bit,
                     onDownloadClick = {
                         val activeState = states[activeModelId]
                         if (activeState !is OnDeviceModelState.Downloaded) {
@@ -327,6 +338,7 @@ private fun ModelSpecCard(
     spec: OnDeviceModelSpec,
     state: OnDeviceModelState,
     isActive: Boolean,
+    downloadEnabled: Boolean,
     onDownloadClick: () -> Unit,
     onPauseClick: () -> Unit,
     onUseClick: () -> Unit,
@@ -392,6 +404,7 @@ private fun ModelSpecCard(
                     NotDownloadedFooter(
                         spec = spec,
                         partialBytes = state.partialBytes,
+                        downloadEnabled = downloadEnabled,
                         onDownloadClick = onDownloadClick,
                         onDiscardClick = onDeleteClick,
                     )
@@ -427,6 +440,7 @@ private fun ModelSpecCard(
                 is OnDeviceModelState.Error -> {
                     ErrorFooter(
                         state = state,
+                        retryEnabled = downloadEnabled,
                         onRetryClick = onDownloadClick,
                         onDiscardClick = onDeleteClick,
                     )
@@ -440,6 +454,7 @@ private fun ModelSpecCard(
 private fun NotDownloadedFooter(
     spec: OnDeviceModelSpec,
     partialBytes: Long,
+    downloadEnabled: Boolean,
     onDownloadClick: () -> Unit,
     onDiscardClick: () -> Unit,
 ) {
@@ -473,6 +488,7 @@ private fun NotDownloadedFooter(
     ) {
         FilledTonalButton(
             onClick = onDownloadClick,
+            enabled = downloadEnabled,
             contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
         ) {
             Text(
@@ -606,6 +622,7 @@ private fun DownloadedFooter(
 @Composable
 private fun ErrorFooter(
     state: OnDeviceModelState.Error,
+    retryEnabled: Boolean,
     onRetryClick: () -> Unit,
     onDiscardClick: () -> Unit,
 ) {
@@ -622,6 +639,7 @@ private fun ErrorFooter(
         ) {
             FilledTonalButton(
                 onClick = onRetryClick,
+                enabled = retryEnabled,
                 contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
             ) {
                 Text(

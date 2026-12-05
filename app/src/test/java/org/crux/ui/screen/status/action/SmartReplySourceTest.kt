@@ -28,5 +28,9 @@ class SmartReplySourceTest {
         assertEquals(R.string.smart_reply_note_model_failed, smartReplyFallbackNoteRes(SmartReplySource.ModelFailed))
         assertNull(smartReplyFallbackNoteRes(SmartReplySource.OnDeviceModel))
         assertNull(smartReplyFallbackNoteRes(SmartReplySource.Waiting))
+        assertEquals(
+            R.string.smart_reply_note_model_failed_kept,
+            smartReplyFallbackNoteRes(SmartReplySource.ModelFailed, hasKeptReply = true),
+        )
     }
 }

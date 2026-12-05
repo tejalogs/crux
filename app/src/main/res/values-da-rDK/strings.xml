@@ -178,8 +178,6 @@
     <string name="settings_appearance_show_platform_logo_description">Vis hvilken platform hvert indlæg kom fra</string>
     <string name="settings_storage_clear_image_cache">Ryd billedcache</string>
     <string name="settings_storage_clear_image_cache_description">Fjern %1$s MB cachede billeder</string>
-    <string name="settings_storage_clear_database">Ryd cachet database</string>
-    <string name="settings_storage_clear_database_description">Fjern %1$s cachede brugere og %2$s cachede indlæg</string>
     <string name="settings_storage_app_log">App-logs</string>
     <string name="settings_storage_app_log_description">Se, gem eller ryd app-logs</string>
     <string name="service_select_next_button">Næste</string>

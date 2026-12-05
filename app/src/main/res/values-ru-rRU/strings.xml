@@ -176,8 +176,6 @@
     <string name="settings_appearance_show_platform_logo_description">Показывать, с какой платформы пришел каждый пост</string>
     <string name="settings_storage_clear_image_cache">Очистить кеш изображений</string>
     <string name="settings_storage_clear_image_cache_description">Удалить %1$s МБ закешированных изображений</string>
-    <string name="settings_storage_clear_database">Очистить базу данных</string>
-    <string name="settings_storage_clear_database_description">Удалить %1$s закешированных пользователей и %2$s закешированных постов</string>
     <string name="settings_storage_app_log">Логи приложения</string>
     <string name="settings_storage_app_log_description">Просмотр, сохранение или очистка логов приложения</string>
     <string name="service_select_next_button">Далее</string>

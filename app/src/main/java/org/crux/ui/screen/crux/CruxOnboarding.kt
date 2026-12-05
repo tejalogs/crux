@@ -114,10 +114,24 @@ import org.koin.compose.koinInject
 internal enum class OnboardingStep { Welcome, Platforms, SignIn, Calm }
 
 /** Saves the picked platforms by name, so they survive activity recreation alongside the step. */
-private val platformListSaver =
+internal val platformListSaver =
     listSaver<SnapshotStateList<CruxPlatform>, String>(
         save = { list -> list.map { it.name } },
         restore = { names -> mutableStateListOf<CruxPlatform>().apply { addAll(names.mapNotNull { CruxPlatform.fromName(it) }) } },
+    )
+
+/**
+ * Saves the starter-feed picks by URL. starterFeedsPrimed is saveable, so if the picks were not,
+ * a recreation (dark-mode switch, process death while signing in) would bring back an empty list
+ * that is never primed again, and Finish would add no feeds at all.
+ */
+private val starterFeedListSaver =
+    listSaver<SnapshotStateList<CuratedRssDirectory.CuratedFeed>, String>(
+        save = { list -> list.map { it.url } },
+        restore = { urls ->
+            val byUrl = CuratedRssDirectory.allFeeds.associateBy { it.url }
+            mutableStateListOf<CuratedRssDirectory.CuratedFeed>().apply { addAll(urls.mapNotNull { byUrl[it] }) }
+        },
     )
 
 /** The steps this user will actually see: Sign in only appears when a site (not just Feeds) is picked. */
@@ -240,7 +254,8 @@ internal fun CruxOnboardingScreen(connections: CruxConnectionsState) {
     val storedSettings by produceState<AppSettings?>(initialValue = null) {
         value = settingsRepository.appSettings.first()
     }
-    val selectedStarterFeeds = remember { mutableStateListOf<CuratedRssDirectory.CuratedFeed>() }
+    val selectedStarterFeeds =
+        rememberSaveable(saver = starterFeedListSaver) { mutableStateListOf<CuratedRssDirectory.CuratedFeed>() }
     // Feeds already in the library. Null until loaded; on a replayed tour nothing is preselected,
     // so feeds the user removed are not quietly added back.
     val existingFeedUrls by produceState<Set<String>?>(initialValue = null) {

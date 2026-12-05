@@ -132,8 +132,6 @@
     <string name="settings_appearance_show_platform_logo_description">각 게시물의 출처 플랫폼 표시</string>
     <string name="settings_storage_clear_image_cache">이미지 캐시 삭제</string>
     <string name="settings_storage_clear_image_cache_description">캐시된 이미지 %1$s MB 삭제</string>
-    <string name="settings_storage_clear_database">캐시된 데이터베이스 삭제</string>
-    <string name="settings_storage_clear_database_description">캐시된 사용자 %1$s명 및 게시물 %2$s개 삭제</string>
     <string name="settings_storage_app_log">앱 로그</string>
     <string name="settings_storage_app_log_description">앱 로그 보기, 저장 또는 삭제</string>
     <string name="service_select_next_button">다음</string>

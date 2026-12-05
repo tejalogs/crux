@@ -170,8 +170,6 @@
     <string name="settings_appearance_show_platform_logo_description">Toon van welk platform elk bericht afkomstig is</string>
     <string name="settings_storage_clear_image_cache">Afbeeldingencache wissen</string>
     <string name="settings_storage_clear_image_cache_description">Verwijder %1$s MB aan gecachte afbeeldingen</string>
-    <string name="settings_storage_clear_database">Gecachte database wissen</string>
-    <string name="settings_storage_clear_database_description">Verwijder %1$s gecachte gebruikers en %2$s gecachte berichten</string>
     <string name="settings_storage_app_log">App-logs</string>
     <string name="settings_storage_app_log_description">Bekijk, bewaar of wis app-logs</string>
     <string name="service_select_next_button">Volgende</string>

@@ -144,8 +144,6 @@
     <string name="settings_appearance_show_platform_logo_description">顯示貼文來自哪個平台</string>
     <string name="settings_storage_clear_image_cache">清除圖片快取</string>
     <string name="settings_storage_clear_image_cache_description">移除 %1$s MB 的快取圖片</string>
-    <string name="settings_storage_clear_database">清除資料庫快取</string>
-    <string name="settings_storage_clear_database_description">移除 %1$s 位快取使用者與 %2$s 則快取貼文</string>
     <string name="settings_storage_app_log">應用程式紀錄</string>
     <string name="settings_storage_app_log_description">查看、儲存或清除應用程式紀錄</string>
     <string name="service_select_next_button">下一步</string>

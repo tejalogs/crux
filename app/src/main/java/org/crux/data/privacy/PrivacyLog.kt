@@ -1,11 +1,10 @@
 package org.crux.data.privacy
 
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.launch
-import org.crux.common.PlatformDispatchers
+import kotlinx.coroutines.flow.update
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * A single recorded request, reduced to what is safe to keep in memory.
@@ -36,17 +35,19 @@ public data class PrivacyLogEntry(
  * and what did it remove", which only needs recent history.
  */
 public class PrivacyLog private constructor() {
-    private val scope = CoroutineScope(PlatformDispatchers.IO)
+    // Requests are recorded from many OkHttp/WebView threads at once. The sequence must be unique
+    // (the Traffic log keys its rows on it) and list changes must not overwrite each other, so
+    // both use atomic operations instead of unsynchronised read-modify-write.
     private val _entries = MutableStateFlow<List<PrivacyLogEntry>>(emptyList())
-    private var nextSequence = 0L
+    private val nextSequence = AtomicLong(0L)
 
     public val entries: StateFlow<List<PrivacyLogEntry>> = _entries.asStateFlow()
 
     public companion object {
         private const val MAX_ENTRIES = 500
-        private var instance: PrivacyLog? = null
+        private val instance: PrivacyLog by lazy { PrivacyLog() }
 
-        public fun get(): PrivacyLog = instance ?: PrivacyLog().also { instance = it }
+        public fun get(): PrivacyLog = instance
     }
 
     /**
@@ -62,7 +63,7 @@ public class PrivacyLog private constructor() {
     ): Long {
         val entry =
             PrivacyLogEntry(
-                sequence = nextSequence++,
+                sequence = nextSequence.getAndIncrement(),
                 host = verdict.host,
                 path = verdict.path,
                 method = verdict.method,
@@ -71,9 +72,7 @@ public class PrivacyLog private constructor() {
                 strippedParameters = strippedParameters,
                 status = status,
             )
-        scope.launch {
-            _entries.value = (_entries.value + entry).takeLast(MAX_ENTRIES)
-        }
+        _entries.update { current -> (current + entry).takeLast(MAX_ENTRIES) }
         return entry.sequence
     }
 
@@ -87,20 +86,19 @@ public class PrivacyLog private constructor() {
         sequence: Long,
         status: Int,
     ) {
-        scope.launch {
-            _entries.value =
-                _entries.value.map { entry ->
-                    if (entry.sequence == sequence && entry.status == null) {
-                        entry.copy(status = status)
-                    } else {
-                        entry
-                    }
+        _entries.update { current ->
+            current.map { entry ->
+                if (entry.sequence == sequence && entry.status == null) {
+                    entry.copy(status = status)
+                } else {
+                    entry
                 }
+            }
         }
     }
 
     public fun clear() {
-        scope.launch { _entries.value = emptyList() }
+        _entries.value = emptyList()
     }
 
     /**

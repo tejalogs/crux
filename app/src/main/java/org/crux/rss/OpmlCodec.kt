@@ -14,7 +14,7 @@ internal object OpmlCodec {
 
     fun parse(
         opmlXml: String,
-        validateUrl: (String) -> Boolean = PublicUrlValidator::isSafePublicHttpUrl,
+        validateUrl: (String) -> Boolean = PublicUrlValidator::isSyntacticallySafePublicHttpUrl,
     ): List<OpmlFeedEntry> {
         val trimmed = opmlXml.trimStart('\uFEFF', ' ', '\t', '\r', '\n')
         if (trimmed.isEmpty()) return emptyList()
@@ -71,7 +71,7 @@ internal object OpmlCodec {
 
     fun countImportableFeeds(
         opmlXml: String,
-        validateUrl: (String) -> Boolean = PublicUrlValidator::isSafePublicHttpUrl,
+        validateUrl: (String) -> Boolean = PublicUrlValidator::isSyntacticallySafePublicHttpUrl,
     ): Int = parse(opmlXml, validateUrl).size
 
     fun export(

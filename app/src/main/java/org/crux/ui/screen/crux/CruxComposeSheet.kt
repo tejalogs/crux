@@ -67,7 +67,9 @@ internal fun CruxComposeSheet(
     var text by rememberSaveable { mutableStateOf(initialText) }
     var link by rememberSaveable { mutableStateOf("") }
     var showLink by rememberSaveable { mutableStateOf(false) }
-    val selected = remember { mutableStateListOf<CruxPlatform>() }
+    // Saveable like `initialised`: otherwise a recreation keeps initialised = true but empties the
+    // chips, leaving nothing selected and Post disabled.
+    val selected = rememberSaveable(saver = platformListSaver) { mutableStateListOf<CruxPlatform>() }
     var initialised by rememberSaveable { mutableStateOf(false) }
     val targets = connections.postTargets
     LaunchedEffect(connections.loaded, connections.signedIn) {

@@ -178,8 +178,6 @@
     <string name="settings_appearance_show_platform_logo_description">Mostra da quale piattaforma proviene ogni post</string>
     <string name="settings_storage_clear_image_cache">Cancella cache immagini</string>
     <string name="settings_storage_clear_image_cache_description">Rimuovi %1$s MB di immagini in cache</string>
-    <string name="settings_storage_clear_database">Cancella cache database</string>
-    <string name="settings_storage_clear_database_description">Rimuovi %1$s utenti e %2$s post in cache</string>
     <string name="settings_storage_app_log">Log dell\'app</string>
     <string name="settings_storage_app_log_description">Visualizza, salva o cancella i log</string>
     <string name="service_select_next_button">Avanti</string>
