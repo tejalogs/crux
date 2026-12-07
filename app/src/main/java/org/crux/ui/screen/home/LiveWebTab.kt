@@ -99,11 +99,13 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.edit
@@ -358,6 +360,22 @@ internal class LiveWebPage(
         private set
     var currentUrl by mutableStateOf(startUrl)
         private set
+
+    // Physical pixels the shown dock covers at the bottom of this page; the page lifts its own bottom
+    // bar by this much (dockLiftScript). Kept so a new page load gets the lift again.
+    private var dockLiftPx = 0
+
+    /** Lifts the site's own bottom bar above the dock by [px], or lets it back down at 0. */
+    fun applyDockLift(px: Int) {
+        dockLiftPx = px
+        reapplyDockLift()
+    }
+
+    private fun reapplyDockLift() {
+        val host = webView.url?.let { android.net.Uri.parse(it).host }
+        if (!site.allows(host)) return
+        webView.evaluateJavascript(dockLiftScript(dockLiftPx), null)
+    }
     var loadError by mutableStateOf<String?>(null)
         private set
     var isLoading by mutableStateOf(true)
@@ -677,6 +695,7 @@ internal class LiveWebPage(
                         // The bridge only reports changes, so its last word must not be overwritten.
                         if (!ptrBridgeHeard) canPullToRefresh = true
                         onPageLoaded?.invoke()
+                        if (dockLiftPx > 0) reapplyDockLift()
                         notifyIfSessionChanged()
                         hasLoadedOnce = true
                         isLoading = false
@@ -1229,6 +1248,7 @@ internal fun LiveWebTab(
     site: LiveWebSite,
     isCurrentlyVisible: Boolean,
     contentPadding: PaddingValues,
+    dockOverlap: Dp = 0.dp,
 ) {
     val context = LocalContext.current
     val pages = LocalLiveWebPages.current ?: return
@@ -1301,6 +1321,12 @@ internal fun LiveWebTab(
                 accessory.webDockExpanded = true
             }
         }
+    }
+    // The site's own bottom bar rides above the shown dock and drops back when it hides.
+    val dockLiftPx = with(LocalDensity.current) { dockOverlap.roundToPx() }
+    // Keyed on the address too: X and Instagram change pages without a reload and may draw a new bar.
+    LaunchedEffect(page, isCurrentlyVisible, dockLiftPx, page.currentUrl) {
+        if (isCurrentlyVisible) page.applyDockLift(dockLiftPx)
     }
     val smartReply = rememberSmartReplyAction(site, page)
     var pendingBookmarkPost by remember { mutableStateOf<ExtractedSocialPost?>(null) }

@@ -439,6 +439,15 @@ internal fun HomeTimelineScreen(
                                 scaffoldBottom = contentPadding.calculateBottomPadding(),
                                 navigationBarBottom = navigationBarBottom,
                             )
+                        // The part of the page the shown dock covers; the site lifts its own bottom bar by it.
+                        val liveDockOverlapNow =
+                            liveDockOverlap(
+                                scaffoldBottom = contentPadding.calculateBottomPadding(),
+                                navigationBarBottom = navigationBarBottom,
+                                useBottomTabs = useBottomTabs,
+                                immersive = immersiveKind != null,
+                                imeShown = imeShown,
+                            )
                         HorizontalPager(
                             state = pagerState,
                             // Live sites have their own horizontal gestures; dock tabs handle switching.
@@ -484,6 +493,7 @@ internal fun HomeTimelineScreen(
                                     site = liveWebSite,
                                     isCurrentlyVisible = pagerState.currentPage == index,
                                     contentPadding = liveTabPadding,
+                                    dockOverlap = if (pagerState.currentPage == index) liveDockOverlapNow else 0.dp,
                                 )
                             } else if (item != null) {
                                 val rssTarget = org.crux.ui.screen.rss.nativeRssTabTargetForId(item.id)
