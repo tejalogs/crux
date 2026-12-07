@@ -38,6 +38,7 @@ class LiveWebTweaksTest {
                 SiteTweak.LinkedInSuggested,
                 SiteTweak.RedditUnblurNsfw,
                 SiteTweak.XHideVideos,
+                SiteTweak.InstagramHideVideos,
             ),
             off,
         )
@@ -1094,5 +1095,52 @@ class LiveWebTweaksTest {
             assertTrue(js.contains("if(mid.nodeType===1&&isVScroller(mid))ptrRemember(mid);"))
             assertTrue("it climbs out of shadow roots", js.contains("mid=mid.nodeType===11?mid.host:(mid.assignedSlot||mid.parentNode);"))
         }
+    }
+
+    // Calm metrics
+
+    private fun calmCss(site: LiveWebSite): String =
+        requireNotNull(buildSiteScript(site, emptySet(), hideEngagementCounts = true)) { "no calm script for $site" }
+
+    @Test
+    fun calmMetricsOnXCoversEveryToggledActionState() {
+        listOf("like", "unlike", "retweet", "unretweet", "reply", "bookmark", "removeBookmark").forEach { id ->
+            assertTrue("missing $id", X_CALM_METRICS_CSS.contains("[data-testid=\"$id\"] [data-testid=\"app-text-transition-container\"]"))
+        }
+        val css = calmCss(LiveWebSite.X)
+        assertTrue(css.contains("[data-testid=\\\"unlike\\\"]"))
+        assertTrue(css.contains("[data-testid=\\\"unretweet\\\"]"))
+        assertTrue(css.contains("[data-testid=\\\"removeBookmark\\\"]"))
+    }
+
+    @Test
+    fun calmMetricsOnXHidesStatusStatLinksButNotTheProfileLikesTab() {
+        listOf("retweets", "quotes", "likes").forEach { tail ->
+            assertTrue(X_CALM_METRICS_CSS.contains("a[href*=\"/status/\"][href$=\"/$tail\"]:not([role=\"tab\"])"))
+        }
+        assertFalse("a bare /likes rule would hide the profile Likes tab", X_CALM_METRICS_CSS.contains("a[href$=\"/likes\"]"))
+        X_CALM_METRICS_CSS.filter { it.contains("/likes") }.forEach { assertTrue(it, it.contains("/status/")) }
+    }
+
+    @Test
+    fun calmMetricsSelectorsAreSingleSelectors() {
+        (X_CALM_METRICS_CSS + MASTODON_CALM_METRICS_CSS).forEach { assertFalse(it, it.contains("),") || it.contains(", ")) }
+    }
+
+    @Test
+    fun calmMetricsOnMastodonHidesTheFocalPostBoostAndFavouriteLinks() {
+        assertTrue(MASTODON_CALM_METRICS_CSS.contains(".detailed-status__meta a.detailed-status__link[href$=\"/reblogs\"]"))
+        assertTrue(MASTODON_CALM_METRICS_CSS.contains(".detailed-status__meta a.detailed-status__link[href$=\"/favourites\"]"))
+        assertTrue(MASTODON_CALM_METRICS_CSS.contains(".status__action-bar .icon-button__counter"))
+        MASTODON_CALM_METRICS_CSS.forEach { assertFalse("the datetime link stays: $it", it.contains("datetime")) }
+        assertTrue(calmCss(LiveWebSite.Mastodon).contains(".detailed-status__meta"))
+    }
+
+    @Test
+    fun calmMetricsAreAbsentWhenTheSettingIsOff() {
+        assertFalse(
+            buildSiteScript(LiveWebSite.Mastodon, SiteTweak.forSite(LiveWebSite.Mastodon).toSet()).orEmpty().contains("detailed-status__meta"),
+        )
+        assertFalse(buildSiteScript(LiveWebSite.X, setOf(SiteTweak.XTrends)).orEmpty().contains("unlike"))
     }
 }

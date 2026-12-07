@@ -98,4 +98,64 @@ class LiveWebInstagramTweaksTest {
         assertTrue(js.contains("var clickable='a,button,input,select,textarea,[role=button],[role=search],[role=navigation]';"))
         assertTrue(js.contains("if(d.querySelector('input,form,textarea,"))
     }
+
+    // Hide Reels
+
+    @Test
+    fun hideReelsCoversTheNavLinkInEveryShapeAndTheSuggestedReelsStrip() {
+        val css = SiteTweak.InstagramReels.rule.css
+        assertTrue(css.contains("nav a[href$=\"/reels/\"]"))
+        // A profile's own Reels tab (/someone/reels/) is not a nav entry and must stay.
+        assertFalse(css.contains("a[href$=\"/reels/\"]"))
+        assertTrue(css.contains("a[href=\"/reels/\"]"))
+        assertTrue(css.contains("a[aria-label=\"Reels\"]"))
+        css.forEach { assertFalse("$it must be one selector", it.contains("),")) }
+        val js = script(setOf(SiteTweak.InstagramReels))
+        assertTrue("the strip is looked for by its title", js.contains("igSuggestReelsSeen"))
+        assertTrue(Regex(labelPattern(IG_SUGGESTED_REELS_LABELS), RegexOption.IGNORE_CASE).containsMatchIn("Suggested reels"))
+    }
+
+    @Test
+    fun hideReelsLeavesTheSuggestedPeopleCarouselToItsOwnTweak() {
+        val js = script(setOf(SiteTweak.InstagramReels))
+        assertFalse(js.contains("a[href^=\"/explore/people\"]"))
+        assertFalse("people titles stay", js.contains("Suggested for you"))
+        val people = igSuggestedBlockJs(IG_SUGGESTED_BLOCK_LABELS, "igSuggestSeen", includePeopleLinks = true)
+        assertTrue(people.contains("main.querySelectorAll('a[href^=\"/explore/people\"]')"))
+        val reelsOnly = igSuggestedBlockJs(IG_SUGGESTED_REELS_LABELS, "k", includePeopleLinks = false)
+        assertTrue(reelsOnly.contains("var found=[];"))
+        assertTrue("same safety checks", reelsOnly.contains("if(vh&&(box.offsetHeight||0)>vh*1.5)return;"))
+    }
+
+    // Hide video and Reel posts
+
+    @Test
+    fun hideVideosIsOptInAndLastInTheEnum() {
+        assertFalse(SiteTweak.InstagramHideVideos.defaultOn)
+        assertEquals(LiveWebSite.Instagram, SiteTweak.InstagramHideVideos.site)
+        val order = SiteTweak.entries.map { it.name }
+        assertTrue("appended after XHideVideos", order.indexOf("InstagramHideVideos") > order.indexOf("XHideVideos"))
+        assertFalse(SiteTweak.InstagramHideVideos in SiteWebSettings.defaultsFor(LiveWebSite.Instagram).tweaks)
+        assertFalse(script(SiteWebSettings.defaultsFor(LiveWebSite.Instagram).tweaks).contains("a[href*=\"/reel/\"]"))
+    }
+
+    @Test
+    fun hideVideosHidesPostsWithVideoOrReelLinksButNeverOnAnOpenedPostOrReel() {
+        val js = script(setOf(SiteTweak.InstagramHideVideos))
+        assertTrue(js.contains("a.querySelector('video,a[href*=\"/reel/\"]')"))
+        assertTrue("skips an opened post's page", js.contains("postDetailId()!==null"))
+        assertTrue("skips the Reels pages", js.contains("isImmersive()"))
+        assertTrue(js.contains("reels?"))
+        assertTrue("home feed only", js.contains("if((location.pathname||'')!=='/')return;"))
+        assertTrue("never a post inside a dialog", js.contains("a.closest('[role=\"dialog\"]')"))
+        assertTrue(js.contains("if(hide(a,true))hiddenEls.add(a);"))
+        assertTrue("no CSS rule, so an opened post is never matched by a selector", SiteTweak.InstagramHideVideos.rule.css.isEmpty())
+    }
+
+    @Test
+    fun instagramPostDetailPatternCoversOpenedPostsAndReels() {
+        val rx = Regex(IG_POST_DETAIL_PATTERN, RegexOption.IGNORE_CASE)
+        listOf("/p/abc/", "/reel/abc/", "/someone/p/abc/", "/someone/reel/abc/").forEach { assertTrue(it, rx.containsMatchIn(it)) }
+        listOf("/", "/someone/", "/explore/").forEach { assertFalse(it, rx.containsMatchIn(it)) }
+    }
 }

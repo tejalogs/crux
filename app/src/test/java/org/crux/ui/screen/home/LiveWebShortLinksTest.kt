@@ -49,6 +49,99 @@ class LiveWebShortLinksTest {
             resolveShortLink(url, fetcher = fetcher, isSafe = isSafe, dispatcher = Dispatchers.Unconfined)
         }
 
+    // Reddit /s/ share links
+
+    @Test
+    fun redditShareLinksAreMatchedByPathOnly() {
+        listOf(
+            "https://www.reddit.com/r/foo/s/AbC123",
+            "https://reddit.com/r/foo/s/AbC123/",
+            "https://m.reddit.com/u/someone/s/x9",
+            "https://www.reddit.com/user/someone/s/x9",
+        ).forEach { assertTrue(it, isShortLinkUrl(it)) }
+        listOf(
+            "https://www.reddit.com/r/foo/comments/abc/title/",
+            "https://www.reddit.com/r/foo/s/",
+            "https://www.reddit.com/r/foo/s/a/b",
+            "https://www.reddit.com/s/abc",
+            "https://old.reddit.com/r/foo/s/abc",
+            "https://notreddit.com/r/foo/s/abc",
+            "https://www.reddit.com.evil.example/r/foo/s/abc",
+        ).forEach { assertFalse(it, isShortLinkUrl(it)) }
+        // The host itself is not a shortener, so the reader rules are unchanged.
+        assertFalse(isShortLinkHost("www.reddit.com"))
+    }
+
+    @Test
+    fun redditShareLinkResolvesToTheCanonicalPostWithoutBodyOrCookies() {
+        val share = "https://www.reddit.com/r/foo/s/AbC123"
+        val target = "https://www.reddit.com/r/foo/comments/abc/title/?share_id=zz&utm_source=share"
+        val fetcher = FakeFetcher(mapOf((share to true) to redirect(target)))
+        assertEquals(target, resolve(share, fetcher))
+        assertEquals(listOf(share to true), fetcher.requests)
+        assertTrue(fetcher.pageRequests.isEmpty())
+    }
+
+    @Test
+    fun redditShareLinkIsCleanedWhenOpened() {
+        val share = "https://www.reddit.com/r/foo/s/AbC123"
+        val opened =
+            runBlocking {
+                expandOutboundLink(share, clean = true) {
+                    "https://www.reddit.com/r/foo/comments/abc/title/?share_id=zz&utm_source=share"
+                }
+            }
+        assertEquals("https://www.reddit.com/r/foo/comments/abc/title/", opened)
+    }
+
+    @Test
+    fun redditShareLinkFallsBackWhenBlockedOrSentToLogin() {
+        val share = "https://www.reddit.com/r/foo/s/AbC123"
+        val blocked = FakeFetcher(mapOf((share to true) to ShortLinkHop(403, null), (share to false) to ShortLinkHop(403, null)))
+        assertNull(resolve(share, blocked))
+        val login =
+            FakeFetcher(mapOf((share to true) to redirect("https://www.reddit.com/login/?dest=https%3A%2F%2Fwww.reddit.com%2Fr%2Ffoo")))
+        assertNull(resolve(share, login))
+        val offSite = FakeFetcher(mapOf((share to true) to redirect("https://example.com/r/foo/comments/1/")))
+        assertNull(resolve(share, offSite))
+        assertEquals(share, runBlocking { expandOutboundLink(share, clean = true) { null } })
+    }
+
+    @Test
+    fun redditLoginAfterAShortenerHopIsStillRefused() {
+        val tco = "https://t.co/abc"
+        val share = "https://www.reddit.com/r/foo/s/AbC123"
+        val login = "https://www.reddit.com/login/?dest=x"
+        val chain = FakeFetcher(mapOf((tco to true) to redirect(share), (share to true) to redirect(login)))
+        assertNull(resolve(tco, chain))
+        val good = "https://www.reddit.com/r/foo/comments/abc/title/"
+        val ok = FakeFetcher(mapOf((tco to true) to redirect(share), (share to true) to redirect(good)))
+        assertEquals(good, resolve(tco, ok))
+    }
+
+    @Test
+    fun redditProfileShareLinksResolveToTheProfile() {
+        val share = "https://www.reddit.com/u/someone/s/x9"
+        listOf(
+            "https://www.reddit.com/user/someone/",
+            "https://www.reddit.com/user/someone",
+            "https://www.reddit.com/user/someone/comments/abc/title/",
+        ).forEach { target ->
+            assertEquals(target, resolve(share, FakeFetcher(mapOf((share to true) to redirect(target)))))
+        }
+        val login = FakeFetcher(mapOf((share to true) to redirect("https://www.reddit.com/login/")))
+        assertNull(resolve(share, login))
+    }
+
+    @Test
+    fun nonShareRedditLinksSkipTheLookup() {
+        val fetcher = FakeFetcher(emptyMap())
+        val url = "https://www.reddit.com/r/foo/comments/abc/title/"
+        assertNull(resolve(url, fetcher))
+        assertTrue(fetcher.requests.isEmpty())
+        assertEquals(url, runBlocking { expandOutboundLink(url, clean = true) { error("must not look up") } })
+    }
+
     // Host matching
 
     @Test

@@ -22,23 +22,28 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -55,18 +60,23 @@ import compose.icons.FontAwesomeIcons
 import compose.icons.fontawesomeicons.Solid
 import compose.icons.fontawesomeicons.solid.Bookmark
 import compose.icons.fontawesomeicons.solid.RotateRight
+import compose.icons.fontawesomeicons.solid.WandMagicSparkles
+import java.net.URLEncoder
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import org.crux.R
+import org.crux.common.OfflineMediaPrefetcher
+import org.crux.data.readinglist.ReadingListRepository
 import org.crux.ui.component.BackButton
 import org.crux.ui.component.CruxScaffold
 import org.crux.ui.component.CruxTopAppBar
 import org.crux.ui.component.FAIcon
+import org.crux.ui.lock.AppLock
 import org.crux.ui.screen.crux.CruxPlatform
 import org.crux.ui.screen.crux.LocalCruxConnections
 import org.crux.ui.screen.crux.PlatformBadge
 import org.crux.ui.screen.crux.hasSession
 import org.koin.compose.koinInject
-import java.net.URLEncoder
 
 /** Sites the post panel can open a ready-to-post composer on. Instagram opens home with caption copied to clipboard. */
 internal val LIVE_SHARE_SITES: List<LiveWebSite>
@@ -100,8 +110,16 @@ internal fun LiveWebSite.shareUrl(
         }
 
         LiveWebSite.Reddit -> {
-            val target = if (url.isBlank()) "text=${text.encoded()}" else "url=${url.encoded()}"
-            "https://www.reddit.com/submit?title=${text.lineSequence().first().take(REDDIT_TITLE_LIMIT).encoded()}&$target"
+            val title = redditTitle(text).encoded()
+            if (url.isBlank()) {
+                val body = redditBody(text)
+                buildString {
+                    append("https://www.reddit.com/submit?title=").append(title)
+                    if (body.isNotEmpty()) append("&text=").append(body.encoded())
+                }
+            } else {
+                "https://www.reddit.com/submit?title=$title&url=${url.encoded()}"
+            }
         }
 
         LiveWebSite.Instagram -> {
@@ -115,6 +133,71 @@ internal fun LiveWebSite.shareUrl(
     }
 
 private const val REDDIT_TITLE_LIMIT = 300
+
+private fun redditTitle(text: String): String = text.lineSequence().first().trim().take(REDDIT_TITLE_LIMIT)
+
+/** Everything after the title line, so the title is never repeated in the body. */
+internal fun redditBody(text: String): String = text.lineSequence().drop(1).joinToString("\n").trim()
+
+/** Why Crux put text on the clipboard for a share step; picks the hint shown above the page. */
+internal enum class ShareClipboardKind { InstagramCaption, RedditFirstComment, LinkedInPaste }
+
+/** Text copied for the person to paste themselves, and why. Crux never pastes or posts for them. */
+internal data class ShareClipboard(
+    val kind: ShareClipboardKind,
+    val text: String,
+)
+
+/**
+ * What to put on the clipboard for [this] site's step, or null when the share link carries it all.
+ * Instagram has no share link at all. A Reddit link post cannot carry a body, so it goes to the
+ * clipboard for the first comment. LinkedIn's prefill is not reliable, so its text is copied too.
+ */
+internal fun LiveWebSite.shareClipboard(
+    text: String,
+    url: String,
+): ShareClipboard? =
+    when (this) {
+        LiveWebSite.Instagram -> {
+            text.takeIf { it.isNotBlank() }?.let { ShareClipboard(ShareClipboardKind.InstagramCaption, it) }
+        }
+
+        LiveWebSite.Reddit -> {
+            redditBody(text).takeIf { url.isNotBlank() && it.isNotEmpty() }?.let {
+                ShareClipboard(ShareClipboardKind.RedditFirstComment, it)
+            }
+        }
+
+        LiveWebSite.LinkedIn -> {
+            listOf(text, url).filter { it.isNotBlank() }.joinToString("\n\n").takeIf { it.isNotEmpty() }?.let {
+                ShareClipboard(ShareClipboardKind.LinkedInPaste, it)
+            }
+        }
+
+        else -> {
+            null
+        }
+    }
+
+private fun copyToClipboard(
+    context: Context,
+    text: String,
+) {
+    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+    clipboard?.setPrimaryClip(ClipData.newPlainText("Crux Post", text))
+}
+
+/**
+ * Where Back goes in the walk-through: the previous site while there is one, otherwise out.
+ * Returns the new index, or null to leave the flow.
+ */
+internal fun stepBackIndex(index: Int): Int? = if (index > 0) index - 1 else null
+
+/** Leaving from the first site would drop the post text, so that asks first (unless there is none). */
+internal fun shareLeaveNeedsConfirm(
+    index: Int,
+    text: String,
+): Boolean = index == 0 && text.isNotBlank()
 
 /** How often the sign-in screen checks whether the person has finished signing in. */
 private const val SIGN_IN_POLL_MS = 1_000L
@@ -140,6 +223,9 @@ internal fun LiveShareScreen(
 ) {
     val sites = remember(siteNames) { siteNames.mapNotNull { name -> LiveWebSite.fromName(name) } }
     var index by rememberSaveable { mutableIntStateOf(0) }
+    // The text can be fixed between sites without leaving the walk-through.
+    var currentText by rememberSaveable(text) { mutableStateOf(text) }
+    var editing by rememberSaveable { mutableStateOf(false) }
     val site = sites.getOrNull(index)
     if (site == null) {
         DisposableEffect(Unit) {
@@ -154,11 +240,50 @@ internal fun LiveShareScreen(
         if (slidesSaved) Toast.makeText(context, slidesHint, Toast.LENGTH_LONG).show()
         onDispose { }
     }
+    var confirmLeave by rememberSaveable { mutableStateOf(false) }
+    val stepBack = {
+        val previous = stepBackIndex(index)
+        when {
+            previous != null -> index = previous
+            shareLeaveNeedsConfirm(index, currentText) -> confirmLeave = true
+            else -> onBack()
+        }
+    }
+    // Registered before the page's own handler, so the page's history is walked first.
+    BackHandler(enabled = index > 0 || shareLeaveNeedsConfirm(index, currentText)) { stepBack() }
+    if (confirmLeave) {
+        AlertDialog(
+            onDismissRequest = { confirmLeave = false },
+            title = { Text(stringResource(R.string.crux_compose_discard_title)) },
+            text = { Text(stringResource(R.string.live_share_leave_body)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmLeave = false
+                    onBack()
+                }) { Text(stringResource(R.string.crux_compose_discard_confirm)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmLeave = false }) {
+                    Text(stringResource(R.string.crux_compose_discard_keep))
+                }
+            },
+        )
+    }
+    if (editing) {
+        EditShareTextDialog(
+            initial = currentText,
+            onSave = {
+                currentText = it
+                editing = false
+            },
+            onCancel = { editing = false },
+        )
+    }
     CruxScaffold(
         topBar = {
             CruxTopAppBar(
                 title = { Text(text = stringResource(R.string.live_share_step, site.label, index + 1, sites.size)) },
-                navigationIcon = { BackButton(onBack = onBack) },
+                navigationIcon = { BackButton(onBack = { stepBack() }) },
                 actions = {
                     TextButton(onClick = { index += 1 }) {
                         Text(
@@ -172,11 +297,11 @@ internal fun LiveShareScreen(
             )
         },
     ) { contentPadding ->
-        // A fresh page and view per site, so each composer opens with this post's text.
-        key(site) {
+        // A fresh page and view per site (and per edit), so each composer opens with this post's text.
+        key(site, currentText) {
             val page =
                 remember {
-                    LiveWebPage(site, context, startUrl = site.shareUrl(text, url) ?: site.homeUrl)
+                    LiveWebPage(site, context, startUrl = site.shareUrl(currentText, url) ?: site.homeUrl)
                 }
             BindFileChooser(page)
             WebSessionLifecycleSuspender(webView = page.webView, isVisible = true)
@@ -191,93 +316,192 @@ internal fun LiveShareScreen(
                     page.goBack()
                 }
             }
-            val instagramHint = stringResource(R.string.live_share_instagram_hint)
-            LaunchedEffect(site, text) {
-                if (site == LiveWebSite.Instagram) {
-                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                    clipboard?.setPrimaryClip(ClipData.newPlainText("Crux Caption", text))
-                    Toast
-                        .makeText(
-                            context,
-                            instagramHint,
-                            Toast.LENGTH_LONG,
-                        ).show()
-                }
+            val clipboard = remember(site, currentText, url) { site.shareClipboard(currentText, url) }
+            var hintVisible by remember { mutableStateOf(clipboard != null) }
+            LaunchedEffect(clipboard) {
+                clipboard?.let { copyToClipboard(context, it.text) }
             }
             DisposableEffect(page) {
                 onDispose { page.destroy() }
             }
-            Box(
+            Column(
                 modifier =
                     Modifier
                         .fillMaxSize()
                         .padding(contentPadding)
                         .imePadding(),
             ) {
-                AndroidView(
-                    modifier = Modifier.fillMaxSize(),
-                    factory = { viewContext ->
-                        FrameLayout(viewContext).apply {
-                            addView(
-                                page.webView,
-                                ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT),
-                            )
-                        }
-                    },
-                    onRelease = { it.removeAllViews() },
+                ShareStepControls(
+                    canGoPrevious = index > 0,
+                    onPrevious = { stepBack() },
+                    onEditText = { editing = true },
                 )
-                AnimatedVisibility(
-                    visible = page.isLoading && page.loadError == null,
-                    enter = fadeIn(),
-                    exit = fadeOut(),
-                    modifier =
-                        Modifier
-                            .align(Alignment.TopCenter)
-                            .fillMaxWidth(),
-                ) {
-                    LinearProgressIndicator(
-                        progress = { (page.loadProgress / 100f).coerceIn(0.08f, 1f) },
-                        modifier = Modifier.fillMaxWidth().height(2.dp),
+                if (clipboard != null && hintVisible) {
+                    ShareClipboardBar(
+                        kind = clipboard.kind,
+                        onCopyAgain = { copyToClipboard(context, clipboard.text) },
+                        onDismiss = { hintVisible = false },
                     )
                 }
-                if (page.loadError != null) {
-                    Surface(
-                        modifier = Modifier.fillMaxSize(),
-                        color = MaterialTheme.colorScheme.background,
-                    ) {
-                        Column(
-                            modifier = Modifier.fillMaxSize().padding(24.dp),
-                            verticalArrangement = Arrangement.Center,
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                        ) {
-                            PlatformBadge(platform = CruxPlatform.forSite(site), size = 56.dp)
-                            Spacer(modifier = Modifier.height(16.dp))
-                            Text(
-                                text = stringResource(R.string.crux_web_error_title, site.label),
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                            )
-                            Spacer(modifier = Modifier.height(6.dp))
-                            Text(
-                                text = stringResource(R.string.crux_web_error_subtitle),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                textAlign = TextAlign.Center,
-                            )
-                            Spacer(modifier = Modifier.height(20.dp))
-                            FilledTonalButton(onClick = { page.webView.reload() }) {
-                                FAIcon(
-                                    imageVector = FontAwesomeIcons.Solid.RotateRight,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(14.dp),
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(stringResource(R.string.crux_web_error_retry))
-                            }
-                        }
-                    }
+                Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                    SharePageContent(page = page, site = site)
                 }
-                FullscreenWebVideoOverlay(page = page)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ShareStepControls(
+    canGoPrevious: Boolean,
+    onPrevious: () -> Unit,
+    onEditText: () -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (canGoPrevious) {
+            TextButton(onClick = onPrevious) { Text(stringResource(R.string.live_share_previous)) }
+        }
+        Spacer(modifier = Modifier.weight(1f))
+        TextButton(onClick = onEditText) { Text(stringResource(R.string.live_share_edit_text)) }
+    }
+}
+
+/** Stays until dismissed, so the hint outlives a toast and the text can be copied again. */
+@Composable
+private fun ShareClipboardBar(
+    kind: ShareClipboardKind,
+    onCopyAgain: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        color = MaterialTheme.colorScheme.secondaryContainer,
+    ) {
+        Row(
+            modifier = Modifier.padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text =
+                    stringResource(
+                        when (kind) {
+                            ShareClipboardKind.InstagramCaption -> R.string.live_share_instagram_hint
+                            ShareClipboardKind.RedditFirstComment -> R.string.live_share_reddit_hint
+                            ShareClipboardKind.LinkedInPaste -> R.string.live_share_linkedin_hint
+                        },
+                    ),
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.weight(1f),
+            )
+            TextButton(onClick = onCopyAgain) { Text(stringResource(R.string.live_share_copy_again)) }
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.live_share_hint_dismiss)) }
+        }
+    }
+}
+
+@Composable
+private fun EditShareTextDialog(
+    initial: String,
+    onSave: (String) -> Unit,
+    onCancel: () -> Unit,
+) {
+    var draft by rememberSaveable { mutableStateOf(initial) }
+    AlertDialog(
+        onDismissRequest = onCancel,
+        title = { Text(stringResource(R.string.live_share_edit_text)) },
+        text = {
+            OutlinedTextField(
+                value = draft,
+                onValueChange = { draft = it },
+                modifier = Modifier.fillMaxWidth(),
+                minLines = 4,
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = { onSave(draft.trim()) }, enabled = draft.isNotBlank()) {
+                Text(stringResource(R.string.live_share_edit_apply))
+            }
+        },
+        dismissButton = { TextButton(onClick = onCancel) { Text(stringResource(R.string.action_cancel)) } },
+    )
+}
+
+@Composable
+private fun SharePageContent(
+    page: LiveWebPage,
+    site: LiveWebSite,
+) {
+    AndroidView(
+        modifier = Modifier.fillMaxSize(),
+        factory = { viewContext ->
+            FrameLayout(viewContext).apply {
+                addView(
+                    page.webView,
+                    ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT),
+                )
+            }
+        },
+        onRelease = { it.removeAllViews() },
+    )
+    Box(modifier = Modifier.fillMaxSize()) {
+        AnimatedVisibility(
+            visible = page.isLoading && page.loadError == null,
+            enter = fadeIn(),
+            exit = fadeOut(),
+            modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth(),
+        ) {
+            LinearProgressIndicator(
+                progress = { (page.loadProgress / 100f).coerceIn(0.08f, 1f) },
+                modifier = Modifier.fillMaxWidth().height(2.dp),
+            )
+        }
+        if (page.loadError != null) {
+            ShareLoadError(page = page, site = site)
+        }
+        FullscreenWebVideoOverlay(page = page)
+    }
+}
+
+@Composable
+private fun ShareLoadError(
+    page: LiveWebPage,
+    site: LiveWebSite,
+) {
+    Surface(
+        modifier = Modifier.fillMaxSize(),
+        color = MaterialTheme.colorScheme.background,
+    ) {
+        Column(
+            modifier = Modifier.fillMaxSize().padding(24.dp),
+            verticalArrangement = Arrangement.Center,
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            PlatformBadge(platform = CruxPlatform.forSite(site), size = 56.dp)
+            Spacer(modifier = Modifier.height(16.dp))
+            Text(
+                text = stringResource(R.string.crux_web_error_title, site.label),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = stringResource(R.string.crux_web_error_subtitle),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
+            Spacer(modifier = Modifier.height(20.dp))
+            FilledTonalButton(onClick = { page.webView.reload() }) {
+                FAIcon(
+                    imageVector = FontAwesomeIcons.Solid.RotateRight,
+                    contentDescription = null,
+                    modifier = Modifier.size(14.dp),
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(stringResource(R.string.crux_web_error_retry))
             }
         }
     }
@@ -381,10 +605,34 @@ internal fun LiveWebScreen(
             }
         }
         var pendingBookmarkPost by remember { mutableStateOf<ExtractedSocialPost?>(null) }
+        val privacyStore = remember(context) { LiveWebPrivacyStore.get(context) }
+        val privacySettings by privacyStore.settings.collectAsState()
+        val nativeBookmarkMode by rememberUpdatedState(privacySettings.nativeBookmarkMode)
+        val bookmarkRepository = koinInject<ReadingListRepository>()
+        val bookmarkScope = rememberCoroutineScope()
+        val savedToCruxMsg = stringResource(R.string.linkedin_reading_list_saved)
+        val saveFailedMsg = stringResource(R.string.reading_list_save_failed)
         DisposableEffect(page, site) {
+            // Same Ask / Always / Off rule as home tabs; Ask opens the sheet here (no snackbar host).
             val trigger = {
-                extractPostFromWebView(site, page.webView) { extracted ->
-                    pendingBookmarkPost = extracted
+                val reaction = nativeBookmarkReactionFor(site, nativeBookmarkMode)
+                if (reaction != NativeBookmarkReaction.Ignore) {
+                    extractPostFromWebView(site, page.webView) { extracted ->
+                        if (!AppLock.isUnlocked) return@extractPostFromWebView
+                        if (reaction == NativeBookmarkReaction.SaveSilently) {
+                            bookmarkScope.launch {
+                                val saved =
+                                    saveNativeBookmarkSilently(
+                                        repository = bookmarkRepository,
+                                        prefetcher = OfflineMediaPrefetcher(context),
+                                        post = extracted,
+                                    )
+                                Toast.makeText(context, if (saved) savedToCruxMsg else saveFailedMsg, Toast.LENGTH_SHORT).show()
+                            }
+                        } else {
+                            pendingBookmarkPost = extracted
+                        }
+                    }
                 }
             }
             page.onNativeBookmarkTap = trigger
@@ -392,10 +640,12 @@ internal fun LiveWebScreen(
                 if (page.onNativeBookmarkTap === trigger) page.onNativeBookmarkTap = null
             }
         }
+        val smartReply = rememberSmartReplyAction(site, page)
         pendingBookmarkPost?.let { postToSave ->
             SaveToBookmarkFolderSheet(
                 post = postToSave,
                 onDismiss = { pendingBookmarkPost = null },
+                onSmartReply = if (site.smartReplies) smartReply else null,
             )
         }
         CruxScaffold(
@@ -456,6 +706,15 @@ internal fun LiveWebScreen(
                                 )
                             }
                         } else {
+                            if (site.smartReplies) {
+                                IconButton(onClick = smartReply) {
+                                    FAIcon(
+                                        imageVector = FontAwesomeIcons.Solid.WandMagicSparkles,
+                                        contentDescription = stringResource(R.string.live_web_smart_reply),
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
+                            }
                             IconButton(
                                 onClick = {
                                     extractPostFromWebView(site, page.webView) { extracted ->

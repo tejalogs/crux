@@ -134,6 +134,7 @@ internal val EXTRACT_BOOKMARK_POST_SCRIPT =
     (function(){
       try {
     $POST_PARTS_JS
+    $MASTODON_BODY_JS
         var host = (location.hostname || '').toLowerCase();
         var mid = window.innerHeight / 2;
         var liCard = 'div[role="listitem"][componentkey^="update-card"]';
@@ -237,8 +238,7 @@ internal val EXTRACT_BOOKMARK_POST_SCRIPT =
           if (mName) authorName = (mName.innerText || '').trim();
           var mAcct = root.querySelector('.display-name__account');
           if (mAcct) authorHandle = (mAcct.innerText || '').trim();
-          var mBody = root.querySelector('.status__content__text, .status__content');
-          if (mBody) text = (mBody.innerText || '').trim();
+          text = mastodonBody(root);
           var mLink = root.querySelector('a.status__relative-time, a.detailed-status__datetime');
           if (mLink && mLink.href) link = mLink.href.split('?')[0];
           var mAv = root.querySelector('.account__avatar img, .status__avatar img');
@@ -293,7 +293,8 @@ internal val EXTRACT_BOOKMARK_POST_SCRIPT =
           if (liAv && liAv.src) avatar = liAv.src;
         }
 
-        if (!text && best) {
+        // Mastodon never falls back to the whole post: that is names, times and button labels.
+        if (!text && best && host.indexOf('mastodon.social') === -1) {
           text = (best.innerText || '').replace(/\s+/g, ' ').trim();
         }
         if (!text) {

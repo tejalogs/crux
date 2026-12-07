@@ -17,6 +17,7 @@ private const val KEY_REMEMBER_TAB_POSITION = "remember_tab_position"
 private const val KEY_HIDE_ENGAGEMENT_COUNTS = "hide_engagement_counts"
 private const val KEY_SECURE_WINDOW = "secure_window"
 private const val KEY_GPC = "send_gpc"
+private const val KEY_NATIVE_BOOKMARK_MODE = "native_bookmark_mode"
 
 /**
  * Version of what is stored here. Missing (0) means 1.0.12 or earlier. Stamped on every write so
@@ -29,6 +30,47 @@ internal const val KEY_WEB_PRIVACY_SCHEMA = "web_privacy_schema"
  * 3 (1.0.16): X became tap-to-play so video-heavy timelines stay smooth while scrolling.
  */
 internal const val WEB_PRIVACY_SCHEMA_VERSION = 3
+
+/**
+ * What Crux does when the person taps a site's own bookmark or save button (X, Reddit). Crux only
+ * listens to the tap; it never presses anything on the site.
+ */
+internal enum class NativeBookmarkMode {
+    /** A snackbar offers to also save the post to Crux. */
+    Ask,
+
+    /** The post is saved to the Crux reading list at once, with a short confirmation. */
+    Always,
+
+    /** Nothing happens in Crux. */
+    Off,
+    ;
+
+    companion object {
+        val Default: NativeBookmarkMode = Ask
+
+        fun fromName(name: String?): NativeBookmarkMode = entries.firstOrNull { it.name == name } ?: Default
+    }
+}
+
+/** What the live tab does for one native bookmark tap under a given [NativeBookmarkMode]. */
+internal enum class NativeBookmarkReaction { Ignore, OfferSnackbar, SaveSilently }
+
+/**
+ * The Ask / Always / Off setting covers only X and Reddit (what the setting says). On other sites a
+ * native save tap keeps the old behaviour: null, meaning open the save sheet for the person to decide.
+ */
+internal fun nativeBookmarkReactionFor(
+    site: LiveWebSite,
+    mode: NativeBookmarkMode,
+): NativeBookmarkReaction? = if (site == LiveWebSite.X || site == LiveWebSite.Reddit) mode.reaction() else null
+
+internal fun NativeBookmarkMode.reaction(): NativeBookmarkReaction =
+    when (this) {
+        NativeBookmarkMode.Ask -> NativeBookmarkReaction.OfferSnackbar
+        NativeBookmarkMode.Always -> NativeBookmarkReaction.SaveSilently
+        NativeBookmarkMode.Off -> NativeBookmarkReaction.Ignore
+    }
 
 private fun protectionKey(site: LiveWebSite) = "protection.${site.name}"
 
@@ -117,6 +159,7 @@ internal class LiveWebPrivacyStore internal constructor(
             hideEngagementCounts = prefs.getBoolean(KEY_HIDE_ENGAGEMENT_COUNTS, defaults.hideEngagementCounts),
             secureWindow = prefs.getBoolean(KEY_SECURE_WINDOW, defaults.secureWindow),
             sendGlobalPrivacyControl = prefs.getBoolean(KEY_GPC, defaults.sendGlobalPrivacyControl),
+            nativeBookmarkMode = NativeBookmarkMode.fromName(prefs.getString(KEY_NATIVE_BOOKMARK_MODE, null)),
         )
     }
 
@@ -135,6 +178,7 @@ internal class LiveWebPrivacyStore internal constructor(
             putBoolean(KEY_HIDE_ENGAGEMENT_COUNTS, settings.hideEngagementCounts)
             putBoolean(KEY_SECURE_WINDOW, settings.secureWindow)
             putBoolean(KEY_GPC, settings.sendGlobalPrivacyControl)
+            putString(KEY_NATIVE_BOOKMARK_MODE, settings.nativeBookmarkMode.name)
             putInt(KEY_WEB_PRIVACY_SCHEMA, WEB_PRIVACY_SCHEMA_VERSION)
         }
     }

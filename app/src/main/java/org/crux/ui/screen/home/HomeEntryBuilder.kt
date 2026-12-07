@@ -148,10 +148,13 @@ internal fun EntryProviderScope<NavKey>.homeEntryBuilder(
         )
     }
 
+    // Shared by the sheet scene (swipe / scrim dismissal) and the sheet content (discard dialog).
+    val composeDismissGuard = org.crux.ui.component.SheetDismissGuard()
     entry<Route.CruxCompose>(
-        metadata = BottomSheetSceneStrategy.bottomSheet()
+        metadata = BottomSheetSceneStrategy.bottomSheet(dismissGuard = composeDismissGuard)
     ) { args ->
         org.crux.ui.screen.crux.CruxComposeSheet(
+            dismissGuard = composeDismissGuard,
             onBack = onBack,
             navigate = navigate,
             initialText = args.initialText,

@@ -4,6 +4,7 @@ import kotlinx.serialization.Serializable
 import org.crux.data.privacy.PrivacySettings
 import org.crux.data.privacy.normaliseBlockedHost
 import org.crux.ui.screen.home.LiveWebSite
+import org.crux.ui.screen.home.NativeBookmarkMode
 import org.crux.ui.screen.home.ProtectionLevel
 import org.crux.ui.screen.home.SiteTweak
 import org.crux.ui.screen.home.SiteWebSettings
@@ -44,6 +45,8 @@ internal data class WebPrivacyBackup(
     val hideEngagementCounts: Boolean? = null,
     val secureWindow: Boolean = WebPrivacySettings.Default.secureWindow,
     val sendGlobalPrivacyControl: Boolean = WebPrivacySettings.Default.sendGlobalPrivacyControl,
+    /** Null when the file does not say (older backups), so the local value is kept. */
+    val nativeBookmarkMode: String? = null,
 )
 
 internal fun PrivacySettings.toBackup(): PrivacyBackup =
@@ -93,6 +96,7 @@ internal fun WebPrivacySettings.toBackup(): WebPrivacyBackup =
         hideEngagementCounts = hideEngagementCounts,
         secureWindow = secureWindow,
         sendGlobalPrivacyControl = sendGlobalPrivacyControl,
+        nativeBookmarkMode = nativeBookmarkMode.name,
     )
 
 /**
@@ -125,6 +129,9 @@ internal fun WebPrivacySettings.mergedWith(backup: WebPrivacyBackup): WebPrivacy
         hideEngagementCounts = backup.hideEngagementCounts ?: next.hideEngagementCounts,
         secureWindow = next.secureWindow || backup.secureWindow,
         sendGlobalPrivacyControl = next.sendGlobalPrivacyControl || backup.sendGlobalPrivacyControl,
+        nativeBookmarkMode =
+            backup.nativeBookmarkMode?.let { name -> NativeBookmarkMode.entries.firstOrNull { it.name == name } }
+                ?: next.nativeBookmarkMode,
     )
 }
 

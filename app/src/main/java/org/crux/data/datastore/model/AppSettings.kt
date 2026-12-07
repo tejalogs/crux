@@ -36,6 +36,8 @@ public data class AppSettings(
     val rssFirstNormalized: Boolean = false,
     // Crux: one-time reconcile adding platforms that own an existing home pill to cruxPlatforms.
     val platformsReconciled: Boolean = false,
+    // Crux: id of the home tab last selected, reopened on the next cold start while that tab still exists.
+    val lastHomeTabId: String = "",
 ) {
     public companion object {
         // Must be initialised before [default], which reads it through the constructor default.

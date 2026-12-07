@@ -166,6 +166,22 @@ class LiveWebTabRestoreTest {
     }
 
     @Test
+    fun mastodonShareAndPublishComposersAreNeverReopened() {
+        listOf(
+            "https://mastodon.social/share?text=hello%20world",
+            "https://mastodon.social/share",
+            "https://mastodon.social/publish",
+            "https://mastodon.social/publish/",
+        ).forEach { assertFalse(it, LiveWebSessionState.isRestorableUrl(LiveWebSite.Mastodon, it)) }
+        listOf(
+            "https://mastodon.social/home",
+            "https://mastodon.social/@gargron/1234",
+            "https://mastodon.social/@share",
+            "https://mastodon.social/sharing-is-caring",
+        ).forEach { assertTrue(it, LiveWebSessionState.isRestorableUrl(LiveWebSite.Mastodon, it)) }
+    }
+
+    @Test
     fun mediaViewersAndLikerListsAreSavedAsThePostUnderThem() {
         assertEquals(
             "https://x.com/nasa/status/12",

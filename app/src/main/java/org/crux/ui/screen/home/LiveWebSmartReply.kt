@@ -1,8 +1,11 @@
 package org.crux.ui.screen.home
 
+import android.webkit.WebView
 import android.widget.Toast
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
@@ -13,6 +16,7 @@ import org.crux.R
 import org.crux.model.AccountType
 import org.crux.model.MicroBlogKey
 import org.crux.ui.route.DeeplinkRoute
+import org.crux.ui.lock.AppLock
 import org.crux.ui.route.toUri
 
 internal data class LiveWebPost(
@@ -133,6 +137,41 @@ internal const val POST_PARTS_JS = """
 """
 
 /**
+ * Mastodon's post text: only `.status__content__text`, read from a clone with buttons removed (so
+ * "Show more" / "Show less" and the like never leak in), with a content warning put first as
+ * "Content warning: ...". The warning is read from Mastodon 4.3+'s `.content-warning` or the older
+ * spoiler-link paragraph, without its button; with no text element the warning alone is returned
+ * ('' when there is neither). Defines mastodonBody(root). The smart reply and bookmark scripts embed
+ * this exact snippet.
+ */
+internal const val MASTODON_BODY_JS = """
+  var mastodonBody=function(root){
+    var textOf=function(el){
+      var copy=el.cloneNode(true);
+      var btns=copy.querySelectorAll('button,[role=button]');
+      for(var b=0;b<btns.length;b++){if(btns[b].parentNode)btns[b].parentNode.removeChild(btns[b])}
+      var brs=copy.querySelectorAll('br');
+      for(var r=0;r<brs.length;r++){brs[r].parentNode.replaceChild(document.createTextNode('\n'),brs[r])}
+      var ps=copy.querySelectorAll('p');
+      for(var q=0;q<ps.length;q++){ps[q].appendChild(document.createTextNode('\n'))}
+      return (copy.textContent||'').replace(/[ \t\u00a0]+/g,' ').replace(/ ?\n ?/g,'\n').replace(/\n{2,}/g,'\n').trim();
+    };
+    var el=root.querySelector('.status__content__text');
+    var cw='';
+    // Mastodon 4.3+ puts the warning in .content-warning (text plus its Show more button); before
+    // that it was the paragraph holding .status__content__spoiler-link.
+    var cwBox=root.querySelector('.content-warning');
+    if(!cwBox){
+      var toggle=root.querySelector('.status__content__spoiler-link');
+      cwBox=toggle&&toggle.closest?toggle.closest('p'):null;
+    }
+    if(cwBox&&!(el&&el.contains(cwBox)))cw=textOf(cwBox);
+    var body=el?textOf(el):'';
+    return (cw?'Content warning: '+cw+(body?'\n':''):'')+body;
+  };
+"""
+
+/**
  * Runs once per tap and only reads: the selected text if there is any, otherwise the post tapped
  * in the last few seconds, the opened post on a post's own page, or the post nearest the middle
  * of the screen. It never types into the page or presses anything.
@@ -143,6 +182,7 @@ internal val READ_POST_SCRIPT: String = """
   var sel=clean(String(window.getSelection()));
   if(sel.length>3)return JSON.stringify({text:sel,author:'',handle:''});
 $POST_PARTS_JS
+$MASTODON_BODY_JS
   var host=(location.hostname||'').toLowerCase();
   var liCard='div[role=listitem][componentkey^="update-card"]';
   var postSel='article[data-testid=tweet],shreddit-post,'+liCard+',div.feed-shared-update-v2,div[data-id*="activity"],div[data-urn*="activity"],article,[role=listitem]';
@@ -206,12 +246,14 @@ $POST_PARTS_JS
   }
   // Reddit wraps each shreddit-post in an article; the details are on the inner element.
   var post=best.querySelector('shreddit-post')||best;
-  var body=post.querySelector('[slot="text-body"],shreddit-post-text-body,[data-testid=tweetText],[data-testid="expandable-text-box"],.update-components-text,.feed-shared-update-v2__description,.attributed-text-segment-list__content,.status__content__text,.status__content');
+  var body=post.querySelector('[slot="text-body"],shreddit-post-text-body,[data-testid=tweetText],[data-testid="expandable-text-box"],.update-components-text,.feed-shared-update-v2__description,.attributed-text-segment-list__content');
   var name=post.querySelector('[data-testid=User-Name],.update-components-actor__title span[aria-hidden="true"],.update-components-actor__name,.feed-shared-actor__name,.display-name__html,a[href]');
   var title=post.getAttribute('post-title');
   var bodyText=body?clean(body.innerText):'';
+  if(host.indexOf('mastodon')!==-1)bodyText=clean(mastodonBody(post));
   var headline=title?clean(title):'';
-  var combined=headline?(bodyText&&bodyText!==headline?headline+'\n'+bodyText:headline):(bodyText||clean(post.innerText));
+  // Mastodon never falls back to the whole post's text: that is names, times and button labels.
+  var combined=headline?(bodyText&&bodyText!==headline?headline+'\n'+bodyText:headline):(bodyText||(host.indexOf('mastodon')!==-1?'':clean(post.innerText)));
   var author=post.getAttribute('author')||(name?name.innerText:'');
   var acct=post.querySelector('.display-name__account');
   var handle=acct?clean(acct.innerText):'';
@@ -260,18 +302,45 @@ internal fun parseLiveWebPost(
         )
     }.getOrNull()?.takeIf { it.text.isNotBlank() }
 
+/** Reads the post in view of a site's WebView; null when the page is not on the site's own hosts. */
+internal fun readPostFromWebView(
+    site: LiveWebSite,
+    webView: WebView,
+    onResult: (LiveWebPost?) -> Unit,
+) {
+    // Only read posts from the site itself, never from a page it navigated to.
+    val host = webView.url?.let { runCatching { java.net.URI(it).host }.getOrNull() }
+    if (!site.allows(host)) {
+        onResult(null)
+        return
+    }
+    webView.evaluateJavascript(READ_POST_SCRIPT) { result -> onResult(parseLiveWebPost(result, site)) }
+}
+
 /** Reads the post in view and opens the smart reply sheet for it. */
 @Composable
 internal fun rememberSmartReplyAction(
     site: LiveWebSite,
     page: LiveWebPage,
+): () -> Unit = rememberSmartReplyAction(site, page::readPostInView)
+
+/**
+ * The same action for any screen that can read a post: [readPost] hands the post (or null) to its
+ * callback. The sheet only drafts; the person copies the draft and sends it themselves.
+ */
+@Composable
+internal fun rememberSmartReplyAction(
+    site: LiveWebSite,
+    readPost: ((LiveWebPost?) -> Unit) -> Unit,
 ): () -> Unit {
     val context = LocalContext.current
     val uriHandler = LocalUriHandler.current
     val noPost = stringResource(R.string.live_web_no_post)
-    return remember(site, page, uriHandler, noPost) {
+    val currentReadPost by rememberUpdatedState(readPost)
+    return remember(site, uriHandler, noPost) {
         {
-            page.readPostInView { post ->
+            currentReadPost { post ->
+                if (!AppLock.isUnlocked) return@currentReadPost
                 if (post == null) {
                     Toast.makeText(context, noPost, Toast.LENGTH_SHORT).show()
                 } else {

@@ -73,6 +73,10 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -128,8 +132,13 @@ import kotlinx.coroutines.launch
 import org.crux.BuildConfig
 import org.crux.R
 import org.crux.common.AndroidDownloadManager
+import org.crux.common.OfflineMediaPrefetcher
 import org.crux.data.model.tab.TimelineSpecIds
 import org.crux.data.model.tab.UiTimelineTabItem
+import org.crux.data.readinglist.DEFAULT_BOOKMARK_FOLDER_ID
+import org.crux.data.readinglist.ReadingListItem
+import org.crux.data.readinglist.ReadingListLoadProblem
+import org.crux.data.readinglist.ReadingListRepository
 import org.crux.ui.component.FAIcon
 import org.crux.ui.component.LocalBottomBarAccessory
 import org.crux.ui.lock.AppLock
@@ -918,8 +927,8 @@ internal class LiveWebPage(
                     },
                     420L,
                 )
-            } else if (!isAtSiteHomeUrl(site, webView.url)) {
-                webView.loadUrl(site.homeUrl)
+            } else if (!isAtSiteHomeUrl(site, webView.url, signedIn = site.hasSession())) {
+                webView.loadUrl(reselectHomeUrl(site, signedIn = site.hasSession()))
             } else {
                 webView.reload()
             }
@@ -1244,16 +1253,79 @@ internal fun LiveWebTab(
                 }
             }
         }
-    DisposableEffect(accessory, isCurrentlyVisible, smartReply, bookmarkAction, page) {
+    // A tap on the site's own bookmark or save button is only listened to. The Crux dock button
+    // above still opens the sheet at once; this reaction follows the Ask / Always / Off setting.
+    val nativeBookmarkMode by rememberUpdatedState(allSettings.nativeBookmarkMode)
+    val bookmarkSnackbarHost = remember { SnackbarHostState() }
+    val bookmarkRepository = koinInject<ReadingListRepository>()
+    val bookmarkScope = rememberCoroutineScope()
+    val savedToCruxMsg = stringResource(R.string.linkedin_reading_list_saved)
+    val saveFailedMsg = stringResource(R.string.reading_list_save_failed)
+    val loadBlockedMsg = stringResource(R.string.reading_list_load_blocked)
+    val offerSaveActionLabel = stringResource(R.string.web_native_bookmark_snackbar_action)
+    val offerSaveMessage =
+        stringResource(R.string.web_native_bookmark_snackbar)
+    val nativeBookmarkAction =
+        remember(site, page) {
+            {
+                val reaction = nativeBookmarkReactionFor(site, nativeBookmarkMode)
+                if (reaction == null) {
+                    // Outside X and Reddit: the old behaviour, the save sheet opens for the person to decide.
+                    extractPostFromWebView(site, page.webView) { extracted ->
+                        if (AppLock.isUnlocked) pendingBookmarkPost = extracted
+                    }
+                } else if (reaction != NativeBookmarkReaction.Ignore) {
+                    extractPostFromWebView(site, page.webView) { extracted ->
+                        // The extraction is async: drop a result that lands after the app re-locked.
+                        if (AppLock.isUnlocked) {
+                            bookmarkSnackbarHost.currentSnackbarData?.dismiss()
+                            bookmarkScope.launch {
+                                when (reaction) {
+                                    NativeBookmarkReaction.SaveSilently -> {
+                                        val saved =
+                                            saveNativeBookmarkSilently(
+                                                repository = bookmarkRepository,
+                                                prefetcher = OfflineMediaPrefetcher(context),
+                                                post = extracted,
+                                            )
+                                        val message =
+                                            when {
+                                                saved -> savedToCruxMsg
+                                                bookmarkRepository.itemsLoadProblem.value == ReadingListLoadProblem.Blocked -> loadBlockedMsg
+                                                else -> saveFailedMsg
+                                            }
+                                        bookmarkSnackbarHost.showSnackbar(message, duration = SnackbarDuration.Short)
+                                    }
+
+                                    else -> {
+                                        val result =
+                                            bookmarkSnackbarHost.showSnackbar(
+                                                message = offerSaveMessage,
+                                                actionLabel = offerSaveActionLabel,
+                                                duration = SnackbarDuration.Short,
+                                            )
+                                        if (result == SnackbarResult.ActionPerformed && AppLock.isUnlocked) {
+                                            pendingBookmarkPost = extracted
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                Unit
+            }
+        }
+    DisposableEffect(accessory, isCurrentlyVisible, smartReply, bookmarkAction, nativeBookmarkAction, page) {
         if (isCurrentlyVisible) {
             accessory?.bookmarkPost = bookmarkAction
             if (site.smartReplies) accessory?.smartReply = smartReply
-            page.onNativeBookmarkTap = bookmarkAction
+            page.onNativeBookmarkTap = nativeBookmarkAction
         }
         onDispose {
             if (accessory?.bookmarkPost === bookmarkAction) accessory.bookmarkPost = null
             if (accessory?.smartReply === smartReply) accessory.smartReply = null
-            if (page.onNativeBookmarkTap === bookmarkAction) page.onNativeBookmarkTap = null
+            if (page.onNativeBookmarkTap === nativeBookmarkAction) page.onNativeBookmarkTap = null
         }
     }
     pendingBookmarkPost?.let { postToSave ->
@@ -1448,20 +1520,23 @@ internal fun LiveWebTab(
                     if (AppLock.isUnlocked) page.promotePendingRedditNsfwNote()
                 }
             }
-            if (
-                site == LiveWebSite.Reddit &&
-                isCurrentlyVisible &&
-                AppLock.isUnlocked &&
-                page.customVideoView == null &&
-                page.loadError == null
+            Column(
+                modifier =
+                    Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(bottom = contentPadding.calculateBottomPadding()),
+                horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                RedditNsfwNote(
-                    page = page,
-                    modifier =
-                        Modifier
-                            .align(Alignment.BottomCenter)
-                            .padding(bottom = contentPadding.calculateBottomPadding()),
-                )
+                if (
+                    site == LiveWebSite.Reddit &&
+                    isCurrentlyVisible &&
+                    AppLock.isUnlocked &&
+                    page.customVideoView == null &&
+                    page.loadError == null
+                ) {
+                    RedditNsfwNote(page = page)
+                }
+                SnackbarHost(hostState = bookmarkSnackbarHost)
             }
             FullscreenWebVideoOverlay(page = page)
         }
@@ -2035,10 +2110,17 @@ internal fun PrivateScreenGuard(
 /** How often a site WebView without a [LiveWebPage] is checked for a private page while shown. */
 private const val PRIVATE_SCREEN_POLL_MS = 300L
 
+/** Where reselecting [site]'s tab navigates: Mastodon's root is Explore for some sessions, so signed in it goes to /home. */
+internal fun reselectHomeUrl(
+    site: LiveWebSite,
+    signedIn: Boolean,
+): String = if (site == LiveWebSite.Mastodon && signedIn) site.homeUrl.trimEnd('/') + "/home" else site.homeUrl
+
 /** True when [url] is already at [site]'s main home feed (or sign-in page), so reselecting reloads instead of navigating home. */
 internal fun isAtSiteHomeUrl(
     site: LiveWebSite,
     url: String?,
+    signedIn: Boolean = false,
 ): Boolean {
     if (url.isNullOrBlank() || LiveWebSessionState.isAuthOrLoginUrl(url)) return true
     val uri = runCatching { java.net.URI(url.trim()) }.getOrNull() ?: return true
@@ -2049,7 +2131,9 @@ internal fun isAtSiteHomeUrl(
         LiveWebSite.LinkedIn -> path == "/feed" && uri.rawQuery?.contains("urn", ignoreCase = true) != true
         LiveWebSite.X -> path == "/home" || path.isEmpty()
         LiveWebSite.Reddit -> path.isEmpty() || path in setOf("/new", "/hot", "/best", "/top", "/rising")
-        LiveWebSite.Mastodon -> path.isEmpty() || path in setOf("/home", "/explore")
+        // Signed out, the root opens Explore, so that is home; signed in, Home is /home and Explore is elsewhere.
+        LiveWebSite.Mastodon ->
+            if (signedIn) path == "/home" else path.isEmpty() || path in setOf("/home", "/explore")
     }
 }
 
@@ -2185,4 +2269,43 @@ internal fun RedditNsfwNote(
             }
         }
     }
+}
+
+/**
+ * The reading-list item for a native bookmark tap. An item already saved under the same id keeps
+ * its folder, note and save time, so a second tap on the site's button never moves or wipes it.
+ */
+internal fun nativeBookmarkItem(
+    post: ExtractedSocialPost,
+    existing: ReadingListItem?,
+    nowMillis: Long,
+): ReadingListItem =
+    ReadingListItem(
+        id = post.id,
+        title = post.title,
+        authorName = post.authorName,
+        authorHandle = post.authorHandle,
+        authorAvatarUrl = post.authorAvatarUrl,
+        contentText = post.contentText,
+        sourceUrl = post.sourceUrl,
+        platformId = post.platformId,
+        savedAtTimestamp = existing?.savedAtTimestamp ?: nowMillis,
+        mediaUrls = post.mediaUrls,
+        folderId = existing?.folderId ?: DEFAULT_BOOKMARK_FOLDER_ID,
+        note = existing?.note.orEmpty(),
+        isRead = existing?.isRead ?: false,
+        tags = existing?.tags.orEmpty(),
+    )
+
+/** Saves without any UI (the "Always" setting). Returns false when the save did not go through. */
+internal suspend fun saveNativeBookmarkSilently(
+    repository: ReadingListRepository,
+    prefetcher: OfflineMediaPrefetcher,
+    post: ExtractedSocialPost,
+): Boolean {
+    val existing = repository.items.value.firstOrNull { it.id == post.id }
+    val item = nativeBookmarkItem(post, existing, System.currentTimeMillis())
+    if (!repository.save(item)) return false
+    prefetcher.prefetchItem(item)
+    return true
 }

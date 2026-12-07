@@ -790,7 +790,7 @@
     <string name="web_tweaks_cleared">Cleared %1$s data</string>
     <string name="web_tweaks_global_header">All sites</string>
     <string name="web_tweaks_clean_links">Clean outgoing links</string>
-    <string name="web_tweaks_clean_links_description">Follow tracking redirects and drop tracking parameters on links that leave a web tab. Shortened links (t.co, lnkd.in, bit.ly) are looked up by Crux without your cookies first.</string>
+    <string name="web_tweaks_clean_links_description">Follow tracking redirects and drop tracking parameters on links that leave a web tab. Shortened links (t.co, lnkd.in, bit.ly) and Reddit share links are looked up by Crux without your cookies first.</string>
     <string name="web_tweaks_open_in_reader">Open links in Crux Reader</string>
     <string name="web_tweaks_open_in_reader_description">Read shared articles in Crux\'s distraction-free reader instead of leaving to your browser.</string>
     <string name="web_tweaks_block_third_party_cookies">Block third-party cookies</string>
@@ -802,7 +802,7 @@
     <string name="web_tweaks_gpc">Send Global Privacy Control</string>
     <string name="web_tweaks_gpc_description">Tells Strict sites you opt out of data sale and sharing. Not sent on Standard sites.</string>
     <string name="web_tweaks_calm_metrics">Hide engagement counts</string>
-    <string name="web_tweaks_calm_metrics_description">Hides like, repost, upvote, and view numbers across web feeds for calmer reading.</string>
+    <string name="web_tweaks_calm_metrics_description">Hides like, repost, reply, bookmark and upvote numbers where the site\'s page allows it. Instagram: like counts only. LinkedIn: the web layout only, so the mobile feed still shows counts. Reddit: some counters may still show.</string>
     <string name="web_tweaks_ai_privacy_button">Privacy and data settings on the site</string>
     <string name="web_tweaks_ai_privacy_note">%1$s\'s own privacy and data choices, including AI training where the site offers it, live in your account. Open them in %1$s\'s Crux tab:</string>
     <string name="web_tweaks_clear_all_data">Clear all sites\' data</string>
@@ -821,7 +821,7 @@
     <string name="web_tweak_instagram_suggested">Hide suggested posts and people</string>
     <string name="web_tweak_instagram_suggested_description">Off by default so scrolling past followed posts keeps loading smoothly.</string>
     <string name="web_tweak_instagram_app_prompts">Hide \"use the app\" prompts</string>
-    <string name="web_tweak_instagram_reels">Hide Reels tab and entry points</string>
+    <string name="web_tweak_instagram_reels">Hide Reels tab, links and Suggested reels</string>
     <string name="web_tweak_instagram_explore">Hide the Explore grid</string>
     <string name="web_tweak_instagram_ai">Hide Meta AI prompts &amp; chat</string>
     <string name="web_tweak_instagram_stories">Hide Stories tray</string>
@@ -1177,4 +1177,25 @@
     <string name="rss_card_bookmark_edit">Edit Bookmark Folder</string>
     <string name="rss_mark_all_read">Mark all read</string>
     <string name="rss_mark_shown_read">Mark shown articles read</string>
+    <string name="web_tweak_instagram_hide_videos">Hide video and Reel posts in feed</string>
+    <string name="web_tweak_instagram_hide_videos_description">Hides feed posts that hold a video or link to a Reel. A post or Reel you open from a link still shows.</string>
+    <string name="web_native_bookmark_snackbar">Also save this post to Crux?</string>
+    <string name="web_native_bookmark_snackbar_action">Save</string>
+    <string name="web_native_bookmark_title">When you bookmark on X or Reddit</string>
+    <string name="web_native_bookmark_description">Crux only watches the tap. It never presses Save for you. Ask shows a prompt to also save here, Always saves here too, Off does nothing.</string>
+    <string name="web_native_bookmark_ask">Ask</string>
+    <string name="web_native_bookmark_always">Always</string>
+    <string name="web_native_bookmark_off">Off</string>
+    <string name="live_share_reddit_hint">Post text copied. Paste it as the first comment after you post.</string>
+    <string name="live_share_linkedin_hint">Text copied. If the post box is empty, tap it and paste.</string>
+    <string name="live_share_copy_again">Copy again</string>
+    <string name="live_share_hint_dismiss">Dismiss</string>
+    <string name="live_share_previous">Previous</string>
+    <string name="live_share_edit_text">Edit text</string>
+    <string name="live_share_edit_apply">Update</string>
+    <string name="crux_compose_discard_title">Discard this post?</string>
+    <string name="crux_compose_discard_body">Your text will be lost. Nothing has been posted.</string>
+    <string name="crux_compose_discard_confirm">Discard</string>
+    <string name="crux_compose_discard_keep">Keep editing</string>
+    <string name="live_share_leave_body">Your text will be lost. Anything you already posted stays posted.</string>
 </resources>

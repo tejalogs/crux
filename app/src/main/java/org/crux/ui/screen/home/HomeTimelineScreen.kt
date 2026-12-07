@@ -77,6 +77,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -104,6 +105,9 @@ import compose.icons.fontawesomeicons.solid.Check
 import compose.icons.fontawesomeicons.solid.Sliders
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import moe.tlaster.precompose.molecule.producePresenter
@@ -126,6 +130,9 @@ import org.crux.ui.component.platform.LocalWindowSizeClass
 import org.crux.ui.component.platform.WindowSizeClass
 import org.crux.ui.component.platform.isBigScreen
 import org.crux.ui.component.platform.isCompatScreen
+import org.crux.data.repository.SettingsRepository
+import org.crux.di.koinInject
+import org.crux.ui.model.UiState
 import org.crux.ui.model.map
 import org.crux.ui.model.onError
 import org.crux.ui.model.onLoading
@@ -622,11 +629,32 @@ private const val MAX_SCROLLABLE_HOME_TABS = 10
 private fun timelinePresenter() =
     run {
         val state = remember { HomeTimelineWithTabsPresenter() }.invoke()
+        val settingsRepository by koinInject<SettingsRepository>()
 
+        // The saved tab id is read once, before the pager exists, so it can be the initial page.
+        val savedTabId by produceState<String?>(null, settingsRepository) {
+            value = settingsRepository.appSettings.first().lastHomeTabId
+        }
         val pagerState =
-            state.tabState.map {
-                rememberPagerState { it.size }
-            }
+            savedTabId?.let { saved ->
+                state.tabState.map { tabs ->
+                    rememberPagerState(initialPage = initialHomeTabIndex(tabs.map { it.id }, saved)) { tabs.size }
+                }
+            } ?: UiState.Loading()
+
+        val tabsNow = state.tabState.takeSuccess()
+        val pagerNow = pagerState.takeSuccess()
+        LaunchedEffect(tabsNow, pagerNow) {
+            if (tabsNow == null || pagerNow == null) return@LaunchedEffect
+            snapshotFlow { tabsNow.getOrNull(pagerNow.currentPage)?.id }
+                .filterNotNull()
+                .distinctUntilChanged()
+                .collect { id ->
+                    if (settingsRepository.appSettings.first().lastHomeTabId != id) {
+                        settingsRepository.updateAppSettings { copy(lastHomeTabId = id) }
+                    }
+                }
+        }
 
         val changeLogState = changeLogPresenter()
 
@@ -636,6 +664,15 @@ private fun timelinePresenter() =
             val pagerState = pagerState
         }
     }
+
+/**
+ * The page to open on a cold start: the tab saved last time when it is still in [tabIds],
+ * otherwise the first tab (the default).
+ */
+internal fun initialHomeTabIndex(
+    tabIds: List<String>,
+    savedId: String?,
+): Int = savedId?.takeIf { it.isNotEmpty() }?.let { tabIds.indexOf(it) }?.takeIf { it >= 0 } ?: 0
 
 /** Shown when the home screen has no tabs at all, instead of a blank page. */
 @Composable

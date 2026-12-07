@@ -25,7 +25,8 @@ import java.net.URI
 /**
  * Link shorteners whose redirect Crux looks up itself, so the browser or the reader gets the real
  * address instead of a tracked click. Matched exactly (or with a leading `www.`), never as a suffix:
- * `t.co` must not match `microsoft.co` or `at.co`.
+ * `t.co` must not match `microsoft.co` or `at.co`. Reddit's /s/ share links are also looked up, but
+ * by path ([isRedditShareUrl]) rather than by host, so they are not listed here.
  */
 internal val SHORT_LINK_HOSTS: Set<String> = setOf("t.co", "lnkd.in", "bit.ly", "buff.ly", "ow.ly")
 
@@ -62,7 +63,45 @@ private fun shortLinkHostOf(url: String): String? {
     val uri = runCatching { URI(url.trim()) }.getOrNull() ?: return null
     val scheme = uri.scheme?.lowercase()
     if (scheme != "http" && scheme != "https") return null
-    return normalizedShortHost(uri.host)
+    normalizedShortHost(uri.host)?.let { return it }
+    return REDDIT_SHARE_HOST.takeIf { isRedditShareLink(uri) }
+}
+
+private const val REDDIT_SHARE_HOST = "reddit.com"
+private val REDDIT_SHARE_HOSTS = setOf("reddit.com", "www.reddit.com", "m.reddit.com")
+
+/** Reddit's tracked share links: /r/<sub>/s/<id> and /u(ser)/<name>/s/<id>, nothing else on reddit.com. */
+private val REDDIT_SHARE_PATH = Regex("^/(?:r|u|user)/[^/]+/s/[A-Za-z0-9]+/?$")
+
+/**
+ * A canonical Reddit page a share link may resolve to: a post (/r/<sub>/comments/) or, for
+ * /u(ser)/<name>/s/ links, the profile or one of its posts. Not a login or consent interstitial.
+ */
+private val REDDIT_RESOLVED_PATH =
+    Regex("^/(?:r/[^/]+/comments/|(?:u|user)/[^/]+(?:/|$))", RegexOption.IGNORE_CASE)
+
+private fun isRedditShareLink(uri: URI): Boolean {
+    val host = uri.host?.lowercase()?.trimEnd('.') ?: return false
+    return host in REDDIT_SHARE_HOSTS && REDDIT_SHARE_PATH.matches(uri.path.orEmpty())
+}
+
+/** True when [url] is a Reddit /s/ share link (path-scoped; other reddit.com links never match). */
+internal fun isRedditShareUrl(url: String): Boolean = shortLinkHostOf(url) == REDDIT_SHARE_HOST
+
+/**
+ * Reddit may answer a cookie-less request with a login page; only a real post or profile counts.
+ * [hop] is the link that was just fetched (the one that redirected to [target]), so a chain such as
+ * t.co -> reddit /s/ -> /login/ is checked at the Reddit hop, not against the first link.
+ */
+private fun acceptableTarget(
+    hop: String,
+    target: String,
+): Boolean {
+    if (!isRedditShareUrl(hop)) return true
+    val uri = runCatching { URI(target) }.getOrNull() ?: return false
+    val host = uri.host?.lowercase()?.trimEnd('.') ?: return false
+    val onReddit = host == "reddit.com" || host.endsWith(".reddit.com")
+    return onReddit && REDDIT_RESOLVED_PATH.containsMatchIn(uri.path.orEmpty())
 }
 
 private fun normalizedShortHost(host: String?): String? {
@@ -135,14 +174,16 @@ internal object PublicShortLinkFetcher : ShortLinkFetcher {
 private val shortLinkLookupScope = CoroutineScope(SupervisorJob())
 
 /**
- * Looks up where a shortener link ([isShortLinkUrl]) really goes, without cookies or site identity.
+ * Looks up where a shortener link ([isShortLinkUrl]: a [SHORT_LINK_HOSTS] link or a Reddit /s/
+ * share link) really goes, without cookies or site identity.
  *
  * Every address is checked with [isSafe] (by default [PublicUrlValidator]) before it is contacted or
  * returned, so a redirect into localhost or the home network is refused. Each hop tries HEAD and
  * falls back to GET when HEAD fails or does not redirect. lnkd.in often answers external links with
  * a notice page instead of a redirect; for lnkd.in only, the target is read from that page's single
- * outbound link. Only shortener hosts are contacted: the first target that leaves [SHORT_LINK_HOSTS]
- * is returned without being fetched. Gives up (null) after [maxHops] hops, on a non-http(s) target,
+ * outbound link. Only shortener links are contacted: the first target that is neither on
+ * [SHORT_LINK_HOSTS] nor a Reddit share link is returned without being fetched. A Reddit share link
+ * resolves only to a Reddit post or profile; a login or consent page, or any other target, gives null. Gives up (null) after [maxHops] hops, on a non-http(s) target,
  * on any error, or after [timeoutMs], even when a DNS lookup on [dispatcher] is still stuck.
  */
 internal suspend fun resolveShortLink(
@@ -180,7 +221,7 @@ private suspend fun followShortLink(
         val location = fetchTargetLocation(current, fetcher) ?: return null
         val next = resolveRedirectTarget(current, location) ?: return null
         hops++
-        if (!isShortLinkUrl(next)) return next.takeIf { safeCheck(it, isSafe) }
+        if (!isShortLinkUrl(next)) return next.takeIf { acceptableTarget(current, it) && safeCheck(it, isSafe) }
         if (hops >= maxHops) return null
         current = next
     }

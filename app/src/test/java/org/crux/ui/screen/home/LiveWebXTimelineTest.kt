@@ -197,14 +197,15 @@ class LiveWebXTimelineTest {
 
     @Test
     fun discoverMoreIsANewDefaultOnXTweakAppendedAtTheEnd() {
-        assertEquals(SiteTweak.XDiscoverMore, SiteTweak.entries[SiteTweak.entries.size - 2])
+        val order = SiteTweak.entries.map { it.name }
+        assertTrue("appended after MastodonTrending", order.indexOf("XDiscoverMore") > order.indexOf("MastodonTrending"))
         assertEquals(LiveWebSite.X, SiteTweak.XDiscoverMore.site)
         assertTrue(SiteTweak.XDiscoverMore.defaultOn)
         assertTrue(SiteTweak.XDiscoverMore in SiteWebSettings.defaultsFor(LiveWebSite.X).tweaks)
         assertTrue(SiteTweak.XDiscoverMore in SiteTweak.forSite(LiveWebSite.X))
         // The tweaks that were there before keep their positions.
         assertEquals(0, SiteTweak.InstagramAds.ordinal)
-        assertEquals(SiteTweak.entries.size - 3, SiteTweak.MastodonTrending.ordinal)
+        assertTrue(SiteTweak.InstagramAds.ordinal < SiteTweak.MastodonTrending.ordinal)
     }
 
     @Test

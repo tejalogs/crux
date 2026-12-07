@@ -762,6 +762,8 @@ internal const val IG_NOT_A_FIELD: String =
 /** Titles of the people and Reels carousels Instagram puts between feed posts. */
 internal val IG_SUGGESTED_BLOCK_LABELS = listOf("Suggested for you", "Suggested reels")
 
+private const val IG_PEOPLE_LINKS_JS: String = "[].slice.call(main.querySelectorAll('a[href^=\"/explore/people\"]'))"
+
 /**
  * The "Suggested for you" profile carousel (and "Suggested reels" strip) between feed posts. It
  * sits outside any article, so post labels never reach it. From its title or its "See all" link
@@ -769,15 +771,19 @@ internal val IG_SUGGESTED_BLOCK_LABELS = listOf("Suggested for you", "Suggested 
  * its parent holds the feed's posts, it holds no field, dialog, nav or main, and it is no taller
  * than one and a half screens. Never on Instagram's own people page, a sign-in page or a Reel.
  */
-private val IG_SUGGESTED_BLOCK_JS =
+internal fun igSuggestedBlockJs(
+    labels: List<String>,
+    seenKey: String,
+    includePeopleLinks: Boolean,
+): String =
     """
     (function(){
       if(isImmersive()||isAuthPage()||/^\/explore\/people/i.test(location.pathname||''))return;
       var main=document.querySelector('main,[role="main"]');
       if(!main)return;
-      var seen=keep.igSuggestSeen||(keep.igSuggestSeen=new WeakSet());
-      var lx=new RegExp(${escapeJs(labelPattern(IG_SUGGESTED_BLOCK_LABELS))},'i');
-      var found=[].slice.call(main.querySelectorAll('a[href^="/explore/people"]'));
+      var seen=keep.$seenKey||(keep.$seenKey=new WeakSet());
+      var lx=new RegExp(${escapeJs(labelPattern(labels))},'i');
+      var found=${if (includePeopleLinks) IG_PEOPLE_LINKS_JS else "[]"};
       main.querySelectorAll('span,h2,h3,h4,[role="heading"]').forEach(function(s){
         if(seen.has(s))return;
         if(s.children.length){seen.add(s);return;}
@@ -794,6 +800,34 @@ private val IG_SUGGESTED_BLOCK_JS =
         if(box.querySelector('article,input,textarea,form,main,nav,[role="dialog"],[role="main"]'))return;
         if(vh&&(box.offsetHeight||0)>vh*1.5)return;
         if(hide(box,false)){hiddenEls.add(box);hiddenEls.add(el);}
+      });
+    })();
+    """.trimIndent()
+
+private val IG_SUGGESTED_BLOCK_JS = igSuggestedBlockJs(IG_SUGGESTED_BLOCK_LABELS, "igSuggestSeen", includePeopleLinks = true)
+
+/** The Reels-only variant: just the "Suggested reels" strip, none of the people carousel. */
+internal val IG_SUGGESTED_REELS_LABELS = listOf("Suggested reels")
+
+private val IG_SUGGESTED_REELS_JS = igSuggestedBlockJs(IG_SUGGESTED_REELS_LABELS, "igSuggestReelsSeen", includePeopleLinks = false)
+
+/** Selector of a feed post that is a video or a Reel. */
+internal const val IG_VIDEO_POST_SELECTOR: String = "video,a[href*=\"/reel/\"]"
+
+/**
+ * Hides each post on the home feed (path "/") that holds a video or links to a Reel. Never on a profile, an opened post's page, a
+ * Reel, a story, a message or a sign-in page, so a video the person opened is never blanked.
+ */
+internal val IG_HIDE_VIDEOS_JS =
+    """
+    (function(){
+      if((location.pathname||'')!=='/')return;
+      if(isImmersive()||isAuthPage()||postDetailId()!==null)return;
+      if(/^\/reels?(\/|${'$'})/i.test(location.pathname||''))return;
+      document.querySelectorAll('article').forEach(function(a){
+        if(hiddenEls.has(a))return;
+        if(a.closest('[role="dialog"]')||!a.querySelector('$IG_VIDEO_POST_SELECTOR'))return;
+        if(hide(a,true))hiddenEls.add(a);
       });
     })();
     """.trimIndent()
@@ -1075,8 +1109,21 @@ internal val SiteTweak.rule: TweakRule
 
             SiteTweak.InstagramReels -> {
                 TweakRule(
-                    css = listOf("a[href=\"/reels/\"]", "a[href^=\"/reels/\"]", "a[aria-label=\"Reels\"]"),
+                    css =
+                        listOf(
+                            "a[href=\"/reels/\"]",
+                            "a[href^=\"/reels/\"]",
+                            "nav a[href\$=\"/reels/\"]",
+                            "div[role=\"navigation\"] a[href\$=\"/reels/\"]",
+                            "a[aria-label=\"Reels\"]",
+                            "a[aria-label^=\"Reels\"]",
+                        ),
+                    js = IG_SUGGESTED_REELS_JS,
                 )
+            }
+
+            SiteTweak.InstagramHideVideos -> {
+                TweakRule(js = IG_HIDE_VIDEOS_JS)
             }
 
             SiteTweak.InstagramExplore -> {
@@ -1996,6 +2043,7 @@ private val ENGINE_JS =
         var bmSel='[data-testid="bookmark"],button[aria-label="Save" i],button[aria-label="Bookmark" i],'+(hasSel?'div[role="button"]:has(svg[aria-label="Save" i]),':'')+'shreddit-post [slot*="save"]';
         nListen.call(window,'click',function(ev){
           try{
+            if(!ev.isTrusted)return;
             var t=ev.target;
             if(!t||!t.closest)return;
             var p=t.closest(tapPostSel);
@@ -2433,6 +2481,33 @@ private val ENGINE_JS =
     })();
     """.trimIndent()
 
+/** The count inside an X action button; the button itself stays so it can still be tapped. */
+private const val X_COUNT_TEXT = "[data-testid=\"app-text-transition-container\"]"
+
+/**
+ * X swaps an action button's test id once the person acts on the post (like becomes unlike, retweet
+ * becomes unretweet, bookmark becomes removeBookmark), so every state is listed. The stat links on a
+ * post's own page are scoped to /status/ so the profile's Likes tab link stays.
+ */
+internal val X_CALM_METRICS_CSS: List<String> =
+    listOf("like", "unlike", "retweet", "unretweet", "reply", "bookmark", "removeBookmark")
+        .map { "[data-testid=\"$it\"] $X_COUNT_TEXT" } +
+        listOf(
+            "a[href\$=\"/analytics\"]",
+            "a[href*=\"/status/\"][href\$=\"/retweets\"]:not([role=\"tab\"])",
+            "a[href*=\"/status/\"][href\$=\"/quotes\"]:not([role=\"tab\"])",
+            "a[href*=\"/status/\"][href\$=\"/likes\"]:not([role=\"tab\"])",
+        )
+
+/** Mastodon's focal post: the boost and favourite links in its meta line, label and number together. */
+internal val MASTODON_CALM_METRICS_CSS: List<String> =
+    listOf(
+        ".status__action-bar .icon-button__counter",
+        ".detailed-status__meta a.detailed-status__link[href\$=\"/reblogs\"]",
+        ".detailed-status__meta a.detailed-status__link[href\$=\"/favourites\"]",
+        ".detailed-status__meta .detailed-status__link:has(.animated-number)",
+    )
+
 private fun calmMetricsCss(site: LiveWebSite): List<String> =
     when (site) {
         LiveWebSite.Instagram -> {
@@ -2440,13 +2515,7 @@ private fun calmMetricsCss(site: LiveWebSite): List<String> =
         }
 
         LiveWebSite.X -> {
-            listOf(
-                "[data-testid=\"like\"] [data-testid=\"app-text-transition-container\"]",
-                "[data-testid=\"retweet\"] [data-testid=\"app-text-transition-container\"]",
-                "[data-testid=\"reply\"] [data-testid=\"app-text-transition-container\"]",
-                "[data-testid=\"bookmark\"] [data-testid=\"app-text-transition-container\"]",
-                "a[href$=\"/analytics\"]",
-            )
+            X_CALM_METRICS_CSS
         }
 
         LiveWebSite.LinkedIn -> {
@@ -2458,7 +2527,7 @@ private fun calmMetricsCss(site: LiveWebSite): List<String> =
         }
 
         LiveWebSite.Mastodon -> {
-            listOf(".status__action-bar .icon-button__counter")
+            MASTODON_CALM_METRICS_CSS
         }
     }
 

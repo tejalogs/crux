@@ -62,6 +62,21 @@ class LiveWebLinksTest {
             "https://www.linkedin.com/posts/123",
             cleanOutgoingLink("https://www.linkedin.com/posts/123?rcm=memberToken"),
         )
+        assertEquals(
+            "https://www.linkedin.com/feed/update/urn:li:activity:1",
+            cleanOutgoingLink(
+                "https://www.linkedin.com/feed/update/urn:li:activity:1?trkEmail=eml-x&lipi=urn%3Ali%3Apage&lici=abc&refId=r1",
+            ),
+        )
+        assertEquals(
+            "https://www.linkedin.com/comm/jobs/view/9?keep=1",
+            cleanOutgoingLink("https://www.linkedin.com/comm/jobs/view/9?trkEmail=a&keep=1&refId=b"),
+        )
+        // Those names are ordinary parameters elsewhere.
+        assertEquals(
+            "https://example.com/p?refId=1&lipi=2&lici=3&trkEmail=4",
+            cleanOutgoingLink("https://example.com/p?refId=1&lipi=2&lici=3&trkEmail=4"),
+        )
         // si and rcm are ordinary parameters on other sites and must survive there.
         assertEquals("https://example.com/search?si=1&rcm=2", cleanOutgoingLink("https://example.com/search?si=1&rcm=2"))
         // A look-alike host is not YouTube.

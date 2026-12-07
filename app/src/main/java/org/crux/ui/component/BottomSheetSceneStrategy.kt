@@ -13,6 +13,19 @@ import androidx.navigation3.scene.Scene
 import androidx.navigation3.scene.SceneStrategy
 import androidx.navigation3.scene.SceneStrategyScope
 
+/**
+ * Lets a sheet's entry veto dismissal (swipe down, scrim tap) while it holds unsaved work. While
+ * [needsConfirm] is true the sheet refuses to hide and calls [onDismissBlocked] instead, so the entry
+ * can ask first. The entry must clear [needsConfirm] before it closes the sheet itself.
+ */
+internal class SheetDismissGuard {
+    @Volatile
+    var needsConfirm: Boolean = false
+
+    @Volatile
+    var onDismissBlocked: () -> Unit = {}
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 private class BottomSheetScene<T : Any>(
     override val key: Any,
@@ -36,14 +49,25 @@ private class BottomSheetScene<T : Any>(
                     } else {
                         setOf(SheetValue.Hidden, SheetValue.PartiallyExpanded, SheetValue.Expanded)
                     },
+                confirmValueChange = { value -> canChangeTo(value) },
             )
         ModalBottomSheet(
-            onDismissRequest = { onBack() },
+            onDismissRequest = {
+                val guard = properties.dismissGuard
+                if (guard?.needsConfirm == true) guard.onDismissBlocked() else onBack()
+            },
             properties = properties.properties,
             sheetState = sheetState,
         ) {
             entry.Content()
         }
+    }
+
+    private fun canChangeTo(value: SheetValue): Boolean {
+        val guard = properties.dismissGuard
+        if (value != SheetValue.Hidden || guard == null || !guard.needsConfirm) return true
+        guard.onDismissBlocked()
+        return false
     }
 
     override suspend fun onRemove() {
@@ -101,12 +125,14 @@ internal class BottomSheetSceneStrategy<T : Any> : SceneStrategy<T> {
         fun bottomSheet(
             properties: ModalBottomSheetProperties = ModalBottomSheetProperties(),
             expandFully: Boolean = false,
+            dismissGuard: SheetDismissGuard? = null,
         ): Map<String, Any> =
             mapOf(
                 BOTTOMSHEET_KEY to
                     BottomSheetProperties(
                         properties = properties,
                         expandFully = expandFully,
+                        dismissGuard = dismissGuard,
                     ),
             )
     }
@@ -116,4 +142,5 @@ internal class BottomSheetSceneStrategy<T : Any> : SceneStrategy<T> {
 private data class BottomSheetProperties(
     val properties: ModalBottomSheetProperties,
     val expandFully: Boolean,
+    val dismissGuard: SheetDismissGuard? = null,
 )

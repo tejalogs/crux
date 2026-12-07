@@ -94,14 +94,20 @@ public data class SmartReplyOption(
  * the full-sentence style line, and it keeps the full stop on a one-sentence reply (other
  * platforms drop it).
  */
-public enum class SmartReplyPlatform {
-    X,
-    LinkedIn,
-    Reddit,
-    Mastodon,
-    Bluesky,
-    Threads,
-    Other,
+public enum class SmartReplyPlatform(
+    /**
+     * The longest reply the platform accepts, for the sheet's counter only (drafts are never
+     * truncated). X's limit is counted by X's own weighting; null means no known limit.
+     */
+    public val charLimit: Int?,
+) {
+    X(280),
+    LinkedIn(1250),
+    Reddit(10000),
+    Mastodon(500),
+    Bluesky(300),
+    Threads(500),
+    Other(null),
     ;
 
     public companion object {

@@ -97,6 +97,7 @@ import org.crux.ui.component.FAIcon
 import org.crux.ui.haptic.CruxHapticEvent
 import org.crux.ui.haptic.rememberCruxHapticFeedback
 import org.crux.ui.route.Route
+import org.crux.ui.screen.crux.xWeightedLength
 import org.crux.ui.theme.screenHorizontalPadding
 
 /**
@@ -772,8 +773,8 @@ internal fun SmartReplyBottomSheet(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    val charCount = draftReply.length
-                    val isLong = charCount > 280
+                    val charCount = smartReplyCharCount(platform, draftReply)
+                    val isLong = platform.charLimit?.let { charCount > it } ?: false
                     Text(
                         text = stringResource(id = R.string.smart_reply_chars_count, charCount),
                         style = MaterialTheme.typography.labelSmall,
@@ -1000,3 +1001,9 @@ private inline fun <T> runCatchingKeepCancel(block: () -> T): T? =
     } catch (_: Throwable) {
         null
     }
+
+/** The length the sheet's counter shows: X counts links, CJK and emoji its own way. */
+internal fun smartReplyCharCount(
+    platform: SmartReplyPlatform,
+    text: String,
+): Int = if (platform == SmartReplyPlatform.X) xWeightedLength(text) else text.length

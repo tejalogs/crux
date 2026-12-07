@@ -54,6 +54,7 @@ import org.crux.ui.screen.home.LiveWebPrivacyCounters
 import org.crux.ui.screen.home.LiveWebPrivacyStore
 import org.crux.ui.screen.home.LiveWebSite
 import org.crux.ui.screen.home.LocalLiveWebPages
+import org.crux.ui.screen.home.NativeBookmarkMode
 import org.crux.ui.screen.home.ProtectionLevel
 import org.crux.ui.screen.home.SiteTweak
 import org.crux.ui.screen.home.WebPrivacySettings
@@ -94,6 +95,7 @@ private fun SiteTweak.labelRes(): Int =
         SiteTweak.MastodonTrending -> R.string.web_tweak_mastodon_trending
         SiteTweak.XDiscoverMore -> R.string.web_tweak_x_discover_more
         SiteTweak.XHideVideos -> R.string.web_tweak_x_hide_videos
+        SiteTweak.InstagramHideVideos -> R.string.web_tweak_instagram_hide_videos
     }
 
 @StringRes
@@ -103,6 +105,7 @@ private fun SiteTweak.descriptionRes(): Int? =
         SiteTweak.XHideForYou -> R.string.web_tweak_x_hide_for_you_description
         SiteTweak.XDiscoverMore -> R.string.web_tweak_x_discover_more_description
         SiteTweak.XHideVideos -> R.string.web_tweak_x_hide_videos_description
+        SiteTweak.InstagramHideVideos -> R.string.web_tweak_instagram_hide_videos_description
         SiteTweak.RedditUnblurNsfw -> R.string.web_tweak_reddit_unblur_nsfw_description
         else -> null
     }
@@ -422,6 +425,10 @@ private fun GlobalCard(
                 checked = settings.sendGlobalPrivacyControl,
                 onCheckedChange = { on -> onChange { it.copy(sendGlobalPrivacyControl = on) } },
             )
+            NativeBookmarkModeRow(
+                mode = settings.nativeBookmarkMode,
+                onSelect = { mode -> onChange { it.copy(nativeBookmarkMode = mode) } },
+            )
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -495,6 +502,43 @@ private fun GlobalCard(
                 }
             },
         )
+    }
+}
+
+@Composable
+private fun NativeBookmarkModeRow(
+    mode: NativeBookmarkMode,
+    onSelect: (NativeBookmarkMode) -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column {
+            Text(text = stringResource(R.string.web_native_bookmark_title), style = MaterialTheme.typography.bodyLarge)
+            Text(
+                text = stringResource(R.string.web_native_bookmark_description),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            NativeBookmarkMode.entries.forEach { option ->
+                FilterChip(
+                    selected = mode == option,
+                    onClick = { onSelect(option) },
+                    label = {
+                        Text(
+                            text =
+                                stringResource(
+                                    when (option) {
+                                        NativeBookmarkMode.Ask -> R.string.web_native_bookmark_ask
+                                        NativeBookmarkMode.Always -> R.string.web_native_bookmark_always
+                                        NativeBookmarkMode.Off -> R.string.web_native_bookmark_off
+                                    },
+                                ),
+                        )
+                    },
+                )
+            }
+        }
     }
 }
 

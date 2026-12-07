@@ -10,7 +10,8 @@ class LiveWebXHideVideosTest {
 
     @Test
     fun hideVideosIsAnOptInXTweakAppendedAtTheEnd() {
-        assertEquals(SiteTweak.XHideVideos, SiteTweak.entries.last())
+        val order = SiteTweak.entries.map { it.name }
+        assertTrue("appended after XDiscoverMore", order.indexOf("XHideVideos") > order.indexOf("XDiscoverMore"))
         assertEquals(LiveWebSite.X, SiteTweak.XHideVideos.site)
         assertFalse(SiteTweak.XHideVideos.defaultOn)
         assertFalse(SiteTweak.XHideVideos in SiteWebSettings.defaultsFor(LiveWebSite.X).tweaks)

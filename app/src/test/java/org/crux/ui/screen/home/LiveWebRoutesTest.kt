@@ -82,6 +82,32 @@ class LiveWebRoutesTest {
     }
 
     @Test
+    fun instagramShortDomainStaysInCruxOnTheRealHost() {
+        assertEquals(
+            Route.InstagramWeb(initialUrl = "https://www.instagram.com/p/abc123/"),
+            liveWebLinkRoute("https://instagr.am/p/abc123/"),
+        )
+        assertEquals(
+            Route.InstagramWeb(initialUrl = "https://www.instagram.com/reel/xyz/?a=1"),
+            liveWebLinkRoute("http://www.instagr.am/reel/xyz/?a=1"),
+        )
+        assertEquals(
+            LinkTarget.LiveWebScreen(Route.InstagramWeb("https://www.instagram.com/p/abc/")),
+            resolveLinkTarget("https://instagr.am/p/abc/?igsh=zzz"),
+        )
+        assertNull(liveWebLinkRoute("https://instagr.am.evil.example/p/abc"))
+        assertNull(liveWebLinkRoute("https://notinstagr.am/p/abc"))
+    }
+
+    @Test
+    fun shRedditRoutesToTheRedditTab() {
+        assertEquals(
+            Route.LiveWeb(site = "Reddit", initialUrl = "https://sh.reddit.com/r/a/comments/1"),
+            liveWebLinkRoute("https://sh.reddit.com/r/a/comments/1"),
+        )
+    }
+
+    @Test
     fun everySocialSiteRoutesToItsLiveScreen() {
         val cases =
             mapOf(

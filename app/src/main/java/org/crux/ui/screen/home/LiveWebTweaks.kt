@@ -56,6 +56,8 @@ internal enum class SiteTweak(
     XDiscoverMore(LiveWebSite.X),
     // Opt-in: every timeline post that carries a video or GIF, including one inside a quoted post.
     XHideVideos(LiveWebSite.X, defaultOn = false),
+    // Opt-in: feed posts that hold a video or a Reel. Never on an opened post or a Reel page.
+    InstagramHideVideos(LiveWebSite.Instagram, defaultOn = false),
     ;
 
     companion object {
@@ -114,6 +116,8 @@ internal data class WebPrivacySettings(
     val secureWindow: Boolean = false,
     /** Sends navigator.globalPrivacyControl, but only on sites set to Strict. */
     val sendGlobalPrivacyControl: Boolean = false,
+    /** Reaction to a tap on a site's own bookmark or save button. Not part of [LiveWebConfig]: no page rebuild. */
+    val nativeBookmarkMode: NativeBookmarkMode = NativeBookmarkMode.Default,
 ) {
     fun site(site: LiveWebSite): SiteWebSettings = sites[site] ?: SiteWebSettings.defaultsFor(site)
 

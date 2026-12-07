@@ -5,12 +5,14 @@ import org.crux.ui.route.Route
 import java.net.URI
 
 private val INSTAGRAM_LINK_HOSTS = setOf("instagram.com", "www.instagram.com", "m.instagram.com")
+private val INSTAGRAM_SHORT_HOSTS = setOf("instagr.am", "www.instagr.am")
+private val INSTAGRAM_SHORT_PREFIX = Regex("^(https?://)(?:www\\.)?instagr\\.am(?=[/?#:]|$)", RegexOption.IGNORE_CASE)
 private val LINKEDIN_LINK_HOSTS = setOf("linkedin.com", "www.linkedin.com", "m.linkedin.com")
 private val X_LINK_HOSTS = setOf("x.com", "www.x.com", "mobile.x.com", "twitter.com", "www.twitter.com", "mobile.twitter.com")
 private val MASTODON_LINK_HOSTS = setOf("mastodon.social")
 
 private val REDDIT_LINK_HOSTS =
-    setOf("reddit.com", "www.reddit.com", "old.reddit.com", "new.reddit.com", "m.reddit.com", "np.reddit.com", "redd.it")
+    setOf("reddit.com", "www.reddit.com", "old.reddit.com", "new.reddit.com", "m.reddit.com", "np.reddit.com", "redd.it", "sh.reddit.com")
 
 /**
  * Where a tapped link goes. The social sites open in Crux's own live web screen so the signed-in
@@ -51,6 +53,12 @@ internal fun liveWebLinkRoute(url: String): Route? {
     val uri = runCatching { URI(link) }.getOrNull() ?: return null
     if (uri.scheme?.lowercase() !in WEB_SCHEMES) return null
     return when (uri.host?.lowercase()) {
+        // instagr.am is Instagram's own short domain: same paths, so keep it in Crux on the real host.
+        in INSTAGRAM_SHORT_HOSTS ->
+            INSTAGRAM_SHORT_PREFIX
+                .replace(link) { "https://www.instagram.com" }
+                .takeIf { it != link }
+                ?.let { Route.InstagramWeb(initialUrl = it) }
         in INSTAGRAM_LINK_HOSTS -> Route.InstagramWeb(initialUrl = link)
         in LINKEDIN_LINK_HOSTS -> Route.LinkedInWeb(initialUrl = link)
         in X_LINK_HOSTS -> Route.LiveWeb(site = LiveWebSite.X.name, initialUrl = link)

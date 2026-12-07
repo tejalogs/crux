@@ -77,6 +77,7 @@ import compose.icons.fontawesomeicons.solid.ArrowUpRightFromSquare
 import compose.icons.fontawesomeicons.solid.Bookmark
 import compose.icons.fontawesomeicons.solid.EllipsisVertical
 import compose.icons.fontawesomeicons.solid.RotateRight
+import compose.icons.fontawesomeicons.solid.WandMagicSparkles
 import kotlinx.coroutines.launch
 import org.crux.BuildConfig
 import org.crux.R
@@ -98,6 +99,8 @@ import org.crux.ui.screen.home.LiveWebSite
 import org.crux.ui.screen.home.LocalLiveWebPages
 import org.crux.ui.screen.home.SaveToBookmarkFolderSheet
 import org.crux.ui.screen.home.WebSessionLifecycleSuspender
+import org.crux.ui.screen.home.readPostFromWebView
+import org.crux.ui.screen.home.rememberSmartReplyAction
 import org.crux.ui.screen.home.bridgeBookmarkMessage
 import org.crux.ui.screen.home.buildFileChooserIntent
 import org.crux.ui.screen.home.clearSession
@@ -263,10 +266,16 @@ internal fun LinkedInWebScreen(
         }
     }
 
+    val smartReply =
+        rememberSmartReplyAction(LiveWebSite.LinkedIn) { onResult ->
+            val wv = webViewRef.value
+            if (wv == null) onResult(null) else readPostFromWebView(LiveWebSite.LinkedIn, wv, onResult)
+        }
     pendingBookmarkPost?.let { postToSave ->
         SaveToBookmarkFolderSheet(
             post = postToSave,
             onDismiss = { pendingBookmarkPost = null },
+            onSmartReply = if (LiveWebSite.LinkedIn.smartReplies) smartReply else null,
         )
     }
 
@@ -337,6 +346,18 @@ internal fun LinkedInWebScreen(
                         }
                     },
                     actions = {
+                        if (LiveWebSite.LinkedIn.smartReplies) {
+                            IconButton(
+                                onClick = smartReply,
+                                modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
+                            ) {
+                                FAIcon(
+                                    imageVector = FontAwesomeIcons.Solid.WandMagicSparkles,
+                                    contentDescription = stringResource(R.string.live_web_smart_reply),
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
+                        }
                         IconButton(
                             onClick = {
                                 val wv = webViewRef.value ?: return@IconButton

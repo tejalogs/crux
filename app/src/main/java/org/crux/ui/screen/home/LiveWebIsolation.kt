@@ -412,13 +412,14 @@ private val TRACKING_PARAM =
 /**
  * Sharer identifiers that are only tracking on their own site. Elsewhere the same short names are
  * real parameters (search terms, timestamps, sizes), so they are dropped only on these hosts:
- * X's s and t, YouTube's and Spotify's si (who shared the link), LinkedIn's rcm (member token).
+ * X's s and t, YouTube's and Spotify's si (who shared the link), LinkedIn's rcm (member token) and
+ * its email-click identifiers (trkEmail, lipi, lici, refId).
  */
 private val HOST_SCOPED_TRACKING_PARAMS: List<Pair<Set<String>, Regex>> =
     listOf(
         setOf("x.com", "twitter.com") to Regex("^(s|t)$", RegexOption.IGNORE_CASE),
         setOf("youtube.com", "youtu.be", "spotify.com") to Regex("^si$", RegexOption.IGNORE_CASE),
-        setOf("linkedin.com") to Regex("^rcm$", RegexOption.IGNORE_CASE),
+        setOf("linkedin.com") to Regex("^(rcm|trkEmail|lipi|lici|refId)$", RegexOption.IGNORE_CASE),
     )
 
 private fun hostScopedTrackingParams(host: String?): List<Regex> {
@@ -551,6 +552,8 @@ private val INSTAGRAM_TRANSIENT_PATH =
 
 /** LinkedIn's and Reddit's composers. */
 private val LINKEDIN_TRANSIENT_PATH = Regex("^/(?:post/new|sharing)(?:/|$)", RegexOption.IGNORE_CASE)
+/** Mastodon's share and publish composers carry draft text in the URL; reopening one invites a double post. */
+private val MASTODON_TRANSIENT_PATH = Regex("^/(?:share|publish)(?:/|$)", RegexOption.IGNORE_CASE)
 private val REDDIT_TRANSIENT_PATH = Regex("^/(?:(?:r|user|u)/[^/]+/)?submit(?:/|$)", RegexOption.IGNORE_CASE)
 
 /**
@@ -640,7 +643,7 @@ internal object LiveWebSessionState {
             LiveWebSite.Instagram -> INSTAGRAM_TRANSIENT_PATH.containsMatchIn(path)
             LiveWebSite.LinkedIn -> LINKEDIN_TRANSIENT_PATH.containsMatchIn(path)
             LiveWebSite.Reddit -> REDDIT_TRANSIENT_PATH.containsMatchIn(path)
-            LiveWebSite.Mastodon -> false
+            LiveWebSite.Mastodon -> MASTODON_TRANSIENT_PATH.containsMatchIn(path)
         }
 
     /**
