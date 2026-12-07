@@ -19,6 +19,8 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
@@ -45,8 +47,10 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -81,6 +85,7 @@ internal fun ExpressiveHomeTabStrip(
     iconOnly: Boolean = false,
     uncheckedContainerColor: Color = MaterialTheme.colorScheme.surfaceContainerHigh,
     trailing: (@Composable () -> Unit)? = null,
+    unreadFor: (UiTimelineTabItem) -> Int = rememberDockUnreadFor(),
 ) {
     if (fitsWithoutScrolling(iconOnly, tabs.size) && trailing == null) {
         // Few enough pills to share the width equally, so none can end up behind a neighbouring button.
@@ -100,6 +105,7 @@ internal fun ExpressiveHomeTabStrip(
                         modifier = Modifier.weight(1f),
                         horizontalPadding = 2.dp,
                         minWidth = 0.dp,
+                        unread = unreadFor(tab),
                     )
                 }
             }
@@ -131,6 +137,7 @@ internal fun ExpressiveHomeTabStrip(
                 onClick = { onTabSelected(index) },
                 horizontalPadding = if (iconOnly) 6.dp else 12.dp,
                 minWidth = if (iconOnly) 36.dp else 48.dp,
+                unread = unreadFor(tab),
             )
         }
         if (trailing != null) {
@@ -160,6 +167,7 @@ private fun HomeTabPill(
     horizontalPadding: Dp,
     minWidth: Dp,
     modifier: Modifier = Modifier,
+    unread: Int = 0,
 ) {
     ToggleButton(
         checked = isSelected,
@@ -174,11 +182,21 @@ private fun HomeTabPill(
             ),
         contentPadding = PaddingValues(horizontal = horizontalPadding),
     ) {
-        TabIcon(
-            tabItem = tab,
-            size = 18.dp,
-            color = LocalContentColor.current,
-        )
+        val badgeLabel = unreadBadgeLabel(unread)
+        if (badgeLabel == null) {
+            TabIcon(tabItem = tab, size = 18.dp, color = LocalContentColor.current)
+        } else {
+            val unreadDescription = pluralStringResource(R.plurals.home_tab_unread_count, unread, unread)
+            BadgedBox(
+                badge = {
+                    Badge(modifier = Modifier.clearAndSetSemantics { contentDescription = unreadDescription }) {
+                        Text(text = badgeLabel)
+                    }
+                },
+            ) {
+                TabIcon(tabItem = tab, size = 18.dp, color = LocalContentColor.current)
+            }
+        }
         if (showLabel) {
             CruxText(
                 text = tab.title,

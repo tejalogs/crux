@@ -1198,4 +1198,10 @@
     <string name="crux_compose_discard_confirm">Discard</string>
     <string name="crux_compose_discard_keep">Keep editing</string>
     <string name="live_share_leave_body">Your text will be lost. Anything you already posted stays posted.</string>
+    <plurals name="home_tab_unread_count">
+        <item quantity="one">%d unread</item>
+        <item quantity="other">%d unread</item>
+    </plurals>
+    <string name="settings_unread_dots_title">Unread dots on tabs</string>
+    <string name="settings_unread_dots_description">Shows a dot on a site\'s tab when that site\'s own page, already open in Crux, shows unread notifications or messages. Nothing is checked in the background and nothing is marked as read, so a tab you haven\'t opened this session shows no dot.</string>
 </resources>

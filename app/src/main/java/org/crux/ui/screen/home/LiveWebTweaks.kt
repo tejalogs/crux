@@ -176,6 +176,7 @@ internal data class LiveWebConfig(
             buildSiteScript(site, tweaks, hideEngagementCounts, bridgeToken),
             gpcScript().takeIf { protection == ProtectionLevel.Strict && sendGpc },
             tapToPlayScript().takeIf { blockAutoplay },
+            unreadObserverScript(site, bridgeToken),
         )
 
     companion object {

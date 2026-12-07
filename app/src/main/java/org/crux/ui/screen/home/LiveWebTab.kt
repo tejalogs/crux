@@ -127,6 +127,8 @@ import compose.icons.fontawesomeicons.solid.RotateRight
 import compose.icons.fontawesomeicons.solid.ShareNodes
 import compose.icons.fontawesomeicons.solid.Xmark
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.crux.BuildConfig
@@ -193,6 +195,19 @@ internal fun liveWebSiteForTabId(id: String): LiveWebSite? =
 /** One WebView per site, kept for the whole home screen so tabs stay logged in and scrolled. */
 internal class LiveWebPages {
     private val pages = mutableMapOf<LiveWebSite, LiveWebPage>()
+    private val unread = LiveWebUnreadCounts()
+
+    /**
+     * Each open page's unread count, for the dock. Sites without a page are absent: a count is
+     * never fetched, only read from a page the person already has open.
+     */
+    val unreadCounts: StateFlow<Map<LiveWebSite, Int>> get() = unread.flow
+
+    /** Destroys a site's page, if any, and forgets its count. */
+    private fun dropPage(site: LiveWebSite) {
+        pages.remove(site)?.destroy()
+        unread.clear(site)
+    }
 
     /**
      * Called when a site page's signed-in state changes (and once after its first load), e.g. so
@@ -222,7 +237,7 @@ internal class LiveWebPages {
                 }
             }
             ?: run {
-                pages.remove(site)?.destroy()
+                dropPage(site)
                 clearSharedWebDataOnce(context)
                 val saved =
                     if (config.rememberTabPosition) {
@@ -240,6 +255,7 @@ internal class LiveWebPages {
                     config = config,
                 ).also {
                     it.onSiteLoaded = { onPageFinished?.invoke() }
+                    it.onUnreadChanged = { count -> unread.set(site, count) }
                     pages[site] = it
                 }
             }
@@ -264,12 +280,12 @@ internal class LiveWebPages {
 
     /** Destroys a site's page (e.g. one warmed during onboarding but never chosen). */
     fun evict(site: LiveWebSite) {
-        pages.remove(site)?.destroy()
+        dropPage(site)
     }
 
     /** Evicts a site's page after its WebView renderer process crashed so the tab recreates cleanly. */
     fun evictCrashed(site: LiveWebSite) {
-        pages.remove(site)?.destroy()
+        dropPage(site)
     }
 
     /**
@@ -286,8 +302,7 @@ internal class LiveWebPages {
     }
 
     fun destroy() {
-        pages.values.forEach { it.destroy() }
-        pages.clear()
+        pages.keys.toList().forEach { dropPage(it) }
     }
 }
 
@@ -355,6 +370,28 @@ internal class LiveWebPage(
         private set
     var canPullToRefresh by mutableStateOf(true)
         private set
+
+    private val titleUnread = MutableStateFlow(0)
+    private val badgeUnread = MutableStateFlow(0)
+    private val unread = MutableStateFlow(0)
+
+    /** What this page's own title and nav badges say is unread, 0 for none. Read only, never fetched. */
+    val unreadCount: StateFlow<Int> get() = unread
+
+    /** Called when [unreadCount] changes, so the dock can follow without owning the page. */
+    var onUnreadChanged: ((Int) -> Unit)? = null
+
+    private fun setUnread(
+        title: Int = titleUnread.value,
+        badge: Int = badgeUnread.value,
+    ) {
+        titleUnread.value = title
+        badgeUnread.value = badge
+        val count = maxOf(title, badge)
+        if (unread.value == count) return
+        unread.value = count
+        onUnreadChanged?.invoke(count)
+    }
 
     /** True once the page's touch bridge has reported pull-to-refresh state for this page load. */
     private var ptrBridgeHeard = false
@@ -436,6 +473,7 @@ internal class LiveWebPage(
         if (lastSessionState == signedIn) return
         val firstCheck = lastSessionState == null
         lastSessionState = signedIn
+        if (!signedIn) setUnread(title = 0, badge = 0)
         // A fresh sign-in (or sign-out) reaches disk now rather than at the next pause.
         if (!firstCheck) runCatching { site.cookieManager().flush() }
         onSiteLoaded?.invoke()
@@ -670,6 +708,21 @@ internal class LiveWebPage(
 
                     override fun getDefaultVideoPoster(): Bitmap = emptyPoster
 
+                    override fun onReceivedTitle(
+                        view: WebView?,
+                        title: String?,
+                    ) {
+                        super.onReceivedTitle(view, title)
+                        val host = view?.url?.let { runCatching { java.net.URI(it).host }.getOrNull() }
+                        // Only the site's own pages; a signed-out page's title carries no count.
+                        val count = if (siteTitleCarriesUnread(site) && site.allows(host) && lastSessionState != false) {
+                            parseTitleUnreadCount(title)
+                        } else {
+                            null
+                        }
+                        setUnread(title = count ?: 0)
+                    }
+
                     override fun onProgressChanged(
                         view: WebView?,
                         newProgress: Int,
@@ -690,6 +743,13 @@ internal class LiveWebPage(
                     ): Boolean = handleCreateWindow(view, site, config, isUserGesture, resultMsg)
 
                     override fun onConsoleMessage(consoleMessage: ConsoleMessage?): Boolean {
+                        val badgeCount = parseUnreadBridgeMessage(consoleMessage?.message(), bridgeToken)
+                        if (badgeCount != null) {
+                            // Page script can post this too, so it counts only from the site's own host.
+                            val host = this@LiveWebPage.webView.url?.let { runCatching { java.net.URI(it).host }.getOrNull() }
+                            if (site.allows(host) && lastSessionState != false) setUnread(badge = badgeCount)
+                            return true
+                        }
                         when (consoleMessage?.message()) {
                             bookmarkBridgeMsg -> {
                                 // Page script can post this too: never open native UI under the App Lock.

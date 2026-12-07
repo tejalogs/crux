@@ -115,6 +115,23 @@ internal fun BehaviorScreen(
                     Text(text = stringResource(id = R.string.settings_link_open_defaults_description))
                 },
             )
+            SegmentedListItem(
+                onClick = { state.updateAppSettings { copy(unreadDotsOnTabs = !unreadDotsOnTabs) } },
+                modifier = Modifier.padding(top = 16.dp),
+                shapes = ListItemDefaults.single(),
+                content = {
+                    Text(text = stringResource(id = R.string.settings_unread_dots_title))
+                },
+                supportingContent = {
+                    Text(text = stringResource(id = R.string.settings_unread_dots_description))
+                },
+                trailingContent = {
+                    Switch(
+                        checked = appSettings.unreadDotsOnTabs,
+                        onCheckedChange = { on -> state.updateAppSettings { copy(unreadDotsOnTabs = on) } },
+                    )
+                },
+            )
             Text(
                 text = stringResource(id = R.string.settings_browser_refresh_header),
                 style = MaterialTheme.typography.titleSmall,
