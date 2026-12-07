@@ -711,7 +711,7 @@ class LiveWebTweaksTest {
         assertFalse("Nested overflow-y:auto breaks root compositor scrolling", redditJs.contains("overflow-y:auto!important"))
         assertTrue(redditJs.contains("overflow-x:clip!important"))
         assertTrue("Scans must pause while typing in shadow-DOM search inputs", redditJs.contains("isEditableFocused"))
-        assertTrue(redditJs.contains("var rsSearchInput=function(ev){"))
+        assertTrue(redditJs.contains("var rsRepair=function(el,mode){"))
         assertTrue("Post detail pages must not be hidden by feed labels", redditJs.contains("var detailRx=rx(\"/comments/\");"))
         assertTrue("no post on a comments page is label-checked", redditJs.contains("if(postLabels&&postSel&&!immersive&&detailId!==''){"))
         assertTrue(redditJs.contains("shreddit-blurred-container[${EngineMarks.unblurred}]"))

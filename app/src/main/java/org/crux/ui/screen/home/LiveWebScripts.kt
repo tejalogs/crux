@@ -417,7 +417,7 @@ internal const val X_SHOW_PARENT_JS: String =
           var xpTop=xpBar?Math.max(0,Math.round(xpBar.getBoundingClientRect().bottom)):53;
           var xpOpenTop=xpCell.getBoundingClientRect().top;
           var xpPr=xpPrev&&xpPrev.querySelector('article')?xpPrev.getBoundingClientRect():null;
-          if(xpPr&&xpOpenTop>=xpTop-8&&xpOpenTop<=xpTop+160&&xpPr.top<xpTop){
+          if(touchedPath!==(location.pathname||'')&&xpPr&&xpOpenTop>=xpTop-8&&xpOpenTop<=xpTop+160&&xpPr.top<xpTop){
             window.scrollBy(0,Math.round(xpPr.top-xpTop));
           }
         }
@@ -628,69 +628,167 @@ private val REDDIT_PROFILE =
             ),
         initJs =
             """
-            var rsState=new WeakMap();
-            var rsActiveEl=function(){
+            // Reddit's search moves the caret back to 0 after a keystroke, sometimes late (its
+            // debounced typeahead re-renders) and sometimes by swapping in a new <input>, so the
+            // next letter lands in front ("abc" reads "cba"). The guard works by value, not by
+            // element or timing: it remembers the text and caret after each edit, and when the
+            // focused field still holds that text but the caret sits at 0, it puts the caret back.
+            // It never moves a caret while the keyboard is composing, and a tap, a click or a
+            // cursor key in the last moment counts as the person moving the caret on purpose.
+            var rsMem=null,rsPre=null,rsComposing=false,rsCompStart=-1,rsTouchAt=0,rsInputAt=0,rsLoopOn=false;
+            var rsWatched=new WeakSet();
+            var rsNow=function(){return Date.now()};
+            var rsDeep=function(){
               var a=document.activeElement;
               while(a&&a.shadowRoot&&a.shadowRoot.activeElement){a=a.shadowRoot.activeElement;}
               return a;
             };
-            var rsSearchInput=function(ev){
-              if(!ev)return null;
-              var path=ev.composedPath?ev.composedPath():null;
-              var el=(path&&path[0])||ev.target;
-              if(!el||el.tagName!=='INPUT')return null;
-              var host=el.closest?el.closest('reddit-search-large,faceplate-search-input,faceplate-text-input'):null;
-              if(!host&&el.getRootNode){
-                var rn=el.getRootNode();
-                if(rn&&rn.host&&rn.host.closest&&rn.host.closest('reddit-search-large,faceplate-search-input,faceplate-text-input')){host=rn.host;}
-              }
-              if(!host&&el.type!=='search')return null;
-              return el;
+            var rsIsField=function(el){
+              if(!el||el.tagName!=='INPUT')return false;
+              var t=String(el.type||'text').toLowerCase();
+              return t==='text'||t==='search';
             };
-            var rsFixCaret=function(el,expected){
-              var restore=function(){
-                try{
-                  var v=el.value||'';
-                  if(el===rsActiveEl()&&typeof el.selectionStart==='number'&&el.selectionStart===0&&el.selectionEnd===0&&expected>0&&expected<=v.length){
-                    el.setSelectionRange(expected,expected);
-                  }
-                }catch(e){}
+            var rsField=function(ev){
+              var path=ev&&ev.composedPath?ev.composedPath():null;
+              var el=(path&&path[0])||(ev&&ev.target);
+              if(rsIsField(el))return el;
+              el=rsDeep();
+              return rsIsField(el)?el:null;
+            };
+            var rsRemember=function(el){
+              if(!el||typeof el.selectionStart!=='number')return;
+              rsMem={val:el.value||'',pos:el.selectionStart,fromEdit:true};
+            };
+            // mode: '' (within 5 s of the last edit), 'backstop' (the next key, caret well along),
+            // 'fresh' (a node that just appeared with the same text: the person cannot have put the
+            // caret there, so no time limit). A caret the person has moved since the edit (a handle
+            // drag or the keyboard's cursor control passes through other positions first) is left.
+            var rsRepair=function(el,mode){
+              if(!el||!rsMem||rsComposing||!rsMem.fromEdit)return false;
+              var now=rsNow();
+              if(now-rsTouchAt<400)return false;
+              var recent=now-rsInputAt<5000;
+              if(!recent&&mode!=='fresh'&&!(mode==='backstop'&&rsMem.pos>1))return false;
+              // From 1, a move to 0 looks the same as Reddit's reset; after a second it is the
+              // person's (one step of the keyboard's cursor control or a handle drag).
+              if(rsMem.pos===1&&mode!=='fresh'&&now-rsInputAt>=1000)return false;
+              var v=el.value||'';
+              if(v!==rsMem.val||rsMem.pos<=0||rsMem.pos>v.length)return false;
+              if(el.selectionStart!==0||el.selectionEnd!==0)return false;
+              try{el.setSelectionRange(rsMem.pos,rsMem.pos);}catch(e){return false;}
+              return true;
+            };
+            var rsCheckActive=function(){var el=rsDeep();if(rsIsField(el))rsRepair(el,'');};
+            var rsLoop=function(){
+              if(rsLoopOn)return;
+              rsLoopOn=true;
+              var tick=function(){
+                rsCheckActive();
+                if(rsNow()-rsInputAt<2500){nFrame(tick);}else{rsLoopOn=false;}
               };
-              nMicro(restore);
-              nLater(restore,0);
+              nFrame(tick);
             };
-            document.addEventListener('beforeinput',function(ev){
-              var el=rsSearchInput(ev);
+            var rsWatch=function(el){
+              if(!el||rsWatched.has(el))return false;
+              rsWatched.add(el);
+              // selectionchange inside a shadow root is fired on the input, not on document.
+              el.addEventListener('selectionchange',function(){
+                if(rsComposing||el!==rsDeep())return;
+                if(rsRepair(el,''))return;
+                var v=el.value||'';
+                if(rsMem&&v===rsMem.val&&typeof el.selectionStart==='number'&&el.selectionStart>0&&el.selectionStart!==rsMem.pos){
+                  rsMem.pos=el.selectionStart;rsMem.fromEdit=false;
+                }else if(rsNow()-rsTouchAt<400){rsRemember(el);if(rsMem)rsMem.fromEdit=false;}
+              });
+              return true;
+            };
+            var rsTouched=function(){
+              rsTouchAt=rsNow();
+              nLater(function(){var el=rsDeep();if(rsIsField(el)&&!rsComposing){rsRemember(el);if(rsMem)rsMem.fromEdit=false;}},60);
+            };
+            document.addEventListener('touchstart',rsTouched,{capture:true,passive:true});
+            document.addEventListener('touchend',rsTouched,{capture:true,passive:true});
+            document.addEventListener('click',rsTouched,true);
+            document.addEventListener('keydown',function(ev){
+              var k=ev.key;
+              if(k==='ArrowLeft'||k==='ArrowRight'||k==='ArrowUp'||k==='ArrowDown'||k==='Home'||k==='End')rsTouched();
+            },true);
+            document.addEventListener('focusin',function(ev){
+              nLater(function(){
+                var el=rsDeep();
+                if(!rsIsField(el))return;
+                rsRepair(el,rsWatch(el)?'fresh':'');
+              },0);
+            },true);
+            document.addEventListener('selectionchange',function(){if(rsLoopOn&&!rsComposing)rsCheckActive();},true);
+            document.addEventListener('compositionstart',function(ev){
+              var el=rsField(ev);
+              // compositionstart comes before the word goes in at the caret, so a reset is undone
+              // here (the backstop) and the word starts where the person was typing.
+              if(el&&!rsComposing){rsWatch(el);rsRepair(el,'backstop');}
+              rsCompStart=el&&typeof el.selectionStart==='number'?el.selectionStart:-1;
+              rsComposing=true;
+            },true);
+            document.addEventListener('compositionend',function(ev){
+              rsComposing=false;
+              var el=rsField(ev);
               if(!el)return;
-              if(ev.inputType==='insertText'||ev.inputType==='insertCompositionText'){
-                var prevVal=el.value||'';
-                var prevSel=typeof el.selectionStart==='number'?el.selectionStart:prevVal.length;
-                var insLen=typeof ev.data==='string'&&ev.data.length>0?ev.data.length:1;
-                rsState.set(el,{prevVal:prevVal,prevSel:prevSel,insLen:insLen,active:true});
+              var start=rsCompStart,data=typeof ev.data==='string'?ev.data:'';
+              rsCompStart=-1;
+              nLater(function(){
+                if(rsComposing)return;
+                var v=el.value||'';
+                // A reset during the word left the caret at 0: it goes back to the caret the word
+                // last had (the composing input recorded it), else after the composed word when the
+                // word went in further along. A cancelled word changes nothing.
+                var memAt=rsMem&&rsMem.fromEdit&&rsMem.val===v&&rsMem.pos>0?rsMem.pos:-1;
+                if(el===rsDeep()&&(memAt>0||(start>0&&data.length>0))&&el.selectionStart===0&&el.selectionEnd===0&&rsNow()-rsTouchAt>=400){
+                  var at=memAt>0?memAt:Math.min(start+data.length,v.length);
+                  try{el.setSelectionRange(at,at);}catch(e){}
+                }
+                rsRemember(el);
+                rsInputAt=rsNow();
+                rsLoop();
+              },0);
+            },true);
+            document.addEventListener('beforeinput',function(ev){
+              var el=rsField(ev);
+              if(!el)return;
+              rsWatch(el);
+              var moved=!ev.isComposing&&!rsComposing&&rsRepair(el,'backstop');
+              if(ev.inputType==='insertText'&&!ev.isComposing&&!rsComposing&&typeof el.selectionStart==='number'){
+                rsPre={val:el.value||'',start:el.selectionStart,end:el.selectionEnd,moved:moved};
               }else{
-                rsState.delete(el);
+                rsPre=null;
               }
             },true);
             document.addEventListener('input',function(ev){
-              var el=rsSearchInput(ev);
+              var el=rsField(ev);
               if(!el)return;
-              var st=rsState.get(el);
-              if(!st||!st.active)return;
-              st.active=false;
-              var val=el.value||'';
-              if(val.length<=st.prevVal.length)return;
-              var delta=val.length-st.prevVal.length;
-              var expected=st.prevSel+Math.max(st.insLen,delta);
-              if(expected>val.length)expected=val.length;
-              rsFixCaret(el,expected);
-            },true);
-            document.addEventListener('compositionend',function(ev){
-              var el=rsSearchInput(ev);
-              if(!el)return;
-              var val=el.value||'';
-              if(val.length>0&&typeof el.selectionStart==='number'&&el.selectionStart===0&&el.selectionEnd===0){
-                rsFixCaret(el,val.length);
+              var pre=rsPre;
+              rsPre=null;
+              var composing=ev.isComposing||rsComposing;
+              // Last resort, before Reddit's own listeners see the edit: the letter went in at 0
+              // although the caret was further along, so it is put where the caret was.
+              if(pre&&!composing&&ev.inputType==='insertText'&&typeof ev.data==='string'&&ev.data.length>0&&pre.start>0&&rsNow()-rsTouchAt>=400){
+                var v=el.value||'';
+                var want=pre.val.slice(0,pre.start)+ev.data+pre.val.slice(pre.end);
+                var at=pre.start+ev.data.length;
+                if(v!==want&&v===ev.data+pre.val){
+                  try{el.value=want;el.setSelectionRange(at,at);}catch(e){}
+                }else if(v===want&&el.selectionStart!==at){
+                  // The letter went in at the right place but the caret did not follow it (the
+                  // keyboard's commit moves it from where it read it before beforeinput, or the
+                  // letter went in at 0 next to the same letter), so it is put after the letter.
+                  try{el.setSelectionRange(at,at);}catch(e){}
+                }
               }
+              rsInputAt=rsNow();
+              if(!composing)rsRemember(el);
+              else if(typeof el.selectionStart==='number'&&el.selectionStart>0)rsRemember(el);
+              nMicro(function(){rsRepair(el,'');});
+              nLater(function(){rsRepair(el,'');},0);
+              rsLoop();
             },true);
             """.trimIndent(),
         baseJs =
@@ -1791,7 +1889,7 @@ internal const val ENGINE_TOUCH_LOST_MS: Int = 2500
  * events after that come from the page itself and no longer hold a scan back, so a page that keeps
  * scrolling on its own is still scanned.
  */
-internal const val ENGINE_FLING_MAX_MS: Int = 3000
+internal const val ENGINE_FLING_MAX_MS: Int = 5000
 
 /**
  * Once pull-to-refresh is off (the page is scrolled down), the way back to the top is checked only
@@ -1834,6 +1932,8 @@ private val ENGINE_JS =
       // Hides that wait for their element to leave the screen (see hide below). They already count
       // as hidden for every scan; the set is bounded and drops an element once it is disconnected.
       var pendingHides=new Set();
+      // Blanked elements above the screen (see hideNow), removed once they are below it.
+      var blankedAbove=new Set();
       // Whether each waiting element may be a whole post, for the safety check run again before it hides.
       var pendingAllow=new WeakMap();
       try{
@@ -2033,7 +2133,7 @@ private val ENGINE_JS =
         ['touchstart','touchmove','touchend','touchcancel'].forEach(function(t){nListen.call(window,t,markTouch,{capture:true,passive:true});});
         nListen.call(window,'wheel',markWheel,{capture:true,passive:true});
         // A hide waiting for its element to leave the screen gets a scan once scrolling pauses.
-        nListen.call(window,'scroll',function(){if(pendingHides.size)schedule();},{capture:true,passive:true});
+        nListen.call(window,'scroll',function(){if(pendingHides.size||blankedAbove.size)schedule();},{capture:true,passive:true});
         window.addEventListener('focusout',function(){schedule();},{capture:true,passive:true});
         // :has() is left out where the WebView cannot parse it, so a click never throws into the
         // page's error reporters.
@@ -2157,13 +2257,41 @@ private val ENGINE_JS =
         if(r.bottom<=0||r.top>=vh)return false;
         return !inLayer(e);
       };
+      // Once the person has scrolled, an element that is fully above the screen (or, on X, above
+      // its bottom) keeps its height and is only blanked: display:none above scrollTop shrinks the
+      // content, so scroll anchoring would relayout at the moment the scroll comes to rest. Below
+      // the screen and before the first touch it is still removed. A blanked element is removed
+      // later, once scrolling back up has left it fully below the screen (see flushPending).
       var hideNow=function(e){
         pendingHides.delete(e);
+        try{
+          var moved=touchedPath===(location.pathname||'')||(window.scrollY||0)>40;
+          var r=moved?e.getBoundingClientRect():null;
+          if(r&&r.width>0&&r.height>0&&!inLayer(e)){
+            var vh=window.innerHeight||document.documentElement.clientHeight||0;
+            if(isVirtualized&&cellSel){
+              if(r.top<vh){blankBox(e);return;}
+            }else if(r.bottom<=0&&blankedAbove.size<$ENGINE_PENDING_HIDES_MAX){
+              blankBox(e);
+              blankedAbove.add(e);
+              return;
+            }
+          }
+        }catch(x){}
         e.style.setProperty('display','none','important');
       };
       // Hides the waiting elements that have left the screen; a disconnected one is dropped. Every
       // position is read before anything is hidden, so the flush forces layout only once.
       var flushPending=function(){
+        if(blankedAbove.size){
+          var vhB=window.innerHeight||document.documentElement.clientHeight||0;
+          var below=[];
+          blankedAbove.forEach(function(e){
+            if(!e.isConnected){blankedAbove.delete(e);return;}
+            try{if(e.getBoundingClientRect().top>=vhB)below.push(e);}catch(x){}
+          });
+          below.forEach(function(e){blankedAbove.delete(e);e.style.setProperty('display','none','important');});
+        }
         if(!pendingHides.size)return;
         var gone=[];
         pendingHides.forEach(function(e){
@@ -2466,6 +2594,13 @@ private val ENGINE_JS =
         if(timer)return;
         // A tab in the background does no work; one catch-up scan runs when it is shown again.
         if(document.hidden)return;
+        // On X a scan's own changes (and the cells X mounts after a stop) would set off scan after
+        // scan, so mutations within 1500 ms of a scan wait for that window to pass, unless a new
+        // touch has come since.
+        if(isVirtualized&&records&&records.length&&lastInput<=lastScan){
+          var sinceLast=Date.now()-lastScan;
+          if(sinceLast<1500){timer=nLater(run,1500-sinceLast);return;}
+        }
         timer=nLater(run,320);
       };
       // The first scans run at once and soon after load, unless a gesture is already under way:

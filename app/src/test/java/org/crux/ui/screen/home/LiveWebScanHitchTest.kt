@@ -201,7 +201,7 @@ class LiveWebScanHitchTest {
             )
             assertTrue(
                 "$site: while hides wait, scrolling schedules the scan that flushes them once it pauses",
-                js.contains("nListen.call(window,'scroll',function(){if(pendingHides.size)schedule();},{capture:true,passive:true});"),
+                js.contains("nListen.call(window,'scroll',function(){if(pendingHides.size||blankedAbove.size)schedule();},{capture:true,passive:true});"),
             )
             assertTrue("$site", js.contains("var pendingHides=new Set();"))
             val kept = between(js, "if(keepTab){", "hiddenEls.delete(w);")

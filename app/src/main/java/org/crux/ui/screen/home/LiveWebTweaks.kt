@@ -219,13 +219,25 @@ internal fun tapToPlayScript(): String =
         window.addEventListener('touchend',function(ev){if(!moved)markTap(ev);},{capture:true,passive:true});
         window.addEventListener('click',markTap,{capture:true,passive:true});
         window.addEventListener('keydown',markTap,{capture:true,passive:true});
+        // Videos already refused once: a repeat play() from the page's own retry gets the same
+        // rejected promise with no pause() or attribute write, so a stopped feed stays quiet.
+        var refused=new WeakMap();
+        var refuse=function(v){
+          var rp=refused.get(v);
+          if(rp)return rp;
+          try{v.autoplay=false;v.preload='none';if(!v.paused)v.pause();}catch(e){}
+          rp=Promise.reject(new DOMException('Playback requires user interaction','NotAllowedError'));
+          try{rp.catch(function(){});}catch(e){}
+          refused.set(v,rp);
+          return rp;
+        };
         proto.play=function(){
           if(this&&this.tagName==='VIDEO'&&!allowed.has(this)){
             if(Date.now()-lastTap<3000){
               allowed.add(this);
+              refused.delete(this);
             }else{
-              try{this.autoplay=false;this.pause();}catch(e){}
-              return Promise.reject(new DOMException('Playback requires user interaction','NotAllowedError'));
+              return refuse(this);
             }
           }
           return origPlay.apply(this,arguments);
@@ -233,7 +245,8 @@ internal fun tapToPlayScript(): String =
         document.addEventListener('play',function(ev){
           var v=ev&&ev.target;
           if(!v||v.tagName!=='VIDEO'||allowed.has(v))return;
-          if(Date.now()-lastTap<3000){allowed.add(v);return;}
+          if(Date.now()-lastTap<3000){allowed.add(v);refused.delete(v);return;}
+          if(v.paused)return;
           try{v.autoplay=false;v.pause();}catch(e){}
         },true);
       }catch(e){}
