@@ -6,16 +6,23 @@
 
 <p align="center">
   <strong>Every feed you follow. One calm place.</strong><br>
-  Separate web tabs for social networks (Instagram, X, LinkedIn, Reddit, mastodon.social) and a native RSS reader.
+  A private Android app for Instagram, X (Twitter), Reddit, LinkedIn and Mastodon, each in its own sandboxed tab, plus a native RSS reader.<br>
+  Hide Reels, trends and promoted posts. No account, no ads, no Crux telemetry.
 </p>
 
 <p align="center">
+  <a href="https://github.com/tejalogs/crux/releases/latest/download/app-release.apk"><img src="https://img.shields.io/badge/Download-APK-brightgreen?logo=android&logoColor=white" alt="Download the latest APK" /></a>
+  <a href="https://github.com/tejalogs/crux/releases/latest"><img src="https://img.shields.io/github/v/release/tejalogs/crux?color=7952b3&logo=github&logoColor=white&label=Release" alt="Latest release" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-AGPL%20v3-blue.svg" alt="License: AGPL v3" /></a>
   <img src="https://img.shields.io/badge/Platform-Android%208.0+-3DDC84?logo=android&logoColor=white" alt="Android 8.0+" />
-  <a href="https://github.com/tejalogs/crux/releases/latest"><img src="https://img.shields.io/badge/Release-v2.0.14-7952b3?logo=github&logoColor=white" alt="Latest Release" /></a>
-  <a href="https://github.com/tejalogs/crux/releases/latest"><img src="https://img.shields.io/badge/Download-APK-brightgreen?logo=android&logoColor=white" alt="Download APK" /></a>
   <img src="https://img.shields.io/badge/Crux%20telemetry-none-success" alt="No Crux telemetry" />
 </p>
+
+<p align="center">
+  <a href="https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/tejalogs/crux"><img src="https://raw.githubusercontent.com/ImranR98/Obtainium/main/assets/graphics/badge_obtainium.png" height="54" alt="Get it on Obtainium" /></a>
+</p>
+
+<p align="center"><sub>Crux is an independent project. It is not affiliated with or endorsed by Meta, X Corp., Reddit, LinkedIn or Mastodon.</sub></p>
 
 ---
 
@@ -60,7 +67,9 @@ Crux supports **Android 8.0 (API 26)** and newer.
 
 ### Official Downloads
 Directly download the signed APK:
-👉 **[Download Crux v2.0.14 APK](https://github.com/tejalogs/crux/releases/tag/v2.0.14)** (~29.9 MB)
+👉 **[Download the latest Crux APK](https://github.com/tejalogs/crux/releases/latest/download/app-release.apk)** ([all releases](https://github.com/tejalogs/crux/releases))
+
+To get updates automatically, add Crux to [Obtainium](https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/tejalogs/crux) (it watches this repo's GitHub releases). Crux also checks GitHub for a new version itself; you can turn that off in Settings > About.
 
 Verify a download: every release ships a `SHA256SUMS` file and a GitHub build-provenance attestation, and the APK is signed with this certificate:
 `SHA-256 57:2E:CC:66:D3:0C:C3:56:F7:AF:0A:BE:5B:9B:D9:18:3E:F4:17:B4:1E:D1:9B:18:AF:7D:E6:9F:4D:98:1C:7C`
@@ -106,8 +115,8 @@ For full details, read [docs/PRIVACY.md](docs/PRIVACY.md). Key architecture guar
 ```
 
 Binary outputs:
-- Release APK: `app/build/outputs/apk/release/app-release.apk`
-- Debug APK: `app/build/outputs/apk/debug/app-debug.apk`
+- Release APK: `app/build/outputs/apk/release/app-release.apk` (`app-release-unsigned.apk`, which will not install, unless `signing.properties` is set up)
+- Debug APK: `app/build/outputs/apk/debug/app-debug.apk`, the one to install for testing
 
 ---
 

@@ -52,8 +52,8 @@ class OpenSourceLibrariesTest {
     }
 
     @Test
-    fun swiperGetsItsCheckedLicenseWhenThePomDeclaresNone() {
-        val json = """{"libraries":[{"uniqueId":"com.github.tlaster:swiper","name":"swiper","licenses":[]}]}"""
-        assertEquals(listOf("MIT License"), parseOpenSourceLibraries(json).single().licenses)
+    fun aLibraryWithNoDeclaredLicenseShowsNoneUnlessCheckedByHand() {
+        val json = """{"libraries":[{"uniqueId":"com.example:nolicense","name":"nolicense","licenses":[]}]}"""
+        assertEquals(emptyList<String>(), parseOpenSourceLibraries(json).single().licenses)
     }
 }

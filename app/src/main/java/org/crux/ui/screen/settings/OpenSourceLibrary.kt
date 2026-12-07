@@ -19,11 +19,11 @@ internal data class OpenSourceLibrary(
 )
 
 /**
- * Licenses for libraries whose published POM declares none, checked against the upstream repository
- * (GitHub reports Tlaster/Swiper as MIT) and used only when the generated data lists no license.
+ * Licenses for libraries whose published POM declares none, checked by hand against the upstream
+ * repository and used only when the generated data lists no license. Empty while every library
+ * declares its own.
  */
-internal val UNDECLARED_LICENSE_OVERRIDES: Map<String, String> =
-    mapOf("com.github.tlaster:swiper" to "MIT License")
+internal val UNDECLARED_LICENSE_OVERRIDES: Map<String, String> = emptyMap()
 
 /**
  * Reads the `aboutlibraries.json` generated at build time (res/raw). Unknown or malformed entries

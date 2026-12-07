@@ -33,6 +33,16 @@ Updated 28 Nov 2026. App ID `org.crux.social`, version 1.0.16 (versionCode 17), 
 - [x] Forked `fdroid/fdroiddata` to `tejalogs/fdroiddata`
 - [x] Created branch `org.crux.social` with `metadata/org.crux.social.yml`
 - [x] Opened Merge Request: **https://gitlab.com/fdroid/fdroiddata/-/merge_requests/56349**
+- [ ] **Closed on 2026-11-08 by linsui (F-Droid), not merged.** The reasons given:
+  1. The merge request template was not followed.
+  2. The app had not been maintained for more than 3 months (inclusion policy). The first release was v1.0.0 on 2026-11-08, so the earliest new request is about **2027-02-08**.
+  3. "This app doesn't provide unique features." A new request has to say plainly what Crux does that others (Nora, Native Alpha, SlimSocial) do not: one app for five sites with a separate WebView profile per site, plus a native RSS/OPML reader with a paged view, and on-device writing help.
+
+### Before a new request (not before 2027-02-08)
+- Fill in fdroiddata's merge request template completely.
+- Add a `fdroid` build flavor without the GitHub update check and REQUEST_INSTALL_PACKAGES.
+- Update `docs/fdroid/org.crux.social.yml` to the current version, the flavor and NonFreeNet only.
+- Expect a question about LiteRT-LM's prebuilt native library; have a variant without on-device AI ready.
 
 ---
 
@@ -42,7 +52,7 @@ Updated 28 Nov 2026. App ID `org.crux.social`, version 1.0.16 (versionCode 17), 
 1. Rebuild, install on the phone, and check onboarding, the Privacy screen, X, Reddit and the reader.
 2. Run the full gate:
    ```bash
-   ./gradlew :app:assembleRelease :app:testDebugUnitTest :shared:jvmTest :feature:subscription:jvmTest :feature:agent:jvmTest :compose-ui:jvmTest
+   ./gradlew :app:assembleRelease :app:testDebugUnitTest
    ```
 3. Commit on `crux/live-web-and-reader` in logical chunks.
 4. Run a secret scan before pushing. Keep `signing.properties`, `local.properties` and keystores out of git.

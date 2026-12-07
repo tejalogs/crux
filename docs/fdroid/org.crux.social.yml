@@ -30,7 +30,7 @@ Builds:
 
 AntiFeatures:
   NonFreeNet:
-    en-US: Shows Instagram, X, LinkedIn and Reddit, which are proprietary network services, in WebViews; optional translation features can use third-party services.
+    en-US: Shows Instagram, X, LinkedIn and Reddit, which are proprietary network services, in WebViews.
 
 AutoUpdateMode: Version
 UpdateCheckMode: Tags

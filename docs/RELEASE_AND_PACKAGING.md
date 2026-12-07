@@ -4,7 +4,8 @@
 
 ```bash
 ./gradlew :app:assembleRelease
-# app/build/outputs/apk/release/app-release.apk
+# app/build/outputs/apk/release/app-release.apk with signing.properties,
+# app/build/outputs/apk/release/app-release-unsigned.apk without it
 ```
 
 The release build runs R8 minification and resource shrinking (`app/proguard-rules.pro`). `dependenciesInfo` is disabled so the APK carries no dependency metadata block, and no timestamps or git hashes are injected into the build.
@@ -15,12 +16,12 @@ The release build runs R8 minification and resource shrinking (`app/proguard-rul
 
 ## Signing
 
-Create `signing.properties` in the project root (`storeFile`, `storePassword`, `keyAlias`, `keyPassword`) to sign the release APK with your key. Without it the release build falls back to the debug keystore. F-Droid signs its own build.
+Create `signing.properties` in the project root (`storeFile`, `storePassword`, `keyAlias`, `keyPassword`) to sign the release APK with your key. Without it the release APK stays unsigned and will not install; use `./gradlew :app:assembleDebug` for a build you can install. CI also builds the release unsigned and signs it with apksigner in a separate step. F-Droid signs its own build.
 
 ## Cutting a release
 
 1. Bump `fdroid.properties` and add `fastlane/metadata/android/en-US/changelogs/<versionCode>.txt`.
-2. Run the tests: `./gradlew :app:testDebugUnitTest :shared:jvmTest :feature:subscription:jvmTest :feature:agent:jvmTest`.
+2. Run the tests: `./gradlew :app:testDebugUnitTest`.
 3. Tag `v<versionName>` and push the tag.
 4. Attach the signed APK to the GitHub release.
 

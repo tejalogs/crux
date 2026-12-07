@@ -1,0 +1,49 @@
+name: Bug report
+description: Something in Crux does not work as it should.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. Please do not paste passwords, cookies or session tokens, and crop screenshots so they show no private feeds, messages or other people's names.
+        Security problems go to the Security tab (Report a vulnerability), not here.
+  - type: input
+    id: version
+    attributes:
+      label: Crux version
+      description: Settings > About.
+      placeholder: "2.0.14"
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Phone, Android version and WebView version
+      placeholder: "Pixel 8, Android 16, WebView 143"
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Where does it happen?
+      options:
+        - Instagram tab
+        - X tab
+        - LinkedIn tab
+        - Reddit tab
+        - mastodon.social tab
+        - RSS reader
+        - On-device AI
+        - Settings or other
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: What happened, and how to make it happen again
+      placeholder: |
+        1. Open ...
+        2. Tap ...
+        3. Expected ..., but ...
+    validations:
+      required: true

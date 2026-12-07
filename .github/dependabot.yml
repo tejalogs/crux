@@ -7,7 +7,11 @@ updates:
     registries:
       - maven-google
       - gralde-plugin
-    open-pull-requests-limit: 20
+    open-pull-requests-limit: 5
+    ignore:
+      # LiteRT-LM stays on 0.19.1: newer versions pull in Play AI delivery and Play Services
+      # (the v2.0.8 startup crash). Change it by hand, with a device test, never by bot.
+      - dependency-name: "com.google.ai.edge.litertlm:litertlm-android"
 
 registries:
   maven-google:

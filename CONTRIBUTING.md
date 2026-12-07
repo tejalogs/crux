@@ -19,19 +19,21 @@ Crux uses [ktlint](https://github.com/pinterest/ktlint). Run `./gradlew ktlintFo
 
 ```bash
 ./gradlew :app:assembleDebug
-./gradlew :app:testDebugUnitTest :shared:jvmTest :feature:subscription:jvmTest :feature:agent:jvmTest
+./gradlew :app:testDebugUnitTest
 ```
 
 ## Project structure
 
-- `app`: the Android application (Jetpack Compose UI, WebView tabs, manifest).
-- `shared`: business logic, data sources, settings and presenters.
-- `compose-ui`: reusable Compose components.
-- `feature/subscription`: RSS sources and reader logic.
-- `feature/agent`: optional on-device or OpenAI-compatible assistant (off by default).
-- `feature/tab`: tab models and ordering.
-- `build-logic`: Gradle convention plugins.
+Crux is one Gradle module, `app`, plus convention plugins in `build-logic`. Inside `app/src/main/java/org/crux/`:
+
+- `ui`: Jetpack Compose screens, including the live web tabs (`ui/screen/home/LiveWeb*.kt`) and the page scripts they inject.
+- `rss`: the RSS and OPML reader.
+- `data`, `model`, `di`: settings, storage, models and dependency injection.
+- `update`: the GitHub release update check.
+- `common`: shared helpers.
+
+The optional writing help and summaries run only on the device (LiteRT-LM). Crux has no cloud AI.
 
 ## Free-software rules
 
-Crux is built for F-Droid. Do not add proprietary SDKs (Firebase, Google Play services, ML Kit, analytics, ad or crash reporting libraries), snapshot dependencies or binary blobs. `.github/scripts/check_fdroid_nonfoss_pr.sh` checks Gradle files against the F-Droid scanner signatures.
+Crux keeps to F-Droid's rules, so it can be listed there. Do not add proprietary SDKs (Firebase, Google Play services, ML Kit, analytics, ad or crash reporting libraries), snapshot dependencies or binary blobs. `.github/scripts/check_fdroid_nonfoss_pr.sh` checks Gradle files against the F-Droid scanner signatures.
