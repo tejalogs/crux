@@ -2,7 +2,6 @@ package org.crux.ui.screen.home
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
@@ -10,8 +9,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItemDefaults
@@ -101,37 +98,15 @@ internal fun TabSettingScreen(
                     BackButton(onBack = onBack)
                 },
                 actions = {
-                    Box {
-                        var showMenu by remember { mutableStateOf(false) }
-                        IconButton(
-                            onClick = {
-                                showMenu = true
-                            },
-                        ) {
-                            FAIcon(
-                                imageVector = FontAwesomeIcons.Solid.Plus,
-                                contentDescription = stringResource(id = R.string.tab_settings_add),
-                            )
-                        }
-                        DropdownMenu(
-                            expanded = showMenu,
-                            onDismissRequest = { showMenu = false },
-                        ) {
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.tab_settings_add_group)) },
-                                onClick = {
-                                    showMenu = false
-                                    toGroupConfig(null)
-                                },
-                            )
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.tab_settings_add_tab)) },
-                                onClick = {
-                                    showMenu = false
-                                    state.setAddTab(true)
-                                },
-                            )
-                        }
+                    IconButton(
+                        onClick = {
+                            state.setAddTab(true)
+                        },
+                    ) {
+                        FAIcon(
+                            imageVector = FontAwesomeIcons.Solid.Plus,
+                            contentDescription = stringResource(id = R.string.tab_settings_add),
+                        )
                     }
                 },
                 scrollBehavior = topAppBarScrollBehavior,
@@ -208,11 +183,8 @@ internal fun TabSettingScreen(
                     shapes = ListItemDefaults.segmentedShapes2(index, state.currentTabs.size),
                     deleteTab = { state.deleteTab(it) },
                     editTab = {
-                        if (it is UiGroupTimelineTabItem && !it.isSystemHomeMixedTimeline) {
-                            toGroupConfig(it)
-                        } else {
-                            state.setEditTab(it)
-                        }
+                        // Manual groups are flattened into their children, so every row is a plain tab.
+                        state.setEditTab(it)
                     },
                     reorderableLazyColumnState = reorderableLazyColumnState,
                     canSwipeToDelete = state.canSwipeToDelete,

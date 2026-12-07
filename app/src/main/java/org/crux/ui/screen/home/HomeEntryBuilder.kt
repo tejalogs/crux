@@ -110,9 +110,6 @@ internal fun EntryProviderScope<NavKey>.homeEntryBuilder(
             onBack = onBack,
             initialUrl = args.initialUrl,
             forSignIn = args.forSignIn,
-            onNavigateToRss = { rssUrl ->
-                navigate(Route.Rss.Create(initialUrl = rssUrl))
-            },
         )
     }
 

@@ -5,10 +5,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import org.crux.common.JSON
 import org.crux.data.network.ai.withLocalAiOnly
+import org.crux.data.privacy.PrivacySettingsRepository
 import org.crux.data.readinglist.ReadingListRepository
 import org.crux.data.repository.SettingsRepository
 import org.crux.di.koinInject
 import org.crux.rss.RssRepository
+import org.crux.ui.screen.home.LiveWebPrivacyStore
 
 public class ImportDataPresenter(
     private val json: String,
@@ -16,6 +18,7 @@ public class ImportDataPresenter(
     private val context: Context by koinInject()
     private val settingsRepository: SettingsRepository by koinInject()
     private val readingListRepository: ReadingListRepository by koinInject()
+    private val privacyRepository: PrivacySettingsRepository by koinInject()
 
     @Immutable
     public interface State {
@@ -27,6 +30,9 @@ public class ImportDataPresenter(
         object : State {
             override suspend fun import() {
                 val payload = JSON.decodeFromString(CruxBackupPayload.serializer(), json)
+                // Read the real local policy before changing anything: if it cannot be read, fail
+                // the import instead of merging onto defaults and overwriting the stored policy.
+                val localPrivacy = payload.privacy?.let { privacyRepository.loadOnceOrThrow() }
                 payload.appSettings?.let { imported ->
                     settingsRepository.updateAppSettings {
                         imported.copy(aiConfig = imported.aiConfig.withLocalAiOnly())
@@ -37,6 +43,12 @@ public class ImportDataPresenter(
                 }
                 payload.tabSettingsV2?.let { tabs ->
                     settingsRepository.updateTabSettingsV2 { tabs }
+                }
+                payload.privacy?.let { backup ->
+                    privacyRepository.update(requireNotNull(localPrivacy).mergedWith(backup))
+                }
+                payload.webPrivacy?.let { backup ->
+                    LiveWebPrivacyStore.get(context).update { it.mergedWith(backup) }
                 }
                 payload.opmlXml?.takeIf { it.isNotBlank() }?.let { opml ->
                     RssRepository.get(context).importOpml(opml)

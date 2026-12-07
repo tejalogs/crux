@@ -354,6 +354,34 @@ internal class RssDatabase(
         writableDatabase.update("rss_articles", cv, "id = ?", arrayOf(articleId))
     }
 
+    /** Sets is_read for [ids] in one transaction; returns the ids whose value actually changed. */
+    fun markArticlesRead(
+        ids: Collection<String>,
+        isRead: Boolean,
+    ): List<String> {
+        val distinct = ids.distinct()
+        if (distinct.isEmpty()) return emptyList()
+        val target = if (isRead) 1 else 0
+        val changed = ArrayList<String>()
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            distinct.chunked(MAX_SQL_VARIABLES_PER_QUERY).forEach { chunk ->
+                val marks = chunk.joinToString(",") { "?" }
+                db.rawQuery(
+                    "SELECT id FROM rss_articles WHERE is_read != ? AND id IN ($marks)",
+                    arrayOf(target.toString()) + chunk.toTypedArray(),
+                ).use { c -> while (c.moveToNext()) changed.add(c.getString(0)) }
+                val cv = ContentValues().apply { put("is_read", target) }
+                db.update("rss_articles", cv, "id IN ($marks)", chunk.toTypedArray())
+            }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+        return changed
+    }
+
     fun markLinkRead(link: String) {
         val cv = ContentValues().apply { put("is_read", 1) }
         writableDatabase.update("rss_articles", cv, "link = ?", arrayOf(link))
@@ -401,6 +429,18 @@ internal class RssDatabase(
             null,
         )
     }
+
+    /** Unread articles in the whole database (or one feed): the exact scope [markAllRead] changes. */
+    fun countUnread(feedId: Long? = null): Long =
+        readableDatabase
+            .rawQuery(
+                if (feedId != null) {
+                    "SELECT COUNT(*) FROM rss_articles WHERE is_read = 0 AND feed_id = ?"
+                } else {
+                    "SELECT COUNT(*) FROM rss_articles WHERE is_read = 0"
+                },
+                feedId?.let { arrayOf(it.toString()) },
+            ).use { c -> if (c.moveToFirst()) c.getLong(0) else 0L }
 
     /** Number of articles that currently hold saved full-text, byline or site name. */
     fun countCachedArticles(): Long =
@@ -479,7 +519,8 @@ internal class RssDatabase(
 /**
  * One-time migration from Crux v1's legacy Room3 `app.db` (`DbRssSources`) into [RssDatabase],
  * so existing users upgrading from v1.0.16 keep every subscribed RSS feed automatically.
- * Brand-new installs with no legacy feeds receive [CuratedRssDirectory.starterFeeds].
+ * Brand-new installs start with an empty library: onboarding adds the user's chosen starter feeds,
+ * so a fresh install is never mistaken for a returning user.
  */
 internal object LegacyRssMigrator {
     private const val PREFS_NAME = "crux_rss_meta"
@@ -493,17 +534,7 @@ internal object LegacyRssMigrator {
         val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         if (prefs.getBoolean(KEY_INITIALIZED, false)) return
 
-        val imported = importLegacyFeeds(context, db)
-        if (imported == 0 && db.getAllFeeds().isEmpty()) {
-            CuratedRssDirectory.starterFeeds.forEach { feed ->
-                db.upsertFeed(
-                    url = feed.url,
-                    title = feed.title,
-                    category = feed.category,
-                    displayMode = feed.displayMode,
-                )
-            }
-        }
+        importLegacyFeeds(context, db)
         prefs.edit { putBoolean(KEY_INITIALIZED, true) }
     }
 
@@ -550,3 +581,6 @@ internal object LegacyRssMigrator {
         return count
     }
 }
+
+/** SQLite default variable limit is 999; stay below it. */
+private const val MAX_SQL_VARIABLES_PER_QUERY = 900

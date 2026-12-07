@@ -8,7 +8,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
@@ -18,7 +17,6 @@ import compose.icons.FontAwesomeIcons
 import compose.icons.fontawesomeicons.Solid
 import compose.icons.fontawesomeicons.solid.Pen
 import compose.icons.fontawesomeicons.solid.RotateRight
-import kotlinx.coroutines.launch
 import org.crux.R
 import org.crux.rss.RssRepository
 import org.crux.ui.component.BackButton
@@ -41,7 +39,6 @@ internal fun RssTimelineScreen(
     val repo = remember(context) { RssRepository.get(context) }
     val feeds by repo.feeds.collectAsState()
     val syncStatus by repo.syncStatus.collectAsState()
-    val scope = rememberCoroutineScope()
     val feed = remember(feeds, id, url) {
         feeds.firstOrNull { it.id == id.toLong() } ?: feeds.firstOrNull { it.url.equals(url, ignoreCase = true) }
     }
@@ -63,7 +60,7 @@ internal fun RssTimelineScreen(
                     if (feed != null) {
                         IconButton(
                             enabled = !syncStatus.syncing,
-                            onClick = { scope.launch { repo.syncFeed(feed.id) } },
+                            onClick = { repo.requestSyncFeed(feed.id) },
                         ) {
                             FAIcon(
                                 FontAwesomeIcons.Solid.RotateRight,

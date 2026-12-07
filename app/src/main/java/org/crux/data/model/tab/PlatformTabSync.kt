@@ -58,9 +58,11 @@ internal fun allRssTabItem(): UiSourceTimelineTabItem {
 }
 
 /**
- * Makes the home pills match [enabled] platforms.
+ * Makes the home pills match [enabledPlatforms].
  *
- *  - A disabled platform's pill (static or legacy) is removed.
+ *  - A disabled platform's pill (static or legacy) is removed. When [platformsToRemove] is given,
+ *    only the pills of those platforms are removed, so a pill the person added in tab settings for
+ *    a platform that is not in the platform list survives an unrelated platform change.
  *  - A legacy Instagram/LinkedIn account pill is replaced in place by the static one.
  *  - An enabled platform with no pill gets one appended, in platform order.
  *  - Everything else keeps its place, so the person's order and removals survive.
@@ -74,8 +76,9 @@ internal fun syncPlatformTabs(
     platforms: List<PlatformTab> = platformTabs(),
     addMissing: Boolean = true,
     platformsToAdd: Set<String> = if (addMissing) enabledPlatforms else emptySet(),
+    platformsToRemove: Set<String>? = null,
 ): List<UiTimelineTabItem> {
-    val migrated = current.mapNotNull { it.syncPlatform(enabledPlatforms, platforms) }.distinctBy { it.id }
+    val migrated = current.mapNotNull { it.syncPlatform(enabledPlatforms, platformsToRemove, platforms) }.distinctBy { it.id }
     if (!addMissing || platformsToAdd.isEmpty()) return migrated
     val present = migrated.flatMap { it.realIds() }.toSet()
     val missing =
@@ -85,8 +88,46 @@ internal fun syncPlatformTabs(
     return migrated + missing
 }
 
+/** The platforms whose pill is present in [tabs], including inside groups. */
+internal fun platformsOwningTabs(
+    tabs: List<UiTimelineTabItem>,
+    platforms: List<PlatformTab> = platformTabs(),
+): Set<String> {
+    val ids = tabs.flatMap { it.realIds() }
+    return platforms.filter { p -> ids.any { p.owns(it) } }.map { it.platform }.toSet()
+}
+
+/**
+ * [stored] platform names plus the platforms whose pill is in [tabs], in platform order. Platforms
+ * already stored stay (including names no pill owns), so this only ever adds.
+ */
+internal fun withOwnedPlatforms(
+    stored: List<String>,
+    tabs: List<UiTimelineTabItem>,
+    platforms: List<PlatformTab> = platformTabs(),
+): List<String> {
+    val owned = platformsOwningTabs(tabs, platforms)
+    val known = platforms.map { it.platform }
+    return known.filter { it in stored || it in owned } + stored.filter { it !in known }
+}
+
+/**
+ * Replaces each manual (non-system) group by its tabs, deduplicated by id. Crux cannot render a
+ * merged group, so existing groups are shown as their children instead.
+ */
+internal fun flattenManualGroups(tabs: List<UiTimelineTabItem>): List<UiTimelineTabItem> =
+    tabs
+        .flatMap { tab ->
+            if (tab is UiGroupTimelineTabItem && !tab.isSystemHomeMixedTimeline) {
+                flattenManualGroups(tab.children)
+            } else {
+                listOf(tab)
+            }
+        }.distinctBy { it.id }
+
 private fun UiTimelineTabItem.syncPlatform(
     enabledPlatforms: Set<String>,
+    platformsToRemove: Set<String>?,
     platforms: List<PlatformTab>,
 ): UiTimelineTabItem? =
     when (this) {
@@ -94,7 +135,7 @@ private fun UiTimelineTabItem.syncPlatform(
             val owner = platforms.firstOrNull { it.owns(id) }
             when {
                 owner == null -> this
-                owner.platform !in enabledPlatforms -> null
+                (if (platformsToRemove != null) owner.platform in platformsToRemove else owner.platform !in enabledPlatforms) -> null
                 owner.tab.id == id -> this
                 else -> owner.tab
             }
@@ -106,7 +147,7 @@ private fun UiTimelineTabItem.syncPlatform(
                 // nothing. Each platform has its own pill instead.
                 null
             } else {
-                val children = children.mapNotNull { it.syncPlatform(enabledPlatforms, platforms) }.distinctBy { it.id }
+                val children = children.mapNotNull { it.syncPlatform(enabledPlatforms, platformsToRemove, platforms) }.distinctBy { it.id }
                 when {
                     children.isEmpty() -> {
                         null

@@ -170,4 +170,48 @@ class RssDatabaseTest {
         )
         assertNull(nativeRssTabTargetForId("web.x:home"))
     }
+
+    @Test
+    fun markArticlesReadBatchesAndReportsOnlyChangedIds() {
+        val feedId = db.upsertFeed(url = "https://batch.example.org/feed", title = "Batch")
+        val items =
+            (1..5).map {
+                ParsedArticle(
+                    externalId = "b$it",
+                    title = "T$it",
+                    link = "https://batch.example.org/$it",
+                    author = null,
+                    summaryHtml = "",
+                    snippet = "",
+                    imageUrl = null,
+                    publishedAt = it.toLong(),
+                )
+            }
+        db.upsertArticles(feedId, items, fetchedAt = 1L)
+        val ids = db.getRecentArticles().map { it.id }
+        assertEquals(5, ids.size)
+
+        db.markArticleRead(ids.first(), true)
+        val changed = db.markArticlesRead(ids + ids.first() + "missing", true)
+        assertEquals(ids.drop(1).toSet(), changed.toSet())
+        assertEquals(0, db.getAllFeeds().first().unreadCount)
+
+        assertTrue(db.markArticlesRead(ids, true).isEmpty())
+        assertTrue(db.markArticlesRead(emptyList(), true).isEmpty())
+        assertEquals(ids.toSet(), db.markArticlesRead(ids, false).toSet())
+        assertEquals(5, db.getAllFeeds().first().unreadCount)
+    }
+
+    @Test
+    fun markArticlesReadHandlesMoreIdsThanSqlVariableLimit() {
+        val feedId = db.upsertFeed(url = "https://big.example.org/feed", title = "Big")
+        val items =
+            (1..120).map {
+                ParsedArticle("g$it", "T$it", "https://big.example.org/$it", null, "", "", null, it.toLong())
+            }
+        db.upsertArticles(feedId, items, fetchedAt = 1L)
+        val ids = db.getRecentArticles(limit = 500).map { it.id }
+        val many = ids + (1..1500).map { "ghost-$it" }
+        assertEquals(ids.size, db.markArticlesRead(many, true).size)
+    }
 }

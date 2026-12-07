@@ -37,11 +37,13 @@ import org.crux.data.model.tab.TimelineSlotContent
 import org.crux.data.model.tab.TimelineSpecIds
 import org.crux.data.model.tab.UiTimelineTabItem
 import org.crux.data.model.tab.findById
+import org.crux.data.model.tab.flattenManualGroups
 import org.crux.data.model.tab.isSystemHomeMixedTimeline
 import org.crux.data.model.tab.migrateTabSettingsV1ToV2
 import org.crux.data.model.tab.platformTabs
 import org.crux.data.model.tab.pruneStaleSlots
 import org.crux.data.model.tab.syncPlatformTabs
+import org.crux.data.model.tab.withOwnedPlatforms
 import org.crux.data.model.tab.toUiTimelineTabItem
 import org.crux.data.model.tab.withSystemHomeMixedTimelineEnabled
 import org.koin.core.annotation.Single
@@ -177,9 +179,12 @@ public class SettingsRepository internal constructor(
                     pruneStaleSlots(settings.homeSlots, timelineResolver::hasSpec)
                         .map { timelineResolver.toTabItem(it) }
 //                        .filter { it.enabled }
-                tabs.withSystemHomeMixedTimelineEnabled(
-                    enabled = tabs.any { it.isSystemHomeMixedTimeline },
-                )
+                // Crux can't show a merged group, so a manual group is shown as its tabs.
+                flattenManualGroups(tabs).let {
+                    it.withSystemHomeMixedTimelineEnabled(
+                        enabled = it.any { tab -> tab.isSystemHomeMixedTimeline },
+                    )
+                }
             }
     }
 
@@ -204,7 +209,18 @@ public class SettingsRepository internal constructor(
         }
     }
 
-    internal suspend fun replaceHomeTimelineTabs(tabs: List<UiTimelineTabItem>) {
+    /**
+     * Saves [tabs] as the home pills. With [enableOwnedPlatforms] (what Tab settings wants) a platform
+     * whose pill is among [tabs] also joins `cruxPlatforms`, so Manage platforms agrees with the dock;
+     * the tab list itself is never rewritten here.
+     */
+    internal suspend fun replaceHomeTimelineTabs(
+        tabs: List<UiTimelineTabItem>,
+        enableOwnedPlatforms: Boolean = true,
+    ) {
+        if (enableOwnedPlatforms) {
+            updateAppSettings { copy(cruxPlatforms = withOwnedPlatforms(cruxPlatforms, tabs)) }
+        }
         updateTabSettingsV2 {
             val normalizedTabs =
                 tabs.withSystemHomeMixedTimelineEnabled(
@@ -255,11 +271,11 @@ public class SettingsRepository internal constructor(
         if (appSettings.first().redditTabAdded) {
             // Tabs added before the Reddit icon existed saved a globe.
             if (tabs.any { it.id == redditTab.id && it.icon != redditTab.icon }) {
-                replaceHomeTimelineTabs(tabs.map { if (it.id == redditTab.id) redditTab else it })
+                replaceHomeTimelineTabs(tabs.map { if (it.id == redditTab.id) redditTab else it }, enableOwnedPlatforms = false)
             }
             return
         }
-        replaceHomeTimelineTabs(tabs + redditTab)
+        replaceHomeTimelineTabs(tabs + redditTab, enableOwnedPlatforms = false)
         updateAppSettings { copy(redditTabAdded = true) }
     }
 
@@ -269,7 +285,7 @@ public class SettingsRepository internal constructor(
         val tabs = homeTimelineTabs.first()
         if (tabs.isEmpty()) return
         val kept = tabs.filterNot { tab -> xAccountKeys.any { tab.id.endsWith(":$it") } }
-        replaceHomeTimelineTabs(kept + LiveWebTimelineSpecs.xCandidate.toUiTimelineTabItem())
+        replaceHomeTimelineTabs(kept + LiveWebTimelineSpecs.xCandidate.toUiTimelineTabItem(), enableOwnedPlatforms = false)
         updateAppSettings { copy(xTabAdded = true) }
     }
 
@@ -281,6 +297,7 @@ public class SettingsRepository internal constructor(
     public suspend fun syncLiveWebTabs(
         enabledPlatforms: Set<String>,
         platformsToAdd: Set<String> = enabledPlatforms,
+        platformsToRemove: Set<String>? = null,
     ) {
         val tabs = homeTimelineTabs.first()
         val updated =
@@ -288,9 +305,10 @@ public class SettingsRepository internal constructor(
                 current = tabs,
                 enabledPlatforms = enabledPlatforms,
                 platformsToAdd = platformsToAdd,
+                platformsToRemove = platformsToRemove,
             )
         if (updated.map { it.id } != tabs.map { it.id }) {
-            replaceHomeTimelineTabs(updated)
+            replaceHomeTimelineTabs(updated, enableOwnedPlatforms = false)
         }
         updateAppSettings {
             copy(
@@ -311,9 +329,25 @@ public class SettingsRepository internal constructor(
      * choice does the same job.
      */
     public suspend fun ensureLiveWebTabsMigrated() {
+        val before = appSettings.first()
+        // Fresh installs (never migrated, never onboarded) have no user pills to reconcile.
+        if (!before.platformsReconciled && (before.onboardingCompleted || before.liveWebTabsMigrated)) {
+            // Once, before anything else (even a replayed welcome tour): a platform that owns a pill but is
+            // off in cruxPlatforms is switched on, so Manage platforms and onboarding agree with the dock.
+            val current = homeTimelineTabs.first()
+            updateAppSettings {
+                copy(cruxPlatforms = withOwnedPlatforms(cruxPlatforms, current), platformsReconciled = true)
+            }
+        }
         val settings = appSettings.first()
         if (!settings.onboardingCompleted) return
-        if (settings.liveWebTabsMigrated && settings.homeTabsNormalized && settings.rssFirstNormalized) return
+        if (settings.liveWebTabsMigrated &&
+            settings.homeTabsNormalized &&
+            settings.rssFirstNormalized &&
+            settings.platformsReconciled
+        ) {
+            return
+        }
         // Older installs can have the empty combined "Home" tab and no "All RSS" pill: give every
         // enabled platform its pill once, in place of the combined tab.
         val tabs = homeTimelineTabs.first()
@@ -332,9 +366,20 @@ public class SettingsRepository internal constructor(
             }
         }
         if (updated.map { it.id } != tabs.map { it.id }) {
-            replaceHomeTimelineTabs(updated)
+            replaceHomeTimelineTabs(updated, enableOwnedPlatforms = false)
         }
-        updateAppSettings { copy(liveWebTabsMigrated = true, homeTabsNormalized = true, rssFirstNormalized = true) }
+        // Once: a platform that owns a pill but is off in cruxPlatforms is switched on, so Manage
+        // platforms agrees with the dock on installs that already disagree.
+        updateAppSettings {
+            copy(
+                liveWebTabsMigrated = true,
+                homeTabsNormalized = true,
+                rssFirstNormalized = true,
+                platformsReconciled = true,
+                cruxPlatforms =
+                    if (platformsReconciled) cruxPlatforms else withOwnedPlatforms(cruxPlatforms, updated),
+            )
+        }
     }
 
     public suspend fun updateAppSettings(block: AppSettings.() -> AppSettings) {

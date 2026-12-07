@@ -35,6 +35,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
@@ -50,10 +51,12 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -162,11 +165,13 @@ internal fun OmniScribeBottomSheet(
     }
 
     // Editable standalone draft content
-    var editedText by remember(selectedFormat, currentResult) {
-        mutableStateOf(
-            if (selectedFormat == OmniScribeFormat.Micro) currentResult.microPost else currentResult.storyPost,
-        )
-    }
+    // What the user typed, kept per format so a format or style tap never silently drops it. The
+    // engine text shows whenever the user has not changed that format.
+    val userEdits = remember { mutableStateMapOf<OmniScribeFormat, String>() }
+    val engineText = if (selectedFormat == OmniScribeFormat.Micro) currentResult.microPost else currentResult.storyPost
+    val editedText = userEdits[selectedFormat] ?: engineText
+    // A style the user tapped while they have edits, waiting for them to confirm the replacement.
+    var pendingStyle by remember { mutableStateOf<OmniScribeStyle?>(null) }
 
     var selectedCarouselTemplate by remember { mutableStateOf(CarouselTemplate.ObsidianGold) }
 
@@ -271,7 +276,30 @@ internal fun OmniScribeBottomSheet(
                 ),
             )
         currentResult = res
-        editedText = if (selectedFormat == OmniScribeFormat.Micro) res.microPost else res.storyPost
+        // A new style rewrites both formats, so edits made against the old rewrite no longer apply.
+        userEdits.clear()
+    }
+
+    pendingStyle?.let { style ->
+        AlertDialog(
+            onDismissRequest = { pendingStyle = null },
+            title = { Text(text = stringResource(id = R.string.omni_scribe_replace_edits_title)) },
+            text = { Text(text = stringResource(id = R.string.omni_scribe_replace_edits_body)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        pendingStyle = null
+                        selectedStyle = style
+                        regenerate()
+                    },
+                ) { Text(text = stringResource(id = R.string.omni_scribe_replace_edits_confirm)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingStyle = null }) {
+                    Text(text = stringResource(id = R.string.action_cancel))
+                }
+            },
+        )
     }
 
     Column(
@@ -443,9 +471,15 @@ internal fun OmniScribeBottomSheet(
                             ),
                         modifier =
                             Modifier.clickable {
+                                // The chip already shown must not rewrite the text.
+                                if (isSelected) return@clickable
                                 haptic.perform(CruxHapticEvent.Confirm)
-                                selectedStyle = style
-                                regenerate()
+                                if (userEdits.isNotEmpty()) {
+                                    pendingStyle = style
+                                } else {
+                                    selectedStyle = style
+                                    regenerate()
+                                }
                             },
                     ) {
                         Row(
@@ -498,9 +532,10 @@ internal fun OmniScribeBottomSheet(
                         Modifier
                             .weight(1f)
                             .clickable {
+                                if (isSelected) return@clickable
                                 haptic.perform(CruxHapticEvent.SelectionChange)
+                                // Edits are kept per format and come back when the user returns.
                                 selectedFormat = format
-                                editedText = if (format == OmniScribeFormat.Micro) currentResult.microPost else currentResult.storyPost
                             },
                 ) {
                     Box(modifier = Modifier.padding(vertical = 10.dp), contentAlignment = Alignment.Center) {
@@ -535,7 +570,9 @@ internal fun OmniScribeBottomSheet(
 
             OutlinedTextField(
                 value = editedText,
-                onValueChange = { editedText = it },
+                onValueChange = { typed ->
+                    if (typed == engineText) userEdits.remove(selectedFormat) else userEdits[selectedFormat] = typed
+                },
                 modifier =
                     Modifier
                         .fillMaxWidth()
@@ -724,88 +761,12 @@ internal fun OmniScribeBottomSheet(
             )
         }
 
-        // 8. Primary Standalone Post & Share Action Row
-        Row(
+        // 8. Action rows: the primary button gets the full width so its whole label ("... and
+        // paste") always shows; Share and Composer split the row below it.
+        Column(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            // Native External Share Sheet Button (Text + 1080x1350 Carousel PNGs)
-            OutlinedButton(
-                onClick = {
-                    haptic.perform(CruxHapticEvent.Confirm)
-                    scope.launch {
-                        CarouselBitmapRenderer.shareDeckExternally(
-                            context = context,
-                            postText = editedText,
-                            deck = activeDeck,
-                            includeImages = attachCarouselToPost,
-                        )
-                    }
-                },
-                modifier = Modifier.heightIn(min = 48.dp),
-                shape = RoundedCornerShape(14.dp),
-            ) {
-                FAIcon(
-                    imageVector = FontAwesomeIcons.Solid.ShareNodes,
-                    contentDescription = null,
-                    modifier = Modifier.size(16.dp),
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(text = stringResource(id = R.string.omni_scribe_share), fontWeight = FontWeight.SemiBold)
-            }
-
-            // Open Standalone Composer with Rewritten Text + Rendered Carousel Slides Attached
-            FilledTonalButton(
-                onClick = {
-                    if (isOpeningComposer) return@FilledTonalButton
-                    haptic.perform(CruxHapticEvent.Confirm)
-                    isOpeningComposer = true
-                    scope.launch {
-                        val mediaUris =
-                            if (attachCarouselToPost) {
-                                runCatching {
-                                    CarouselBitmapRenderer
-                                        .renderDeckToFileUris(context, activeDeck)
-                                        .map { it.toString() }
-                                }.getOrDefault(emptyList())
-                            } else {
-                                emptyList()
-                            }
-                        isOpeningComposer = false
-                        onBack()
-                        navigate(
-                            Route.CruxCompose(initialText = editedText),
-                        )
-                    }
-                },
-                enabled = !isOpeningComposer && editedText.isNotBlank(),
-                modifier =
-                    Modifier
-                        .weight(1f)
-                        .heightIn(min = 48.dp),
-                shape = RoundedCornerShape(14.dp),
-            ) {
-                if (isOpeningComposer) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(16.dp),
-                        strokeWidth = 2.dp,
-                    )
-                } else {
-                    FAIcon(
-                        imageVector = FontAwesomeIcons.Solid.PenToSquare,
-                        contentDescription = null,
-                        modifier = Modifier.size(15.dp),
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = stringResource(id = R.string.omni_scribe_composer),
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                    )
-                }
-            }
-
             // Unified 1-Tap Broadcast & Cross-Post Action
             Button(
                 onClick = {
@@ -852,7 +813,7 @@ internal fun OmniScribeBottomSheet(
                         (crossPostPlan.hasApiTargets || crossPostPlan.hasWebTargets),
                 modifier =
                     Modifier
-                        .weight(1.15f)
+                        .fillMaxWidth()
                         .height(50.dp),
                 shape = RoundedCornerShape(14.dp),
                 colors =
@@ -890,7 +851,95 @@ internal fun OmniScribeBottomSheet(
                         text = crossPostActionLabel(crossPostPlan),
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                // Native External Share Sheet Button (Text + 1080x1350 Carousel PNGs)
+                OutlinedButton(
+                    onClick = {
+                        haptic.perform(CruxHapticEvent.Confirm)
+                        scope.launch {
+                            CarouselBitmapRenderer.shareDeckExternally(
+                                context = context,
+                                postText = editedText,
+                                deck = activeDeck,
+                                includeImages = attachCarouselToPost,
+                            )
+                        }
+                    },
+                    modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                    contentPadding = ButtonDefaults.ButtonWithIconContentPadding,
+                    shape = RoundedCornerShape(14.dp),
+                ) {
+                    FAIcon(
+                        imageVector = FontAwesomeIcons.Solid.ShareNodes,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(text = stringResource(id = R.string.omni_scribe_share), fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+                }
+
+
+                // Open Standalone Composer with Rewritten Text + Rendered Carousel Slides Attached
+                FilledTonalButton(
+                    onClick = {
+                        if (isOpeningComposer) return@FilledTonalButton
+                        haptic.perform(CruxHapticEvent.Confirm)
+                        isOpeningComposer = true
+                        scope.launch {
+                            val mediaUris =
+                                if (attachCarouselToPost) {
+                                    runCatching {
+                                        CarouselBitmapRenderer
+                                            .renderDeckToFileUris(context, activeDeck)
+                                            .map { it.toString() }
+                                    }.getOrDefault(emptyList())
+                                } else {
+                                    emptyList()
+                                }
+                            isOpeningComposer = false
+                            onBack()
+                            navigate(
+                                Route.CruxCompose(initialText = editedText),
+                            )
+                        }
+                    },
+                    enabled = !isOpeningComposer && editedText.isNotBlank(),
+                    modifier =
+                        Modifier
+                            .weight(1f)
+                            .heightIn(min = 48.dp),
+                    shape = RoundedCornerShape(14.dp),
+                    contentPadding = ButtonDefaults.ButtonWithIconContentPadding,
+                ) {
+                    if (isOpeningComposer) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(16.dp),
+                            strokeWidth = 2.dp,
+                        )
+                    } else {
+                        FAIcon(
+                            imageVector = FontAwesomeIcons.Solid.PenToSquare,
+                            contentDescription = null,
+                            modifier = Modifier.size(15.dp),
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = stringResource(id = R.string.omni_scribe_composer),
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
             }
         }

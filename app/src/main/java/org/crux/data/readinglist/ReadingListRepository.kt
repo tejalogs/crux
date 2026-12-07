@@ -190,7 +190,7 @@ public class ReadingListRepository internal constructor(
             val current = _items.value.toMutableList()
             val existingIndex = current.indexOfFirst { it.id == item.id }
             if (existingIndex >= 0) {
-                current[existingIndex] = item.copy(isRead = current[existingIndex].isRead)
+                current[existingIndex] = mergeSavedItem(current[existingIndex], item)
             } else {
                 current.add(0, item)
             }
@@ -432,4 +432,68 @@ public class ReadingListRepository internal constructor(
                 ),
             )
     }
+}
+
+/**
+ * Re-saving an item (to change its folder or note) must not shrink the copy already stored: the
+ * caller may only have a snippet, a title, or no images. Folder and note come from [new]; the
+ * saved date and read state stay with [old]. A longer body replaces the old one together with its
+ * author and HTML, so the byline always matches the text kept. Only merges when [new] is plausibly
+ * the same content (see [isSameContent]); different posts sharing a page-URL id are overwritten (keeping only the read state).
+ */
+internal fun mergeSavedItem(
+    old: ReadingListItem,
+    new: ReadingListItem,
+): ReadingListItem {
+    if (!isSameContent(old, new)) return new.copy(isRead = old.isRead)
+    val keepNewBody = new.contentText.length > old.contentText.length
+    return if (keepNewBody) {
+        new.copy(
+            title = new.title.ifBlank { old.title },
+            contentHtml = new.contentHtml ?: old.contentHtml,
+            authorAvatarUrl = new.authorAvatarUrl ?: old.authorAvatarUrl,
+            mediaUrls = new.mediaUrls.ifEmpty { old.mediaUrls },
+            savedAtTimestamp = old.savedAtTimestamp,
+            isRead = old.isRead,
+        )
+    } else {
+        new.copy(
+            title = old.title.ifBlank { new.title },
+            authorName = old.authorName,
+            authorHandle = old.authorHandle.ifBlank { new.authorHandle },
+            authorAvatarUrl = old.authorAvatarUrl ?: new.authorAvatarUrl,
+            contentText = old.contentText,
+            contentHtml = old.contentHtml ?: new.contentHtml,
+            mediaUrls = old.mediaUrls.ifEmpty { new.mediaUrls },
+            savedAtTimestamp = old.savedAtTimestamp,
+            isRead = old.isRead,
+        )
+    }
+}
+
+private fun normalizeSnippet(text: String): String =
+    text
+        .trim()
+        .removeSuffix("\u2026")
+        .removeSuffix("...")
+        .replace(Regex("\\s+"), " ")
+        .trim()
+        .lowercase()
+
+/**
+ * True when [new] looks like a re-save of [old]: equal text, one a prefix (snippet) of the other,
+ * or [new] carries only a title/blank fallback body. Otherwise they are different posts that
+ * merely share an id.
+ */
+internal fun isSameContent(
+    old: ReadingListItem,
+    new: ReadingListItem,
+): Boolean {
+    val newText = normalizeSnippet(new.contentText)
+    val oldText = normalizeSnippet(old.contentText)
+    return newText.isEmpty() ||
+        oldText.isEmpty() ||
+        newText == normalizeSnippet(new.title) ||
+        newText.startsWith(oldText) ||
+        oldText.startsWith(newText)
 }

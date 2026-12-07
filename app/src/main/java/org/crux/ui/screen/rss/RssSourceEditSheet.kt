@@ -49,12 +49,15 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import compose.icons.FontAwesomeIcons
 import compose.icons.fontawesomeicons.Solid
 import compose.icons.fontawesomeicons.solid.CircleCheck
 import compose.icons.fontawesomeicons.solid.CircleXmark
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import org.crux.R
 import org.crux.data.network.PublicUrlValidator
@@ -69,10 +72,13 @@ import org.crux.ui.theme.screenHorizontalPadding
 import org.crux.ui.theme.segmentedShapes2
 import org.crux.ui.theme.single
 
-private sealed interface FeedDiscoveryState {
+internal sealed interface FeedDiscoveryState {
     data object Idle : FeedDiscoveryState
 
     data object Checking : FeedDiscoveryState
+
+    /** Discovery finished and the page exposes no RSS or Atom feed. */
+    data object NoFeed : FeedDiscoveryState
 
     data class Found(
         val feeds: List<DiscoveredFeed>,
@@ -83,12 +89,53 @@ private sealed interface FeedDiscoveryState {
     ) : FeedDiscoveryState
 }
 
+/**
+ * Whether OK is allowed when creating a source. A page with no feed, or discovery that has not
+ * finished, must not be saved (it would sync as HTML forever). A network failure still allows the
+ * user to add the URL anyway, since real feeds can fail discovery for transient reasons.
+ */
+internal fun canSaveNewSource(
+    state: FeedDiscoveryState,
+    urlLooksValid: Boolean,
+    selectedCount: Int,
+): Boolean =
+    when (state) {
+        is FeedDiscoveryState.Found -> if (state.feeds.size > 1) selectedCount > 0 else urlLooksValid
+        is FeedDiscoveryState.Failed -> urlLooksValid
+        FeedDiscoveryState.Idle, FeedDiscoveryState.Checking, FeedDiscoveryState.NoFeed -> false
+    }
+
+/**
+ * True for the whole time OK is blocked on a valid URL that has no result yet: the debounce, the wait
+ * for RESUMED, and the check itself. (Awaiting-confirmation URLs show the Check feed button instead.)
+ */
+internal fun isCheckingNewSource(
+    state: FeedDiscoveryState,
+    urlLooksValid: Boolean,
+): Boolean = urlLooksValid && (state == FeedDiscoveryState.Idle || state == FeedDiscoveryState.Checking)
+
+/**
+ * Discovery must not run on its own for a URL that arrived from an external intent: the user has
+ * to see it and tap Check feed (or edit it) first.
+ */
+internal fun shouldSkipAutoDiscovery(
+    urlText: String,
+    initialUrl: String?,
+    autoDiscoverInitial: Boolean,
+    confirmedUrl: String?,
+): Boolean =
+    !initialUrl.isNullOrBlank() &&
+        !autoDiscoverInitial &&
+        urlText == initialUrl &&
+        confirmedUrl != urlText
+
 @Composable
 internal fun RssSourceEditSheet(
     onDismissRequest: () -> Unit,
     onImportOPML: (String) -> Unit,
     id: Int?,
     initialUrl: String? = null,
+    autoDiscoverInitial: Boolean = false,
 ) {
     val context = LocalContext.current
     val repo = remember(context) { RssRepository.get(context) }
@@ -104,6 +151,8 @@ internal fun RssSourceEditSheet(
     val selectedDiscovered = remember { mutableStateListOf<DiscoveredFeed>() }
     var saving by remember { mutableStateOf(false) }
     var saveErrorRes by remember { mutableStateOf<Int?>(null) }
+    var confirmedUrl by remember(id, initialUrl) { mutableStateOf<String?>(null) }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
 
     LaunchedEffect(existingFeed) {
         if (existingFeed != null && urlText.isBlank()) {
@@ -115,25 +164,30 @@ internal fun RssSourceEditSheet(
     }
 
     // Live auto-discovery when typing a URL in Create mode (or after changing URL).
-    LaunchedEffect(urlText, id) {
+    LaunchedEffect(urlText, id, confirmedUrl) {
+        // Drop any result for the previous URL right away so OK/Add anyway never applies to an unchecked URL.
+        discoveryState = FeedDiscoveryState.Idle
+        selectedDiscovered.clear()
+        if (id == null && shouldSkipAutoDiscovery(urlText, initialUrl, autoDiscoverInitial, confirmedUrl)) {
+            return@LaunchedEffect
+        }
         val raw = urlText.trim()
         if (raw.isEmpty() || (existingFeed != null && raw == existingFeed.url)) {
-            discoveryState = FeedDiscoveryState.Idle
             return@LaunchedEffect
         }
         val normalized = RssNetworkClient.normalizeWebUrl(raw)
         if (!PublicUrlValidator.isSyntacticallySafePublicHttpUrl(normalized)) {
-            discoveryState = FeedDiscoveryState.Idle
             return@LaunchedEffect
         }
         delay(450L)
+        // Never fetch while the sheet is covered or in the background.
+        lifecycle.currentStateFlow.first { it.isAtLeast(Lifecycle.State.RESUMED) }
         discoveryState = FeedDiscoveryState.Checking
-        selectedDiscovered.clear()
         discoveryState =
             try {
                 val found = repo.discoverFeeds(normalized)
                 if (found.isEmpty()) {
-                    FeedDiscoveryState.Failed("No RSS or Atom feed found at this URL")
+                    FeedDiscoveryState.NoFeed
                 } else {
                     if (found.size == 1 && titleText.isBlank()) {
                         titleText = found.first().title
@@ -165,6 +219,9 @@ internal fun RssSourceEditSheet(
 
     val normalizedUrl = remember(urlText) { RssNetworkClient.normalizeWebUrl(urlText) }
     val urlLooksValid = remember(normalizedUrl) { PublicUrlValidator.isSyntacticallySafePublicHttpUrl(normalizedUrl) }
+    val awaitingConfirmation =
+        id == null && urlLooksValid && shouldSkipAutoDiscovery(urlText, initialUrl, autoDiscoverInitial, confirmedUrl)
+    val urlHost = remember(normalizedUrl) { runCatching { android.net.Uri.parse(normalizedUrl).host }.getOrNull().orEmpty() }
 
     Column(
         modifier =
@@ -184,6 +241,8 @@ internal fun RssSourceEditSheet(
             value = urlText,
             onValueChange = {
                 urlText = it
+                discoveryState = FeedDiscoveryState.Idle
+                selectedDiscovered.clear()
                 saveErrorRes = null
             },
             modifier =
@@ -197,6 +256,8 @@ internal fun RssSourceEditSheet(
                 val hint =
                     when {
                         saveError != null -> stringResource(saveError)
+                        awaitingConfirmation -> stringResource(R.string.rss_source_confirm_host, urlHost)
+                        discoveryState is FeedDiscoveryState.NoFeed -> stringResource(R.string.rss_source_no_feed_found)
                         else ->
                             when (val ds = discoveryState) {
                                 is FeedDiscoveryState.Failed -> ds.message
@@ -205,7 +266,10 @@ internal fun RssSourceEditSheet(
                     }
                 Text(text = hint)
             },
-            isError = saveErrorRes != null || discoveryState is FeedDiscoveryState.Failed,
+            isError =
+                saveErrorRes != null ||
+                    discoveryState is FeedDiscoveryState.Failed ||
+                    discoveryState is FeedDiscoveryState.NoFeed,
             trailingIcon = {
                 val checkingDesc = stringResource(R.string.rss_source_checking)
                 when (discoveryState) {
@@ -228,7 +292,7 @@ internal fun RssSourceEditSheet(
                         )
                     }
 
-                    is FeedDiscoveryState.Failed -> {
+                    is FeedDiscoveryState.Failed, FeedDiscoveryState.NoFeed -> {
                         FAIcon(
                             FontAwesomeIcons.Solid.CircleXmark,
                             contentDescription = stringResource(R.string.rss_source_invalid),
@@ -330,6 +394,8 @@ internal fun RssSourceEditSheet(
                     onFillUrl = { curated ->
                         saveErrorRes = null
                         urlText = curated.url
+                        discoveryState = FeedDiscoveryState.Idle
+                        selectedDiscovered.clear()
                         titleText = curated.title
                         categoryText = curated.category
                     },
@@ -339,13 +405,20 @@ internal fun RssSourceEditSheet(
 
         val canSave =
             !saving &&
-                when {
-                    id != null -> urlLooksValid && titleText.isNotBlank()
-                    discoveredFeeds.size > 1 -> selectedDiscovered.isNotEmpty()
-                    else -> urlLooksValid
+                if (id != null) {
+                    urlLooksValid && titleText.isNotBlank()
+                } else {
+                    canSaveNewSource(discoveryState, urlLooksValid, selectedDiscovered.size)
                 }
 
-        if (id != null || urlText.isNotBlank()) {
+        if (awaitingConfirmation) {
+            Button(
+                onClick = { confirmedUrl = urlText },
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(stringResource(R.string.rss_source_check_feed))
+            }
+        } else if (id != null || urlText.isNotBlank()) {
             Button(
                 enabled = canSave,
                 onClick = {
@@ -400,7 +473,16 @@ internal fun RssSourceEditSheet(
                 },
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Text(stringResource(android.R.string.ok))
+                Text(
+                    stringResource(
+                        when {
+                            id != null -> android.R.string.ok
+                            isCheckingNewSource(discoveryState, urlLooksValid) -> R.string.rss_source_checking_button
+                            discoveryState is FeedDiscoveryState.Failed -> R.string.rss_source_add_anyway
+                            else -> android.R.string.ok
+                        },
+                    ),
+                )
             }
         }
 

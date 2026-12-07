@@ -294,13 +294,24 @@ private fun cruxConnectionsState(
     fun persist(
         platforms: List<CruxPlatform>,
         platformsToAdd: Set<CruxPlatform> = platforms.toSet(),
+        exactMatch: Boolean = false,
         block: AppSettings.() -> AppSettings = { this },
     ) {
         val names = CruxPlatform.entries.filter { it in platforms }.map { it.name }
         val addNames = platformsToAdd.map { it.name }.toSet()
         scope.launch {
-            settingsRepository.updateAppSettings { block().copy(cruxPlatforms = names) }
-            settingsRepository.syncLiveWebTabs(enabledPlatforms = names.toSet(), platformsToAdd = addNames)
+            // Old and new are compared inside the settings transaction, so only platforms really
+            // turned off lose their pill; a pill added in Tab settings for another one is kept.
+            var removed: Set<String> = emptySet()
+            settingsRepository.updateAppSettings {
+                removed = cruxPlatforms.toSet() - names.toSet()
+                block().copy(cruxPlatforms = names)
+            }
+            settingsRepository.syncLiveWebTabs(
+                enabledPlatforms = names.toSet(),
+                platformsToAdd = addNames,
+                platformsToRemove = if (exactMatch) null else removed,
+            )
         }
     }
 
@@ -324,7 +335,7 @@ private fun cruxConnectionsState(
         },
         onHide = { platform -> persist(enabled - platform, platformsToAdd = emptySet()) },
         onCompleteOnboarding = { platforms ->
-            persist(platforms, platformsToAdd = platforms.toSet()) { copy(onboardingCompleted = true) }
+            persist(platforms, platformsToAdd = platforms.toSet(), exactMatch = true) { copy(onboardingCompleted = true) }
         },
         onResetOnboarding = {
             scope.launch { settingsRepository.updateAppSettings { copy(onboardingCompleted = false) } }

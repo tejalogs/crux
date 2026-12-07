@@ -250,6 +250,14 @@ internal class LiveWebPages {
         pages[site]?.clearInMemoryAndReload()
     }
 
+    /** Sites that currently have a page. */
+    fun sites(): Set<LiveWebSite> = pages.keys.toSet()
+
+    /** Destroys a site's page (e.g. one warmed during onboarding but never chosen). */
+    fun evict(site: LiveWebSite) {
+        pages.remove(site)?.destroy()
+    }
+
     /** Evicts a site's page after its WebView renderer process crashed so the tab recreates cleanly. */
     fun evictCrashed(site: LiveWebSite) {
         pages.remove(site)?.destroy()

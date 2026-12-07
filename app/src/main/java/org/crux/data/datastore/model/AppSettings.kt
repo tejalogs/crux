@@ -34,6 +34,8 @@ public data class AppSettings(
     val homeTabsNormalized: Boolean = false,
     // Crux: default bottom dock order puts RSS Feeds first, followed by social platforms.
     val rssFirstNormalized: Boolean = false,
+    // Crux: one-time reconcile adding platforms that own an existing home pill to cruxPlatforms.
+    val platformsReconciled: Boolean = false,
 ) {
     public companion object {
         // Must be initialised before [default], which reads it through the constructor default.

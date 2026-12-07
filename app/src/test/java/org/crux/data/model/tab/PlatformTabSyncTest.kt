@@ -162,4 +162,56 @@ class PlatformTabSyncTest {
         val afterDisableInstagram = syncPlatformTabs(afterEnableLinkedIn, enabled - "Instagram", platformsToAdd = emptySet())
         assertEquals(listOf("web.x:x", "web.linkedin:linkedin"), ids(afterDisableInstagram))
     }
+
+    @Test
+    fun platformsToRemoveKeepsPillsOfPlatformsNotTurnedOff() {
+        // X pill was added in tab settings; X is not in the platform list.
+        val current = listOf(source("web.x:x"), source("web.reddit:reddit"))
+        val enabled = setOf("Reddit", "LinkedIn")
+        val result = syncPlatformTabs(current, enabled, platformsToAdd = setOf("LinkedIn"), platformsToRemove = emptySet())
+        assertEquals(listOf("web.x:x", "web.reddit:reddit", "web.linkedin:linkedin"), ids(result))
+        val removed = syncPlatformTabs(current, enabled - "Reddit", platformsToAdd = emptySet(), platformsToRemove = setOf("Reddit"))
+        assertEquals(listOf("web.x:x"), ids(removed))
+    }
+
+    @Test
+    fun platformsOwningTabsFindsPillsInsideGroupsAndLegacyIds() {
+        val tabs = listOf(source("web.x:x"), group(source("common.home:1@instagram.com"), source("rss.feed:a")))
+        assertEquals(setOf("X", "Instagram"), platformsOwningTabs(tabs))
+    }
+
+    @Test
+    fun withOwnedPlatformsOnlyAddsPlatformsWhosePillIsPresent() {
+        val tabs = listOf(source("rss.all:all"), group(source("web.x:x")))
+        assertEquals(listOf("Rss", "X", "Reddit"), withOwnedPlatforms(listOf("Reddit"), tabs))
+        assertEquals(listOf("Reddit"), withOwnedPlatforms(listOf("Reddit"), emptyList()))
+    }
+
+    @Test
+    fun flattenManualGroupsReplacesGroupsByDistinctChildren() {
+        val tabs = listOf(source("web.x:x"), group(source("web.x:x"), source("rss.feed:a")), source("web.reddit:reddit"))
+        assertEquals(listOf("web.x:x", "rss.feed:a", "web.reddit:reddit"), ids(flattenManualGroups(tabs)))
+    }
+
+    @Test
+    fun flattenManualGroupsLeavesPlainTabsAlone() {
+        val tabs = listOf(source("rss.all:all"), source("web.x:x"))
+        assertEquals(ids(tabs), ids(flattenManualGroups(tabs)))
+    }
+
+    @Test
+    fun exactMatchRemovalDropsPillsOfPlatformsNeverStoredButNotChosen() {
+        val current = listOf(source("rss.all:all"), source("web.x:x"), source("web.reddit:reddit"))
+        // Onboarding passes platformsToRemove = null: every pill of an unchosen platform goes.
+        val result = syncPlatformTabs(current, setOf("Rss", "Reddit"), platformsToAdd = emptySet(), platformsToRemove = null)
+        assertEquals(listOf("rss.all:all", "web.reddit:reddit"), ids(result))
+    }
+
+    @Test
+    fun reconcileAddsPlatformsOwningPillsAndKeepsStoredOnes() {
+        val tabs = listOf(source("rss.all:all"), source("web.x:x"))
+        assertEquals(listOf("Rss", "X"), withOwnedPlatforms(listOf("X", "Rss"), tabs))
+        assertEquals(listOf("Rss", "X"), withOwnedPlatforms(emptyList(), tabs))
+        assertEquals(listOf("Rss", "X", "Reddit"), withOwnedPlatforms(listOf("Reddit"), tabs))
+    }
 }

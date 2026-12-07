@@ -10,6 +10,7 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -62,7 +63,15 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isShiftPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
@@ -70,6 +79,13 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.pageDown
+import androidx.compose.ui.semantics.pageUp
+import androidx.compose.ui.semantics.scrollBy
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.intl.Locale
@@ -129,6 +145,18 @@ import kotlin.math.roundToInt
 
 private const val PAGE_TURN_MILLIS = 160
 private const val PAGE_ZONE = 0.3f
+
+/** Page-turn direction (+1 forward, -1 back) for a hardware key, or null if the key does not turn pages. */
+internal fun pageDirectionForKey(
+    key: Key,
+    shift: Boolean = false,
+): Int? =
+    when (key) {
+        Key.Spacebar -> if (shift) -1 else 1
+        Key.PageDown, Key.DirectionDown, Key.DirectionRight -> 1
+        Key.PageUp, Key.DirectionUp, Key.DirectionLeft -> -1
+        else -> null
+    }
 private const val PAGE_SWIPE = 0.12f
 private val PAGE_HEADER_HEIGHT = 72.dp
 private val PAGE_FOOTER_HEIGHT = 36.dp
@@ -273,13 +301,27 @@ internal fun RssDetailScreen(
         view.keepScreenOn = paged
         onDispose { view.keepScreenOn = false }
     }
-    val turnPage: (Int) -> Unit = { direction ->
-        showChrome = false
+    val turnPageKeepingChrome: (Int) -> Unit = { direction ->
         scope.launch {
             val step = pageStep(scrollState.viewportSize, lineHeightPx)
             scrollState.animateScrollTo(scrollState.value + direction * step, tween(PAGE_TURN_MILLIS))
         }
     }
+    val turnPage: (Int) -> Unit = { direction ->
+        showChrome = false
+        turnPageKeepingChrome(direction)
+    }
+    // Accessibility and keyboard paths: only move when there is somewhere to go (so TalkBack's
+    // auto-scroll can detect the end) and leave the top bar (Back, Reader settings) reachable.
+    val turnPageIfPossible: (Int) -> Boolean = { direction ->
+        val can = if (direction > 0) scrollState.canScrollForward else scrollState.canScrollBackward
+        if (can) turnPageKeepingChrome(direction)
+        can
+    }
+    val nextPageLabel = stringResource(R.string.reader_next_page)
+    val previousPageLabel = stringResource(R.string.reader_previous_page)
+    val pageFocus = remember { FocusRequester() }
+    val overlayOpen = showReaderSettings || showMoreMenu || pendingBookmarkPost != null
     if (showReaderSettings) {
         ReaderSettingsSheet(
             settings = reader,
@@ -463,6 +505,25 @@ internal fun RssDetailScreen(
                             },
                         ),
             ) {
+                if (paged) {
+                    // Keyboard focus target kept out of the accessibility tree so TalkBack gets no extra stop.
+                    Box(
+                        Modifier
+                            .size(1.dp)
+                            // Page-turn keys apply only when this target is focused, so focused buttons/links keep their keys.
+                            .onKeyEvent { event ->
+                                val direction = if (event.type == KeyEventType.KeyDown) pageDirectionForKey(event.key, event.isShiftPressed) else null
+                                direction != null && turnPageIfPossible(direction)
+                            }.focusRequester(pageFocus)
+                            .clearAndSetSemantics {}
+                            .focusable(),
+                    )
+                    // Restore focus after a sheet/menu closes or the chrome hides; never on a plain focus loss,
+                    // so focus can move to the list pane beside the reader on wide screens.
+                    LaunchedEffect(overlayOpen, showChrome) {
+                        if (!overlayOpen) runCatching { pageFocus.requestFocus() }
+                    }
+                }
                 if (!paged && scrollState.maxValue > 0) {
                     LinearProgressIndicator(
                         progress = { scrollState.value / scrollState.maxValue.toFloat() },
@@ -487,7 +548,23 @@ internal fun RssDetailScreen(
                                 } else {
                                     Modifier
                                 },
-                            ).verticalScroll(scrollState, enabled = !paged),
+                            ).verticalScroll(scrollState, enabled = !paged)
+                            .then(
+                                if (paged) {
+                                    Modifier.semantics {
+                                        scrollBy { _, y -> if (y == 0f) false else turnPageIfPossible(if (y > 0f) 1 else -1) }
+                                        pageDown { turnPageIfPossible(1) }
+                                        pageUp { turnPageIfPossible(-1) }
+                                        customActions =
+                                            listOf(
+                                                CustomAccessibilityAction(nextPageLabel) { turnPageIfPossible(1) },
+                                                CustomAccessibilityAction(previousPageLabel) { turnPageIfPossible(-1) },
+                                            )
+                                    }
+                                } else {
+                                    Modifier
+                                },
+                            ),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Column(

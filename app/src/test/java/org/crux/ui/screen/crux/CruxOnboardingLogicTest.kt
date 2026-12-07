@@ -1,6 +1,8 @@
 package org.crux.ui.screen.crux
 
 import org.crux.data.datastore.model.AppSettings
+import org.crux.rss.CuratedRssDirectory
+import org.crux.ui.screen.home.LiveWebSite
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -71,6 +73,48 @@ class CruxOnboardingLogicTest {
         assertTrue(isReturningOnboardingUser(fresh.copy(liveWebTabsMigrated = true), existingFeedCount = 0))
         assertTrue(isReturningOnboardingUser(fresh.copy(rssDefaultsSeeded = true), existingFeedCount = 0))
         assertTrue(isReturningOnboardingUser(fresh, existingFeedCount = 3))
+    }
+
+    @Test
+    fun returningUserSetOverloadTreatsExactStarterSeedAsFresh() {
+        val fresh = AppSettings(version = "")
+        val seed = CuratedRssDirectory.starterFeeds.map { it.url }.toSet()
+        assertFalse(isReturningOnboardingUser(fresh, emptySet<String>()))
+        assertFalse(isReturningOnboardingUser(fresh, seed))
+        assertTrue(isReturningOnboardingUser(fresh, seed + "https://example.com/feed"))
+        assertTrue(isReturningOnboardingUser(fresh, seed.drop(1).toSet()))
+        assertTrue(isReturningOnboardingUser(fresh, setOf("https://example.com/feed")))
+        assertTrue(isReturningOnboardingUser(fresh.copy(liveWebTabsMigrated = true), seed))
+        assertTrue(isReturningOnboardingUser(fresh.copy(rssDefaultsSeeded = true), emptySet<String>()))
+    }
+
+    @Test
+    fun silentStarterSeedIsOnlyTheExactSetWithNoFlags() {
+        val fresh = AppSettings(version = "")
+        val seed = CuratedRssDirectory.starterFeeds.map { it.url }.toSet()
+        assertTrue(isSilentStarterSeedOnly(fresh, seed))
+        assertFalse(isSilentStarterSeedOnly(fresh, emptySet()))
+        assertFalse(isSilentStarterSeedOnly(fresh, seed + "https://example.com/feed"))
+        assertFalse(isSilentStarterSeedOnly(fresh.copy(rssDefaultsSeeded = true), seed))
+        assertFalse(isSilentStarterSeedOnly(fresh.copy(liveWebTabsMigrated = true), seed))
+    }
+
+    @Test
+    fun onlyUntickedSeededFeedsAreRemoved() {
+        val seed = CuratedRssDirectory.starterFeeds.map { it.url }
+        assertEquals(setOf(seed[0]), untickedSeededFeedUrls(seed.toSet(), seed.drop(1).toSet()))
+        assertEquals(emptySet<String>(), untickedSeededFeedUrls(seed.toSet(), seed.toSet()))
+        assertEquals(seed.toSet(), untickedSeededFeedUrls(seed.toSet(), emptySet()))
+        // Feeds the user added themselves are never removed.
+        assertEquals(emptySet<String>(), untickedSeededFeedUrls(setOf("https://example.com/feed"), emptySet()))
+    }
+
+    @Test
+    fun everyKnownNonSavedSiteIsEvicted() {
+        val sites = LiveWebSite.entries.toSet()
+        val saved = setOf(sites.first())
+        assertEquals(sites - saved, onboardingSitesToEvict(sites, saved))
+        assertEquals(emptySet<LiveWebSite>(), onboardingSitesToEvict(saved, saved))
     }
 
     @Test

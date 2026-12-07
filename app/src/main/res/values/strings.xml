@@ -1001,7 +1001,6 @@
     <string name="web_nav_expand">Show navigation controls</string>
     <string name="web_nav_collapse">Hide navigation controls</string>
     <string name="web_nav_site_protection">Site protection</string>
-    <string name="web_subscribe_feed">Subscribe to this site\'s feed</string>
     <string name="instagram_clear_title">Clear Instagram session?</string>
     <string name="instagram_clear_message">This deletes the saved Instagram cookies and web storage. You will need to sign in again.</string>
     <string name="web_clear_confirm">Clear</string>
@@ -1143,4 +1142,39 @@
     <string name="live_web_opening_site">Opening %1$s…</string>
     <string name="live_web_save_to_reading_list">Save to Reading List</string>
     <string name="live_web_signed_in_to">Signed in to %1$s</string>
+    <string name="rss_sync_error_timeout">Timed out</string>
+    <string name="rss_sync_error_unreachable">Couldn\'t reach site</string>
+    <string name="rss_sync_error_not_feed">Not an RSS/Atom feed</string>
+    <string name="rss_sync_error_cleartext">Insecure (http) site blocked</string>
+    <string name="rss_sync_error_http">Site error (HTTP %1$d)</string>
+    <string name="rss_sync_error_other">Sync issue</string>
+    <string name="rss_source_check_feed">Check feed</string>
+    <string name="rss_source_confirm_host">Crux will contact %1$s only after you tap Check feed</string>
+    <string name="rss_source_no_feed_found">No RSS or Atom feed found at this URL</string>
+    <string name="rss_source_add_anyway">Add anyway</string>
+    <string name="rss_source_checking_button">Checking…</string>
+    <string name="rss_mark_read_confirm_title">Mark as read?</string>
+    <plurals name="rss_mark_read_confirm_message">
+        <item quantity="one">Mark %d article as read?</item>
+        <item quantity="other">Mark %d articles as read?</item>
+    </plurals>
+    <string name="rss_mark_read_confirm_action">Mark read</string>
+    <string name="rss_article_state_read">Read</string>
+    <string name="rss_article_state_unread">Unread</string>
+    <string name="reader_next_page">Next page</string>
+    <string name="reader_previous_page">Previous page</string>
+    <string name="privacy_web_session_sign_out">Sign out &amp; clear</string>
+    <string name="privacy_web_session_clear_cd">Clear %1$s data</string>
+    <string name="smart_reply_get_model_button">Get the on-device model</string>
+    <string name="omni_scribe_replace_edits_title">Replace your edits?</string>
+    <string name="omni_scribe_replace_edits_body">Changing the style rewrites the post, so the edits you made will be replaced.</string>
+    <string name="omni_scribe_replace_edits_confirm">Replace</string>
+    <string name="privacy_web_session_clear_message_signed_out">This deletes %1$s\'s cookies and saved site data. Other sites are not touched.</string>
+    <string name="privacy_web_session_sign_out_cd">Sign out &amp; clear %1$s</string>
+    <string name="privacy_web_session_clear_message_shared_signed_in">This signs you out of %1$s and deletes its cookies and saved site data. This browser has no separate profiles, so only %1$s\'s own cookies and saved site data are cleared. Other sites are not touched.</string>
+    <string name="rss_feed_update_failed_title">Couldn\'t update this feed</string>
+    <string name="rss_card_bookmark_save">Save to Bookmark Folder</string>
+    <string name="rss_card_bookmark_edit">Edit Bookmark Folder</string>
+    <string name="rss_mark_all_read">Mark all read</string>
+    <string name="rss_mark_shown_read">Mark shown articles read</string>
 </resources>

@@ -21,6 +21,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -52,6 +53,8 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -88,6 +91,7 @@ import org.crux.ui.screen.home.LiveWebSite
 import org.crux.ui.screen.home.LocalLiveWebPages
 import org.crux.ui.screen.home.clearSession
 import org.crux.ui.screen.home.cookieManager
+import org.crux.ui.screen.home.multiProfileSupported
 import org.crux.ui.theme.first
 import org.crux.ui.theme.item
 import org.crux.ui.theme.last
@@ -421,6 +425,49 @@ internal fun LiveWebProfilesSandboxCard() {
             }
 
             val resources = LocalResources.current
+            var confirming by remember { mutableStateOf<Pair<LiveWebSite, Boolean>?>(null) }
+            confirming?.let { (target, wasSignedIn) ->
+                val pages = LocalLiveWebPages.current
+                AlertDialog(
+                    onDismissRequest = { confirming = null },
+                    title = { Text(text = stringResource(R.string.web_tweaks_clear_title, target.name)) },
+                    text = {
+                        Text(
+                            text =
+                                stringResource(
+                                    webSessionClearMessageRes(wasSignedIn, multiProfileSupported),
+                                    target.name,
+                                ),
+                        )
+                    },
+                    confirmButton = {
+                        TextButton(
+                            onClick = {
+                                confirming = null
+                                target.clearSession(context)
+                                pages?.clearAndReload(target)
+                                refreshTick++
+                                Toast
+                                    .makeText(
+                                        context,
+                                        resources.getString(R.string.privacy_web_session_cleared, target.name),
+                                        Toast.LENGTH_SHORT,
+                                    ).show()
+                            },
+                        ) {
+                            Text(
+                                text = stringResource(R.string.web_tweaks_clear_confirm),
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                        }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { confirming = null }) {
+                            Text(text = stringResource(R.string.web_tweaks_clear_cancel))
+                        }
+                    },
+                )
+            }
             LiveWebSite.entries.forEach { site ->
                 val status =
                     remember(site, refreshTick) {
@@ -470,19 +517,18 @@ internal fun LiveWebProfilesSandboxCard() {
                             )
                         }
                         if (status.canClear) {
-                            val pages = LocalLiveWebPages.current
+                            val clearCd =
+                                stringResource(
+                                    if (status.signedIn) {
+                                        R.string.privacy_web_session_sign_out_cd
+                                    } else {
+                                        R.string.privacy_web_session_clear_cd
+                                    },
+                                    site.name,
+                                )
                             TextButton(
-                                onClick = {
-                                    site.clearSession(context)
-                                    pages?.clearAndReload(site)
-                                    refreshTick++
-                                    Toast
-                                        .makeText(
-                                            context,
-                                            resources.getString(R.string.privacy_web_session_cleared, site.name),
-                                            Toast.LENGTH_SHORT,
-                                        ).show()
-                                },
+                                onClick = { confirming = site to status.signedIn },
+                                modifier = Modifier.semantics { contentDescription = clearCd },
                             ) {
                                 FAIcon(
                                     imageVector = FontAwesomeIcons.Solid.TrashCan,
@@ -492,7 +538,15 @@ internal fun LiveWebProfilesSandboxCard() {
                                 )
                                 Spacer(modifier = Modifier.size(6.dp))
                                 Text(
-                                    text = stringResource(id = R.string.privacy_web_session_clear),
+                                    text =
+                                        stringResource(
+                                            id =
+                                                if (status.signedIn) {
+                                                    R.string.privacy_web_session_sign_out
+                                                } else {
+                                                    R.string.privacy_web_session_clear
+                                                },
+                                        ),
                                     color = MaterialTheme.colorScheme.error,
                                     style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
                                 )
@@ -504,3 +558,15 @@ internal fun LiveWebProfilesSandboxCard() {
         }
     }
 }
+
+/** Dialog text for clearing a site: the sign-out sentence only applies when it is signed in. */
+internal fun webSessionClearMessageRes(
+    signedIn: Boolean,
+    multiProfileSupported: Boolean,
+): Int =
+    when {
+        !multiProfileSupported && signedIn -> R.string.privacy_web_session_clear_message_shared_signed_in
+        !multiProfileSupported -> R.string.web_tweaks_clear_message_shared
+        signedIn -> R.string.web_tweaks_clear_message
+        else -> R.string.privacy_web_session_clear_message_signed_out
+    }

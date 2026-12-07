@@ -272,4 +272,69 @@ class ReadingListRepositoryTest {
             delegate.writeAtomically(path, bytes)
         }
     }
+
+    @Test
+    fun resavingKeepsFullTextImagesAndSavedDate() =
+        runBlocking {
+            val repository = ReadingListRepository(InMemoryFileStorage())
+            val full =
+                item("a").copy(
+                    contentText = "Full article body that is long",
+                    authorName = "Real Author",
+                    mediaUrls = listOf("https://img/1.jpg"),
+                    savedAtTimestamp = 5L,
+                    isRead = true,
+                )
+            repository.save(full)
+            repository.save(
+                item("a", folderId = "reading_2")
+                    .copy(contentText = "Full article body", note = "n", savedAtTimestamp = 99L),
+            )
+
+            val saved = repository.items.value.single()
+            assertEquals("Full article body that is long", saved.contentText)
+            assertEquals("Real Author", saved.authorName)
+            assertEquals(listOf("https://img/1.jpg"), saved.mediaUrls)
+            assertEquals(5L, saved.savedAtTimestamp)
+            assertTrue(saved.isRead)
+            assertEquals("reading_2", saved.folderId)
+            assertEquals("n", saved.note)
+        }
+
+    @Test
+    fun resavingWithLongerTextUpgradesSnippet() =
+        runBlocking {
+            val repository = ReadingListRepository(InMemoryFileStorage())
+            repository.save(item("a").copy(contentText = "the full"))
+            repository.save(item("a").copy(contentText = "the full readability text", authorName = "Byline"))
+
+            val saved = repository.items.value.single()
+            assertEquals("the full readability text", saved.contentText)
+            assertEquals("Byline", saved.authorName)
+        }
+
+    @Test
+    fun resavingWhitespaceDifferingSnippetKeepsFullText() =
+        runBlocking {
+            val repository = ReadingListRepository(InMemoryFileStorage())
+            repository.save(item("a").copy(contentText = "Line one\n\nLine two and more", savedAtTimestamp = 5L))
+            repository.save(item("a").copy(contentText = "line one   line two\u2026"))
+
+            val saved = repository.items.value.single()
+            assertEquals("Line one\n\nLine two and more", saved.contentText)
+            assertEquals(5L, saved.savedAtTimestamp)
+        }
+
+    @Test
+    fun differentPostWithSameIdOverwritesButKeepsReadState() =
+        runBlocking {
+            val repository = ReadingListRepository(InMemoryFileStorage())
+            repository.save(item("a", isRead = true).copy(contentText = "first post"))
+            repository.save(item("a").copy(contentText = "something else entirely", savedAtTimestamp = 7L))
+
+            val saved = repository.items.value.single()
+            assertEquals("something else entirely", saved.contentText)
+            assertEquals(7L, saved.savedAtTimestamp)
+            assertTrue(saved.isRead)
+        }
 }

@@ -23,6 +23,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -51,6 +52,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.SnapshotStateMap
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -123,17 +125,21 @@ internal fun SmartReplyBottomSheet(
     var selectedAngle by remember { mutableStateOf(SmartReplyAngle.Insight) }
     var selectedTone by remember { mutableStateOf(SmartReplyTone.Practitioner) }
 
-    // Only what the on-device model wrote, by angle: empty until it answers. A new tone (or post)
-    // starts fresh maps, so a result is always stored under its own (angle, tone).
-    val replies =
-        remember(initialText, authorName, authorHandle, mediaDescription, parentContext, selectedTone) {
-            mutableStateMapOf<SmartReplyAngle, SmartReplyOption>()
+    // Only what the on-device model wrote, by tone and then angle: empty until it answers. Each tone
+    // keeps its own maps for the life of the sheet, so switching back to a tone shows its finished
+    // replies at once, and a result is always stored under the tone it was written for. The outer
+    // maps are plain (only ever filled); the inner ones are snapshot state.
+    val repliesByTone =
+        remember(initialText, authorName, authorHandle, mediaDescription, parentContext) {
+            HashMap<SmartReplyTone, SnapshotStateMap<SmartReplyAngle, SmartReplyOption>>()
         }
     // What happened on each angle's last attempt, so one angle's failure never shows on another.
-    val sources =
-        remember(initialText, authorName, authorHandle, mediaDescription, parentContext, selectedTone) {
-            mutableStateMapOf<SmartReplyAngle, SmartReplySource>()
+    val sourcesByTone =
+        remember(initialText, authorName, authorHandle, mediaDescription, parentContext) {
+            HashMap<SmartReplyTone, SnapshotStateMap<SmartReplyAngle, SmartReplySource>>()
         }
+    val replies = repliesByTone.getOrPut(selectedTone) { mutableStateMapOf() }
+    val sources = sourcesByTone.getOrPut(selectedTone) { mutableStateMapOf() }
     val replySource = sources[selectedAngle] ?: SmartReplySource.Waiting
 
     // The angle being written right now (the engine runs one at a time), and its job.
@@ -258,10 +264,9 @@ internal fun SmartReplyBottomSheet(
                     refineOnce(angle, tone, store, sourceStore, isManual)
                 } finally {
                     // A refinement that wrote nothing new must not cost the user their own text
-                    // (not into another tone: a tone change cancels and starts fresh).
+                    // (drafts belong to no tone, so a tone change must not drop it either).
                     if (typed != null &&
                         store[angle] === replyBefore &&
-                        selectedTone == tone &&
                         angle !in editedDrafts
                     ) {
                         editedDrafts[angle] = typed
@@ -496,8 +501,8 @@ internal fun SmartReplyBottomSheet(
                         if (!isToneSelected) {
                             haptic.perform(CruxHapticEvent.SelectionChange)
                             cancelRefinement()
+                            // What the user typed is tone-independent: it stays (Revert is per angle).
                             selectedTone = tone
-                            editedDrafts.clear()
                         }
                     },
                     label = {
@@ -723,6 +728,32 @@ internal fun SmartReplyBottomSheet(
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                    if (fallbackNote == R.string.smart_reply_note_no_model) {
+                        FilledTonalButton(
+                            onClick = {
+                                haptic.perform(CruxHapticEvent.Confirm)
+                                scope.launch {
+                                    // Leaving closes the sheet, so keep anything the user wrote.
+                                    if (draftReply.isNotBlank()) {
+                                        clipboard.setClipEntry(
+                                            ClipEntry(clipData = ClipData.newPlainText("Smart Reply", draftReply)),
+                                        )
+                                        Toast
+                                            .makeText(
+                                                context,
+                                                context.applicationContext.getString(R.string.smart_reply_copied_toast),
+                                                Toast.LENGTH_SHORT,
+                                            ).show()
+                                    }
+                                    onBack()
+                                    navigate(Route.Settings.AiConfig)
+                                }
+                            },
+                            modifier = Modifier.padding(top = 8.dp).heightIn(min = 48.dp),
+                        ) {
+                            Text(text = stringResource(id = R.string.smart_reply_get_model_button))
+                        }
+                    }
                 }
 
                 if (cloudHost != null && !isRefining) {

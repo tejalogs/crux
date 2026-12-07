@@ -20,6 +20,11 @@ import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
+/** Thrown when a response body is not a usable RSS/Atom/JSON feed (as opposed to any other bad argument). */
+internal class RssFeedParseException(
+    message: String,
+) : IllegalArgumentException(message)
+
 /**
  * Pure-Android streaming feed parser for RSS 2.0, Atom 1.0, RDF / RSS 1.0, and JSON Feed 1.0/1.1.
  * Uses Android's built-in [XmlPullParser] (zero external XML serialization dependencies).
@@ -33,7 +38,7 @@ internal object RssFeedParser {
         nowMillis: Long = System.currentTimeMillis(),
     ): ParsedFeed {
         val trimmed = rawBody.trimStart('\uFEFF', ' ', '\t', '\r', '\n')
-        if (trimmed.isEmpty()) throw IllegalArgumentException("Empty feed response")
+        if (trimmed.isEmpty()) throw RssFeedParseException("Empty feed response")
         return if (trimmed.startsWith("{")) {
             parseJsonFeed(trimmed, feedUrl, nowMillis)
         } else {
@@ -117,7 +122,7 @@ internal object RssFeedParser {
         return when (rootTag) {
             "feed" -> parseAtom(parser, feedUrl, nowMillis)
             "rss", "rdf", "channel" -> parseRssOrRdf(parser, feedUrl, nowMillis)
-            else -> throw IllegalArgumentException("Unsupported feed root tag: <$rootTag>")
+            else -> throw RssFeedParseException("Unsupported feed root tag: <$rootTag>")
         }
     }
 

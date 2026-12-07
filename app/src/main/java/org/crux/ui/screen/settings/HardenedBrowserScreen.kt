@@ -1,12 +1,15 @@
 package org.crux.ui.screen.settings
 
+import android.annotation.SuppressLint
 import android.content.Intent
+import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Build
 import android.view.ViewGroup.LayoutParams
 import android.webkit.CookieManager
 import android.webkit.GeolocationPermissions
 import android.webkit.PermissionRequest
+import android.webkit.ServiceWorkerClient
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient.FileChooserParams
 import android.webkit.WebResourceRequest
@@ -15,11 +18,11 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import android.widget.FrameLayout
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
@@ -64,12 +67,13 @@ import org.crux.ui.component.BackButton
 import org.crux.ui.component.CruxLargeFlexibleTopAppBar
 import org.crux.ui.component.CruxScaffold
 import org.crux.ui.lock.AppLock
+import org.crux.ui.screen.home.LiveWebPrivateScreens
 import org.crux.ui.screen.home.WebSessionLifecycleSuspender
 import org.crux.ui.screen.home.blockedTrackerResponse
 import org.crux.ui.screen.home.configureWebViewHeadersAndDarkening
-import org.crux.ui.screen.home.currentUiNightMask
+import org.crux.ui.screen.home.createThemeSafeWebView
 import org.crux.ui.screen.home.openInSystemBrowser
-import org.crux.ui.screen.home.restoreUiModeNightMaskIfNeeded
+import org.crux.ui.screen.home.tabNeedsSecureWindow
 import org.crux.ui.screen.instagram.LockAwareWebChromeClient
 import java.net.URI
 import java.util.concurrent.atomic.AtomicInteger
@@ -94,6 +98,32 @@ private fun wipeHardenedBrowserProfile(onDone: () -> Unit = {}) {
             }
         }.isSuccess
     if (!started) onDone()
+}
+
+/**
+ * With JavaScript on, the profile's service workers make their own requests, which bypass the
+ * page-level filter and carry Crux's package name in X-Requested-With. Filter them with the same
+ * list and turn the header off, as the site profiles do.
+ */
+@SuppressLint("RestrictedApi")
+private fun installHardenedServiceWorkerCoverage(uBlockLite: UBlockLiteFilter) {
+    runCatching {
+        val controller =
+            ProfileStore.getInstance().getOrCreateProfile(HARDENED_BROWSER_PROFILE).serviceWorkerController
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.REQUESTED_WITH_HEADER_ALLOW_LIST)) {
+            runCatching {
+                androidx.webkit.internal
+                    .ServiceWorkerWebSettingsImpl(controller.serviceWorkerWebSettings)
+                    .setRequestedWithHeaderOriginAllowList(emptySet())
+            }
+        }
+        controller.setServiceWorkerClient(
+            object : ServiceWorkerClient() {
+                override fun shouldInterceptRequest(request: WebResourceRequest): WebResourceResponse? =
+                    if (uBlockLite.shouldBlock(request.url?.host)) blockedTrackerResponse() else null
+            },
+        )
+    }
 }
 
 internal fun normalizeHardenedBrowserInput(raw: String): String? {
@@ -149,6 +179,16 @@ internal fun HardenedBrowserScreen(onBack: () -> Unit) {
             }
             wipeHardenedBrowserProfile()
         }
+    }
+    // Recents and screenshots: this is not a "site view", so PrivateScreenGuard skips it.
+    LaunchedEffect(Unit) { LiveWebPrivateScreens.markWebContentShown() }
+    // FLAG_SECURE: same rules as site tabs. The Secure window setting is applied app-wide by
+    // MainActivity; this adds protection only on message and sign-in pages.
+    val needsSecure = hardenedBrowserNeedsSecureWindow(currentUrlState.value)
+    DisposableEffect(needsSecure) {
+        val owner = Any()
+        LiveWebPrivateScreens.update(owner, needsSecure)
+        onDispose { LiveWebPrivateScreens.update(owner, false) }
     }
     val webViewState = rememberWebViewState("")
 
@@ -249,7 +289,6 @@ internal fun HardenedBrowserScreen(onBack: () -> Unit) {
                     }
                 }
             }
-            val expectedNightMask = remember(context) { context.currentUiNightMask() }
             val webBackgroundColor = MaterialTheme.colorScheme.background.toArgb()
             LaunchedEffect(webViewRef.value, webBackgroundColor) {
                 webViewRef.value?.setBackgroundColor(webBackgroundColor)
@@ -301,6 +340,24 @@ internal fun HardenedBrowserScreen(onBack: () -> Unit) {
                             }
                         }
 
+                        override fun onPageStarted(
+                            view: WebView,
+                            url: String?,
+                            favicon: Bitmap?,
+                        ) {
+                            super.onPageStarted(view, url, favicon)
+                            currentUrlState.value = url ?: ""
+                        }
+
+                        override fun doUpdateVisitedHistory(
+                            view: WebView,
+                            url: String?,
+                            isReload: Boolean,
+                        ) {
+                            super.doUpdateVisitedHistory(view, url, isReload)
+                            currentUrlState.value = url ?: ""
+                        }
+
                         override fun onPageFinished(
                             view: WebView,
                             url: String?,
@@ -342,9 +399,10 @@ internal fun HardenedBrowserScreen(onBack: () -> Unit) {
                     modifier = Modifier.fillMaxSize(),
                     client = webViewClient,
                     chromeClient = chromeClient,
+                    // Incognito keyboard, content-capture exclusion and the night-mode fix, like every
+                    // other Crux WebView. onCreated still runs before anything loads.
+                    factory = { viewContext -> createThemeSafeWebView(viewContext) },
                     onCreated = { view: WebView ->
-                        restoreUiModeNightMaskIfNeeded(view.context, expectedNightMask)
-                        view.post { restoreUiModeNightMaskIfNeeded(view.context, expectedNightMask) }
                         if (WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) {
                             ProfileStore.getInstance().getOrCreateProfile(HARDENED_BROWSER_PROFILE)
                             WebViewCompat.setProfile(view, HARDENED_BROWSER_PROFILE)
@@ -363,6 +421,11 @@ internal fun HardenedBrowserScreen(onBack: () -> Unit) {
                             setAllowFileAccessFromFileURLs(false)
                             @Suppress("DEPRECATION")
                             setAllowUniversalAccessFromFileURLs(false)
+                            // Pages need script and DOM storage to render, and the uBlock cosmetic
+                            // script below only runs with JavaScript on. Storage is wiped on open and close.
+                            @Suppress("SetJavaScriptEnabled")
+                            javaScriptEnabled = true
+                            domStorageEnabled = true
                             javaScriptCanOpenWindowsAutomatically = false
                             @Suppress("DEPRECATION")
                             saveFormData = false
@@ -371,6 +434,7 @@ internal fun HardenedBrowserScreen(onBack: () -> Unit) {
                             }
                         }
                         configureWebViewHeadersAndDarkening(view.settings)
+                        installHardenedServiceWorkerCoverage(uBlockLite)
                         if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
                             WebViewCompat.addDocumentStartJavaScript(view, UBlockLiteFilter.COSMETIC_SCRIPT, setOf("*"))
                         }
@@ -420,3 +484,5 @@ private fun HardenedBrowserUnavailable(onBack: () -> Unit) {
     }
 }
 
+/** Hardened Browser follows the site-tab rule: secure window only on a private page. */
+internal fun hardenedBrowserNeedsSecureWindow(url: String?): Boolean = tabNeedsSecureWindow(isVisible = true, url = url)

@@ -88,7 +88,6 @@ import compose.icons.fontawesomeicons.solid.ArrowUpRightFromSquare
 import compose.icons.fontawesomeicons.solid.Bookmark
 import compose.icons.fontawesomeicons.solid.EllipsisVertical
 import compose.icons.fontawesomeicons.solid.RotateRight
-import compose.icons.fontawesomeicons.solid.Rss
 import compose.icons.fontawesomeicons.solid.TrashCan
 import java.lang.ref.WeakReference
 import java.util.concurrent.atomic.AtomicReference
@@ -497,7 +496,6 @@ internal fun InstagramWebScreen(
     modifier: Modifier = Modifier,
     initialUrl: String? = null,
     forSignIn: Boolean = false,
-    onNavigateToRss: ((String) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val webViewRef = remember { mutableStateOf<WebView?>(null) }
@@ -755,20 +753,6 @@ internal fun InstagramWebScreen(
                         )
                     },
                     actions = {
-                        val detectedProfile = remember(currentUrl) { extractInstagramProfile(currentUrl) }
-                        if (detectedProfile != null && onNavigateToRss != null) {
-                            IconButton(
-                                onClick = { onNavigateToRss.invoke("https://instagram.com/$detectedProfile") },
-                                modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
-                            ) {
-                                FAIcon(
-                                    imageVector = FontAwesomeIcons.Solid.Rss,
-                                    contentDescription = stringResource(R.string.web_subscribe_feed),
-                                    tint = MaterialTheme.colorScheme.tertiary,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                            }
-                        }
                         IconButton(
                             onClick = {
                                 val wv = webViewRef.value ?: return@IconButton

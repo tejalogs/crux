@@ -50,15 +50,24 @@ public class PrivacySettingsRepository internal constructor(
         loadedState.value = true
     }
 
-    /** Loads once, for callers that need the value before the first flow emission. */
+    /**
+     * Loads once, for callers that need the value before the first flow emission. A failed read
+     * falls back to defaults; use [loadOnceOrThrow] when defaults would be wrong to act on.
+     */
     public suspend fun loadOnce(): PrivacySettings =
         runCatching { store.data.first().toPrivacySettings() }
             .getOrElse { PrivacySettings.Default }
-            .also {
-                cached.update(it)
-                PrivacyPolicyCache.install { it }
-                loadedState.value = true
-            }
+            .also { publishLoaded(it) }
+
+    /** Like [loadOnce] but surfaces a failed read and leaves the cached policy untouched. */
+    public suspend fun loadOnceOrThrow(): PrivacySettings =
+        store.data.first().toPrivacySettings().also { publishLoaded(it) }
+
+    private fun publishLoaded(value: PrivacySettings) {
+        cached.update(value)
+        PrivacyPolicyCache.install { value }
+        loadedState.value = true
+    }
 
     /** Persists [settings], then updates the cache so the next request observes it. */
     public suspend fun update(settings: PrivacySettings) {

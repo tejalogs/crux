@@ -56,6 +56,8 @@ import org.crux.R
 import org.crux.common.ComposeInAppNotification
 import org.crux.rss.RssFeed
 import org.crux.rss.RssRepository
+import org.crux.rss.RssSyncError
+import org.crux.rss.parseStoredRssSyncError
 import org.crux.ui.component.BackButton
 import org.crux.ui.component.CruxLargeFlexibleTopAppBar
 import org.crux.ui.component.CruxScaffold
@@ -66,6 +68,16 @@ import org.koin.compose.koinInject
 import java.io.IOException
 import java.io.OutputStream
 import java.nio.charset.StandardCharsets
+
+internal fun syncErrorMessageRes(error: RssSyncError): Int =
+    when (error) {
+        RssSyncError.Timeout -> R.string.rss_sync_error_timeout
+        RssSyncError.Unreachable -> R.string.rss_sync_error_unreachable
+        RssSyncError.NotAFeed -> R.string.rss_sync_error_not_feed
+        RssSyncError.CleartextBlocked -> R.string.rss_sync_error_cleartext
+        is RssSyncError.Http -> R.string.rss_sync_error_http
+        RssSyncError.Other -> R.string.rss_sync_error_other
+    }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -149,7 +161,7 @@ internal fun RssSourcesScreen(
                     if (feeds.isNotEmpty()) {
                         IconButton(
                             enabled = !syncStatus.syncing,
-                            onClick = { scope.launch { repo.syncAll(force = true) } },
+                            onClick = { repo.requestSyncAll(force = true) },
                         ) {
                             FAIcon(
                                 FontAwesomeIcons.Solid.RotateRight,
@@ -268,23 +280,27 @@ internal fun RssSourcesScreen(
                             }
                         },
                         supportingContent = {
+                            val syncError = parseStoredRssSyncError(feed.lastError)
+                            val syncIssue = syncError?.let { stringResource(syncErrorMessageRes(it), (it as? RssSyncError.Http)?.status ?: 0) }
                             val subtitle =
                                 buildString {
+                                    // The error reason goes first so a narrow row truncates the host, not the reason.
+                                    if (syncIssue != null) {
+                                        append(syncIssue)
+                                        append(" · ")
+                                    }
                                     if (!feed.category.isNullOrBlank()) {
                                         append(feed.category)
                                         append(" · ")
                                     }
                                     append(feed.host)
-                                    if (!feed.lastError.isNullOrBlank()) {
-                                        append(" · Sync issue")
-                                    }
                                 }
                             Text(
                                 text = subtitle,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 color =
-                                    if (!feed.lastError.isNullOrBlank()) {
+                                    if (syncError != null) {
                                         MaterialTheme.colorScheme.error
                                     } else {
                                         MaterialTheme.colorScheme.onSurfaceVariant

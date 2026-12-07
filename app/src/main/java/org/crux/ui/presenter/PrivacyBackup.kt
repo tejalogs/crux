@@ -1,0 +1,149 @@
+package org.crux.ui.presenter
+
+import kotlinx.serialization.Serializable
+import org.crux.data.privacy.PrivacySettings
+import org.crux.data.privacy.normaliseBlockedHost
+import org.crux.ui.screen.home.LiveWebSite
+import org.crux.ui.screen.home.ProtectionLevel
+import org.crux.ui.screen.home.SiteTweak
+import org.crux.ui.screen.home.SiteWebSettings
+import org.crux.ui.screen.home.WebPrivacySettings
+
+/** Most blocked hosts a backup may add, so a hostile file cannot bloat the policy. */
+internal const val MAX_IMPORTED_BLOCKED_HOSTS: Int = 2000
+
+/** Backup form of [PrivacySettings]. Retired flags are left out. */
+@Serializable
+internal data class PrivacyBackup(
+    val loggingEnabled: Boolean = true,
+    val scrubTrackingParameters: Boolean = true,
+    val blockedHosts: List<String> = emptyList(),
+    val requireAppLock: Boolean = false,
+)
+
+/** Backup form of one site's live-web settings, with enums stored by name. */
+@Serializable
+internal data class SiteWebBackup(
+    val protection: String = ProtectionLevel.Standard.name,
+    /** Tweaks that were on. */
+    val tweaks: List<String> = emptyList(),
+    /** Tweaks that were known and off, so "off" can be told apart from "did not exist yet". */
+    val offTweaks: List<String> = emptyList(),
+    /** Null when the file does not say, so the local value is kept. */
+    val blockAutoplay: Boolean? = null,
+)
+
+/** Backup form of [WebPrivacySettings]. */
+@Serializable
+internal data class WebPrivacyBackup(
+    val sites: Map<String, SiteWebBackup> = emptyMap(),
+    val cleanOutgoingLinks: Boolean = WebPrivacySettings.Default.cleanOutgoingLinks,
+    val openLinksInReader: Boolean? = null,
+    val blockThirdPartyCookies: Boolean = WebPrivacySettings.Default.blockThirdPartyCookies,
+    val rememberTabPosition: Boolean? = null,
+    val hideEngagementCounts: Boolean? = null,
+    val secureWindow: Boolean = WebPrivacySettings.Default.secureWindow,
+    val sendGlobalPrivacyControl: Boolean = WebPrivacySettings.Default.sendGlobalPrivacyControl,
+)
+
+internal fun PrivacySettings.toBackup(): PrivacyBackup =
+    PrivacyBackup(
+        loggingEnabled = loggingEnabled,
+        scrubTrackingParameters = scrubTrackingParameters,
+        blockedHosts = blockedHosts.sorted(),
+        requireAppLock = requireAppLock,
+    )
+
+/**
+ * Applies an untrusted backup onto this device's policy without ever weakening it: App Lock and
+ * scrubbing stay on if either side has them on, and blocked hosts are added to, never replaced.
+ */
+internal fun PrivacySettings.mergedWith(backup: PrivacyBackup): PrivacySettings {
+    val imported =
+        backup.blockedHosts
+            .asSequence()
+            .map { normaliseBlockedHost(it) }
+            .filter { it.isNotBlank() }
+            .take(MAX_IMPORTED_BLOCKED_HOSTS)
+            .toSet()
+    return copy(
+        requireAppLock = requireAppLock || backup.requireAppLock,
+        scrubTrackingParameters = scrubTrackingParameters || backup.scrubTrackingParameters,
+        blockedHosts = blockedHosts + imported,
+    )
+}
+
+internal fun WebPrivacySettings.toBackup(): WebPrivacyBackup =
+    WebPrivacyBackup(
+        sites =
+            LiveWebSite.entries.associate { site ->
+                val value = site(site)
+                site.name to
+                    SiteWebBackup(
+                        protection = value.protection.name,
+                        tweaks = value.tweaks.map { it.name }.sorted(),
+                        offTweaks = SiteTweak.forSite(site).filter { it !in value.tweaks }.map { it.name }.sorted(),
+                        blockAutoplay = value.blockAutoplay,
+                    )
+            },
+        cleanOutgoingLinks = cleanOutgoingLinks,
+        openLinksInReader = openLinksInReader,
+        blockThirdPartyCookies = blockThirdPartyCookies,
+        rememberTabPosition = rememberTabPosition,
+        hideEngagementCounts = hideEngagementCounts,
+        secureWindow = secureWindow,
+        sendGlobalPrivacyControl = sendGlobalPrivacyControl,
+    )
+
+/**
+ * Applies an untrusted backup onto this device's live-web settings. Protective switches take the
+ * stronger value, Strict protection wins per site, and unknown site, level or tweak names are
+ * skipped so a newer or damaged file cannot break the load.
+ */
+internal fun WebPrivacySettings.mergedWith(backup: WebPrivacyBackup): WebPrivacySettings {
+    var next = this
+    backup.sites.forEach { (siteName, saved) ->
+        val site = LiveWebSite.fromName(siteName) ?: return@forEach
+        val level = ProtectionLevel.entries.firstOrNull { it.name == saved.protection }
+        val allowed = SiteTweak.forSite(site).associateBy { it.name }
+        val on = saved.tweaks.mapNotNull { allowed[it] }.toSet()
+        val off = saved.offTweaks.mapNotNull { allowed[it] }.toSet() - on
+        next =
+            next.updateSite(site) { local: SiteWebSettings ->
+                local.copy(
+                    protection = if (level == ProtectionLevel.Strict) ProtectionLevel.Strict else local.protection,
+                    tweaks = mergeTweaks(local.tweaks, on, off, allowed.values, knowsOff = saved.offTweaks.isNotEmpty()),
+                    blockAutoplay = saved.blockAutoplay ?: local.blockAutoplay,
+                )
+            }
+    }
+    return next.copy(
+        cleanOutgoingLinks = next.cleanOutgoingLinks || backup.cleanOutgoingLinks,
+        openLinksInReader = backup.openLinksInReader ?: next.openLinksInReader,
+        blockThirdPartyCookies = next.blockThirdPartyCookies || backup.blockThirdPartyCookies,
+        rememberTabPosition = backup.rememberTabPosition ?: next.rememberTabPosition,
+        hideEngagementCounts = backup.hideEngagementCounts ?: next.hideEngagementCounts,
+        secureWindow = next.secureWindow || backup.secureWindow,
+        sendGlobalPrivacyControl = next.sendGlobalPrivacyControl || backup.sendGlobalPrivacyControl,
+    )
+}
+
+/**
+ * Tweaks the backup names as on or off take that value. A tweak it does not mention did not exist
+ * when the backup was made and keeps its local value. Legacy entries with no off list cannot say
+ * which tweaks were known, so only default-on ones keep their local value there.
+ */
+private fun mergeTweaks(
+    local: Set<SiteTweak>,
+    on: Set<SiteTweak>,
+    off: Set<SiteTweak>,
+    all: Collection<SiteTweak>,
+    knowsOff: Boolean,
+): Set<SiteTweak> =
+    all.filterTo(mutableSetOf()) { tweak ->
+        when (tweak) {
+            in on -> true
+            in off -> false
+            else -> (knowsOff || tweak.defaultOn) && tweak in local
+        }
+    }

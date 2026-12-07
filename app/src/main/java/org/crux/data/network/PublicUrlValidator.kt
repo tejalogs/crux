@@ -54,7 +54,7 @@ public object PublicUrlValidator {
 
     public fun requireSafePublicHttpUrl(rawUrl: String): String {
         val trimmed = rawUrl.trim()
-        require(isSafePublicHttpUrl(trimmed)) { "Refused non-public or unsupported URL." }
+        if (!isSafePublicHttpUrl(trimmed)) throw NonPublicUrlException()
         return trimmed
     }
 
@@ -567,3 +567,11 @@ internal fun platformAsciiHost(host: String): String? =
         .getOrNull()
         ?.takeIf { ascii -> ascii.isNotEmpty() && ascii.all { it.code < 0x80 } }
 
+
+/**
+ * Thrown when the public-URL guard refuses a URL. Subclasses [IllegalArgumentException] so existing
+ * catch sites keep working, but lets callers tell a refusal apart from a feed parse failure.
+ */
+public class NonPublicUrlException(
+    message: String = "Refused non-public or unsupported URL.",
+) : IllegalArgumentException(message)

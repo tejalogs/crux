@@ -5,6 +5,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,8 +22,11 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
@@ -30,6 +34,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -41,6 +46,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -49,9 +55,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -74,6 +86,7 @@ import compose.icons.fontawesomeicons.solid.WandMagicSparkles
 import compose.icons.fontawesomeicons.solid.Xmark
 import kotlinx.coroutines.launch
 import org.crux.R
+import org.crux.data.readinglist.ReadingListRepository
 import org.crux.data.model.tab.TimelineSpecIds
 import org.crux.rss.RssArticle
 import org.crux.rss.RssDigestEntry
@@ -81,6 +94,8 @@ import org.crux.rss.RssFeed
 import org.crux.rss.RssFeedDisplayMode
 import org.crux.rss.RssRepository
 import org.crux.rss.RssSignalType
+import org.crux.rss.RssSyncError
+import org.crux.rss.parseStoredRssSyncError
 import org.crux.ui.component.FAIcon
 import org.crux.ui.route.Route
 import org.crux.ui.screen.home.ExtractedSocialPost
@@ -88,6 +103,7 @@ import org.crux.ui.screen.home.LocalScrollToTopRegistry
 import org.crux.ui.screen.home.SaveToBookmarkFolderSheet
 import org.crux.ui.screen.home.openInSystemBrowser
 import org.crux.ui.theme.screenHorizontalPadding
+import org.koin.compose.koinInject
 import java.text.DateFormat
 import java.util.Date
 
@@ -144,6 +160,7 @@ internal fun NativeRssFeedList(
 ) {
     val context = LocalContext.current
     val repo = remember(context) { RssRepository.get(context) }
+    val readingListRepo = koinInject<ReadingListRepository>()
     val scope = rememberCoroutineScope()
     val feeds by repo.feeds.collectAsState()
     val allArticles by repo.articles.collectAsState()
@@ -168,6 +185,7 @@ internal fun NativeRssFeedList(
     var searchOpen by rememberSaveable(feedId, feedUrl) { mutableStateOf(false) }
     var searchQuery by rememberSaveable(feedId, feedUrl) { mutableStateOf("") }
     var pendingBookmark by remember { mutableStateOf<ExtractedSocialPost?>(null) }
+    var confirmMarkRead by remember { mutableStateOf(false) }
 
     val activeReactions =
         remember(signals) {
@@ -206,14 +224,35 @@ internal fun NativeRssFeedList(
             }
         }
 
+    // Mark-read acts on what the user is looking at: digest picks or search results are scoped to
+    // their own ids; otherwise it covers the active feed filter (or every feed when none is set).
+    val markScopedToView = showDigest || searchQuery.isNotBlank()
+    val viewUnreadIds =
+        remember(showDigest, dailyDigest, displayedArticles) {
+            unreadIdsForMarkRead(articlesShownInView(showDigest, dailyDigest.map { it.article }, displayedArticles))
+        }
+    // The unscoped action marks every unread row in the database (or feed), not just the 500 loaded,
+    // so its count comes from the database to keep the confirm dialog honest.
+    val dbUnreadCount by produceState(initialValue = unreadCount.toLong(), allArticles, effectiveFeedId) {
+        value = runCatching { repo.countUnread(effectiveFeedId) }.getOrDefault(unreadCount.toLong())
+    }
+    val markReadCount = if (markScopedToView) viewUnreadIds.size else dbUnreadCount.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+
+    val storedError: RssSyncError? = remember(resolvedFeed?.lastError) { parseStoredRssSyncError(resolvedFeed?.lastError) }
+    val storedErrorText =
+        when (val error = storedError) {
+            null -> ""
+            is RssSyncError.Http -> stringResource(syncErrorMessageRes(error), error.status)
+            else -> stringResource(syncErrorMessageRes(error))
+        }
+
     val listState = rememberLazyListState()
     val onRefresh: () -> Unit = {
-        scope.launch {
-            if (effectiveFeedId != null) {
-                repo.syncFeed(effectiveFeedId)
-            } else {
-                repo.syncAll(force = true)
-            }
+        // Repository-scoped, so leaving this screen mid-sync does not cancel it.
+        if (effectiveFeedId != null) {
+            repo.requestSyncFeed(effectiveFeedId)
+        } else {
+            repo.requestSyncAll(force = true)
         }
     }
     val latestRefresh by rememberUpdatedState(onRefresh)
@@ -240,6 +279,36 @@ internal fun NativeRssFeedList(
             scrollToTopRegistry.registerCallback(callback)
             onDispose { scrollToTopRegistry.unregisterCallback(callback) }
         }
+    }
+
+    if (confirmMarkRead) {
+        AlertDialog(
+            onDismissRequest = { confirmMarkRead = false },
+            title = { Text(stringResource(R.string.rss_mark_read_confirm_title)) },
+            text = {
+                Text(pluralStringResource(R.plurals.rss_mark_read_confirm_message, markReadCount, markReadCount))
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        confirmMarkRead = false
+                        val ids = viewUnreadIds
+                        val scoped = markScopedToView
+                        val feed = effectiveFeedId
+                        scope.launch {
+                            if (scoped) {
+                                repo.markArticlesRead(ids)
+                            } else {
+                                repo.markAllRead(feed)
+                            }
+                        }
+                    },
+                ) { Text(stringResource(R.string.rss_mark_read_confirm_action)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmMarkRead = false }) { Text(stringResource(R.string.action_cancel)) }
+            },
+        )
     }
 
     pendingBookmark?.let { post ->
@@ -278,6 +347,7 @@ internal fun NativeRssFeedList(
                             Row(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState()),
                             ) {
                                 if (!singleFeedMode) {
                                     FilterChip(
@@ -334,15 +404,16 @@ internal fun NativeRssFeedList(
                                         modifier = Modifier.size(16.dp),
                                     )
                                 }
-                                if (unreadCount > 0) {
+                                if (markReadCount > 0) {
                                     IconButton(
-                                        onClick = {
-                                            scope.launch { repo.markAllRead(effectiveFeedId) }
-                                        },
+                                        onClick = { confirmMarkRead = true },
                                     ) {
                                         FAIcon(
                                             imageVector = FontAwesomeIcons.Solid.CheckDouble,
-                                            contentDescription = "Mark all read",
+                                            contentDescription =
+                                                stringResource(
+                                                    if (markScopedToView) R.string.rss_mark_shown_read else R.string.rss_mark_all_read,
+                                                ),
                                             modifier = Modifier.size(16.dp),
                                         )
                                     }
@@ -496,6 +567,17 @@ internal fun NativeRssFeedList(
                     }
                 }
 
+                displayedArticles.isEmpty() && singleFeedMode && searchQuery.isBlank() && storedError != null -> {
+                    item(key = "rss_empty_feed_error") {
+                        RssEmptyStateCard(
+                            title = stringResource(R.string.rss_feed_update_failed_title),
+                            body = storedErrorText,
+                            primaryLabel = stringResource(R.string.crux_web_error_retry),
+                            onPrimary = onRefresh,
+                        )
+                    }
+                }
+
                 displayedArticles.isEmpty() -> {
                     item(key = "rss_empty_articles") {
                         RssEmptyStateCard(
@@ -538,8 +620,10 @@ internal fun NativeRssFeedList(
                         items = renderList,
                         key = { (article, entry) -> if (entry != null) "digest_${article.id}" else article.id },
                     ) { (article, digestEntry) ->
+                        val isSaved by remember(article.link) { readingListRepo.isSaved(article.link) }.collectAsState(false)
                         RssArticleCard(
                             article = article,
+                            isSaved = isSaved,
                             digestReason = digestEntry?.reason,
                             isExplorePick = digestEntry?.isExplore == true,
                             activeReaction = activeReactions[article.id],
@@ -673,7 +757,11 @@ private fun RssArticleCard(
     digestReason: String? = null,
     isExplorePick: Boolean = false,
     activeReaction: RssSignalType? = null,
+    isSaved: Boolean = false,
 ) {
+    val savedStateDescription = stringResource(R.string.omni_scribe_saved)
+    val readStateDescription = stringResource(R.string.rss_article_state_read)
+    val unreadStateDescription = stringResource(R.string.rss_article_state_unread)
     val containerColor =
         if (article.isRead) {
             MaterialTheme.colorScheme.surfaceContainerLowest
@@ -685,7 +773,11 @@ private fun RssArticleCard(
         shape = RoundedCornerShape(18.dp),
         color = containerColor,
         border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
-        modifier = modifier.fillMaxWidth(),
+        modifier =
+            modifier.fillMaxWidth().semantics {
+                stateDescription =
+                    if (article.isRead) readStateDescription else unreadStateDescription
+            },
     ) {
         Column(
             modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
@@ -723,84 +815,12 @@ private fun RssArticleCard(
                         maxLines = 1,
                     )
                 }
-                Spacer(modifier = Modifier.weight(1f))
                 if (!article.cachedFullHtml.isNullOrBlank()) {
                     FAIcon(
                         imageVector = FontAwesomeIcons.Solid.Download,
                         contentDescription = "Available offline",
                         tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.7f),
                         modifier = Modifier.size(11.dp),
-                    )
-                }
-                Box(
-                    modifier =
-                        Modifier
-                            .clip(CircleShape)
-                            .clickable(onClick = onMoreLikeThis)
-                            .padding(6.dp),
-                ) {
-                    FAIcon(
-                        imageVector = FontAwesomeIcons.Solid.ThumbsUp,
-                        contentDescription = "More like this",
-                        tint =
-                            if (activeReaction == RssSignalType.MORE_LIKE_THIS) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f)
-                            },
-                        modifier = Modifier.size(12.dp),
-                    )
-                }
-                Box(
-                    modifier =
-                        Modifier
-                            .clip(CircleShape)
-                            .clickable(onClick = onLessLikeThis)
-                            .padding(6.dp),
-                ) {
-                    FAIcon(
-                        imageVector = FontAwesomeIcons.Solid.ThumbsDown,
-                        contentDescription = "Less like this",
-                        tint =
-                            if (activeReaction == RssSignalType.LESS_LIKE_THIS) {
-                                MaterialTheme.colorScheme.error
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f)
-                            },
-                        modifier = Modifier.size(12.dp),
-                    )
-                }
-                Box(
-                    modifier =
-                        Modifier
-                            .clip(CircleShape)
-                            .clickable(onClick = onToggleRead)
-                            .padding(6.dp),
-                ) {
-                    FAIcon(
-                        imageVector = FontAwesomeIcons.Solid.Check,
-                        contentDescription = if (article.isRead) "Mark unread" else "Mark read",
-                        tint =
-                            if (article.isRead) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f)
-                            },
-                        modifier = Modifier.size(12.dp),
-                    )
-                }
-                Box(
-                    modifier =
-                        Modifier
-                            .clip(CircleShape)
-                            .clickable(onClick = onBookmark)
-                            .padding(6.dp),
-                ) {
-                    FAIcon(
-                        imageVector = FontAwesomeIcons.Solid.Bookmark,
-                        contentDescription = "Save to bookmarks",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
-                        modifier = Modifier.size(12.dp),
                     )
                 }
             }
@@ -875,6 +895,57 @@ private fun RssArticleCard(
                                 .background(MaterialTheme.colorScheme.surfaceContainerHighest),
                     )
                 }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.End,
+            ) {
+                val inactiveTint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f)
+                RssCardAction(
+                    icon = FontAwesomeIcons.Solid.ThumbsUp,
+                    label = "More like this",
+                    tint =
+                        if (activeReaction == RssSignalType.MORE_LIKE_THIS) {
+                            MaterialTheme.colorScheme.onPrimaryContainer
+                        } else {
+                            inactiveTint
+                        },
+                    activeContainer = MaterialTheme.colorScheme.primaryContainer,
+                    checked = activeReaction == RssSignalType.MORE_LIKE_THIS,
+                    onClick = onMoreLikeThis,
+                )
+                RssCardAction(
+                    icon = FontAwesomeIcons.Solid.ThumbsDown,
+                    label = "Less like this",
+                    tint =
+                        if (activeReaction == RssSignalType.LESS_LIKE_THIS) {
+                            MaterialTheme.colorScheme.onErrorContainer
+                        } else {
+                            inactiveTint
+                        },
+                    activeContainer = MaterialTheme.colorScheme.errorContainer,
+                    checked = activeReaction == RssSignalType.LESS_LIKE_THIS,
+                    onClick = onLessLikeThis,
+                )
+                RssCardAction(
+                    icon = FontAwesomeIcons.Solid.Check,
+                    label = if (article.isRead) "Mark unread" else "Mark read",
+                    tint = if (article.isRead) MaterialTheme.colorScheme.primary else inactiveTint,
+                    onClick = onToggleRead,
+                )
+                RssCardAction(
+                    icon = FontAwesomeIcons.Solid.Bookmark,
+                    label = stringResource(if (isSaved) R.string.rss_card_bookmark_edit else R.string.rss_card_bookmark_save),
+                    tint =
+                        if (isSaved) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f)
+                        },
+                    stateDescription = if (isSaved) savedStateDescription else null,
+                    onClick = onBookmark,
+                )
             }
         }
     }
@@ -975,4 +1046,68 @@ internal fun formatFullDateTime(epochMs: Long): String {
     return runCatching {
         DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(epochMs))
     }.getOrDefault("")
+}
+
+/** The articles on screen: digest picks when the digest is shown and non-empty, else the list. */
+internal fun articlesShownInView(
+    showDigest: Boolean,
+    digestArticles: List<RssArticle>,
+    displayed: List<RssArticle>,
+): List<RssArticle> = if (showDigest && digestArticles.isNotEmpty()) digestArticles else displayed
+
+/** Ids of the unread articles in [visible]: the set a "mark all read" tap should touch. */
+internal fun unreadIdsForMarkRead(visible: List<RssArticle>): List<String> = visible.filter { !it.isRead }.map { it.id }
+
+/**
+ * 48dp action target. When [checked] is non-null it is a toggle (state announced by TalkBack, shown
+ * by a filled [activeContainer] as well as tint); otherwise a plain button.
+ */
+@Composable
+private fun RssCardAction(
+    icon: ImageVector,
+    label: String,
+    tint: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    checked: Boolean? = null,
+    activeContainer: Color = Color.Transparent,
+    stateDescription: String? = null,
+) {
+    val interaction =
+        if (checked != null) {
+            Modifier.toggleable(value = checked, role = Role.Checkbox, onValueChange = { onClick() })
+        } else {
+            Modifier.clickable(role = Role.Button, onClick = onClick)
+        }
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier =
+            modifier
+                .minimumInteractiveComponentSize()
+                .clip(CircleShape)
+                .then(interaction)
+                .then(
+                    if (stateDescription != null) {
+                        Modifier.semantics { this.stateDescription = stateDescription }
+                    } else {
+                        Modifier
+                    },
+                ),
+    ) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier =
+                Modifier
+                    .size(38.dp)
+                    .clip(CircleShape)
+                    .background(if (checked == true) activeContainer else Color.Transparent),
+        ) {
+            FAIcon(
+                imageVector = icon,
+                contentDescription = label,
+                tint = tint,
+                modifier = Modifier.size(20.dp),
+            )
+        }
+    }
 }

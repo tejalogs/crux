@@ -20,6 +20,8 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -186,6 +188,45 @@ internal fun isReturningOnboardingUser(
 ): Boolean = settings.liveWebTabsMigrated || settings.rssDefaultsSeeded || existingFeedCount > 0
 
 /**
+ * As above, but a library that is exactly the starter pack, with neither flag set, is what older
+ * builds seeded silently on first launch. That is a fresh install, not a returning user.
+ */
+internal fun isReturningOnboardingUser(
+    settings: AppSettings,
+    existingFeedUrls: Set<String>,
+): Boolean {
+    val onlySilentStarterSeed = existingFeedUrls == CuratedRssDirectory.starterFeeds.map { it.url }.toSet()
+    return settings.liveWebTabsMigrated ||
+        settings.rssDefaultsSeeded ||
+        (existingFeedUrls.isNotEmpty() && !onlySilentStarterSeed)
+}
+
+private fun starterSeedUrls(): Set<String> = CuratedRssDirectory.starterFeeds.map { it.url }.toSet()
+
+/**
+ * True for an install that got the old silent starter seed and never finished onboarding: the
+ * library is exactly the starter set and neither flag is set. Those feeds were not chosen by the
+ * person, so the picker treats them as removable picks rather than "already added".
+ */
+internal fun isSilentStarterSeedOnly(
+    settings: AppSettings,
+    existingFeedUrls: Set<String>,
+): Boolean =
+    !settings.liveWebTabsMigrated && !settings.rssDefaultsSeeded && existingFeedUrls == starterSeedUrls()
+
+/** Seeded starter feed urls the user unticked, to remove at finish (only in the silent-seed case). */
+internal fun untickedSeededFeedUrls(
+    existingFeedUrls: Set<String>,
+    chosenFeedUrls: Set<String>,
+): Set<String> = existingFeedUrls.filterTo(mutableSetOf()) { it in starterSeedUrls() && it !in chosenFeedUrls }
+
+/** Every known page for a site that is not saved is evicted, including sign-in pages. */
+internal fun onboardingSitesToEvict(
+    knownSites: Set<LiveWebSite>,
+    savedSites: Set<LiveWebSite>,
+): Set<LiveWebSite> = knownSites - savedSites
+
+/**
  * The platforms to save when the tour ends. Someone who never reached the Platforms step (Skip on
  * Welcome) keeps what they have unless they are known to be new, so a replay never removes tabs.
  * [returningUser] is null while settings are still loading.
@@ -263,17 +304,29 @@ internal fun CruxOnboardingScreen(connections: CruxConnectionsState) {
         value = rssRepository.feeds.value.map { it.url }.toSet()
     }
     var starterFeedsPrimed by rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(existingFeedUrls) {
+    // Silently seeded starter feeds (old builds) the person never chose: preselected, untickable.
+    val silentStarterSeed =
+        storedSettings?.let { settings ->
+            existingFeedUrls?.let { isSilentStarterSeedOnly(settings, it) }
+        } == true
+    LaunchedEffect(existingFeedUrls, storedSettings) {
         val existing = existingFeedUrls ?: return@LaunchedEffect
-        if (!starterFeedsPrimed) {
-            if (existing.isEmpty()) selectedStarterFeeds.addAll(starterFeedPicks())
-            starterFeedsPrimed = true
+        if (starterFeedsPrimed) return@LaunchedEffect
+        if (existing.isEmpty()) {
+            selectedStarterFeeds.addAll(starterFeedPicks())
+        } else {
+            val settings = storedSettings ?: return@LaunchedEffect
+            if (isSilentStarterSeedOnly(settings, existing)) {
+                // Keep every seeded feed ticked too, so only an explicit untick removes one.
+                selectedStarterFeeds.addAll((starterFeedPicks() + CuratedRssDirectory.starterFeeds).distinct())
+            }
         }
+        starterFeedsPrimed = true
     }
     // Null until both settings and the feed library have loaded.
     val returningUser: Boolean? =
         storedSettings?.let { settings ->
-            existingFeedUrls?.let { feeds -> isReturningOnboardingUser(settings, feeds.size) }
+            existingFeedUrls?.let { feeds -> isReturningOnboardingUser(settings, feeds) }
         }
     LaunchedEffect(returningUser) {
         // The first picks were made before settings loaded; a returning user keeps their platforms.
@@ -295,12 +348,16 @@ internal fun CruxOnboardingScreen(connections: CruxConnectionsState) {
         previousSignedIn = connections.signedIn
     }
 
+    val externalWebPages = LocalLiveWebPages.current
+    val onboardingWebPages = remember(externalWebPages) { externalWebPages ?: LiveWebPages() }
+
     fun finish() {
         if (finishing) return
         finishing = true
         val chosenFeeds = if (starterFeedsPrimed) selectedStarterFeeds.toList() else starterFeedPicks()
         val platforms = onboardingPlatformsToSave(selected.toList(), connections.enabled, returningUser, platformsVisited)
         val rssChosen = CruxPlatform.Rss in platforms
+        val removeUnticked = silentStarterSeed && starterFeedsPrimed
         // Save before completing: completing removes this screen, which cancels `scope`.
         scope.launch {
             try {
@@ -309,6 +366,10 @@ internal fun CruxOnboardingScreen(connections: CruxConnectionsState) {
                     val existing = existingFeedUrls ?: rssRepository.feeds.value.map { it.url }.toSet()
                     val candidateFeeds = if (starterFeedsPrimed) chosenFeeds else if (existing.isEmpty()) starterFeedPicks() else emptyList()
                     val newFeeds = candidateFeeds.filter { it.url !in existing }
+                    if (removeUnticked) {
+                        val drop = untickedSeededFeedUrls(existing, chosenFeeds.map { it.url }.toSet())
+                        rssRepository.feeds.value.filter { it.url in drop }.forEach { rssRepository.deleteFeed(it.id) }
+                    }
                     newFeeds.forEach { feed ->
                         rssRepository.addFeed(
                             url = feed.url,
@@ -322,13 +383,15 @@ internal fun CruxOnboardingScreen(connections: CruxConnectionsState) {
                     settingsRepository.updateAppSettings { copy(rssDefaultsSeeded = true) }
                 }
             } finally {
+                // HomeScreen's shared pages outlive this screen: drop every page (warm-up or
+                // sign-in) for a site that was not saved, so it stops running in the background.
+                val savedSites = platforms.mapNotNull { it.site }.toSet()
+                onboardingSitesToEvict(onboardingWebPages.sites(), savedSites).forEach { onboardingWebPages.evict(it) }
                 connections.completeOnboarding(platforms)
             }
         }
     }
 
-    val externalWebPages = LocalLiveWebPages.current
-    val onboardingWebPages = remember(externalWebPages) { externalWebPages ?: LiveWebPages() }
     DisposableEffect(onboardingWebPages, externalWebPages) {
         onDispose {
             if (externalWebPages == null) {
@@ -337,9 +400,12 @@ internal fun CruxOnboardingScreen(connections: CruxConnectionsState) {
         }
     }
     val nextPlatformToWarm = nextUnsignedPlatform(selected.toList(), connections.signedIn)
-    LaunchedEffect(nextPlatformToWarm?.site) {
-        nextPlatformToWarm?.site?.let { site ->
-            onboardingWebPages.page(site, context)
+    // Only warm a site's WebView once the sign-in step is showing, never while on Welcome.
+    LaunchedEffect(step, nextPlatformToWarm?.site) {
+        if (step == OnboardingStep.SignIn) {
+            nextPlatformToWarm?.site?.let { site ->
+                onboardingWebPages.page(site, context)
+            }
         }
     }
 
@@ -401,7 +467,7 @@ internal fun CruxOnboardingScreen(connections: CruxConnectionsState) {
                         PlatformsStep(
                             selected = selected.toList(),
                             selectedStarterFeeds = selectedStarterFeeds.toList(),
-                            existingFeedUrls = existingFeedUrls.orEmpty(),
+                            existingFeedUrls = if (silentStarterSeed) emptySet() else existingFeedUrls.orEmpty(),
                             onTogglePlatform = { platform ->
                                 picksTouched = true
                                 if (platform in selected) selected.remove(platform) else selected.add(platform)
@@ -414,8 +480,13 @@ internal fun CruxOnboardingScreen(connections: CruxConnectionsState) {
                                 }
                             },
                             onReplaceStarterFeeds = { feeds ->
+                                // 'Select recommended' keeps silently seeded feeds that are still ticked; it never
+                                // re-ticks one the user unticked. 'Select none' clears everything.
+                                val keepSeeded = silentStarterSeed && feeds == starterFeedPicks()
+                                val stillTickedSeeds =
+                                    if (keepSeeded) selectedStarterFeeds.filter { it in CuratedRssDirectory.starterFeeds } else emptyList()
                                 selectedStarterFeeds.clear()
-                                selectedStarterFeeds.addAll(feeds)
+                                selectedStarterFeeds.addAll((feeds + stillTickedSeeds).distinct())
                             },
                             onContinue = {
                                 nextOnboardingStep(current, visibleOnboardingSteps(selected))?.let { step = it }
@@ -651,6 +722,7 @@ private fun WelcomeStep(onContinue: () -> Unit) {
 }
 
 /** Converging hub: tactile pebble badges for every supported network & RSS. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun PlatformConstellation() {
     Column(
@@ -683,9 +755,9 @@ private fun PlatformConstellation() {
             }
         }
 
-        Row(
+        FlowRow(
             horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
-            verticalAlignment = Alignment.CenterVertically,
+            verticalArrangement = Arrangement.spacedBy(10.dp),
             modifier = Modifier.padding(vertical = 4.dp),
         ) {
             CruxPlatform.entries.forEach { platform ->
@@ -749,6 +821,7 @@ private fun ValueCard(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun LiveDockPreview(selected: List<CruxPlatform>) {
     val dockTitle = stringResource(R.string.crux_onboarding_dock_preview_title)
@@ -811,14 +884,14 @@ private fun LiveDockPreview(selected: List<CruxPlatform>) {
                 shadowElevation = 2.dp,
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Row(
+                FlowRow(
                     modifier =
                         Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 12.dp, vertical = 10.dp)
                             .animateContentSize(),
                     horizontalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterHorizontally),
-                    verticalAlignment = Alignment.CenterVertically,
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     if (selected.isEmpty()) {
                         Text(

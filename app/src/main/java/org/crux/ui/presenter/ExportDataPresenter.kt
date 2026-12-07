@@ -9,22 +9,26 @@ import org.crux.common.JSON
 import org.crux.data.datastore.model.AppSettings
 import org.crux.data.model.appearance.AppearanceBag
 import org.crux.data.model.tab.TabSettingsV2
+import org.crux.data.privacy.PrivacySettingsRepository
 import org.crux.data.readinglist.BookmarkFolder
 import org.crux.data.readinglist.ReadingListItem
 import org.crux.data.readinglist.ReadingListRepository
 import org.crux.data.repository.SettingsRepository
 import org.crux.di.koinInject
 import org.crux.rss.RssRepository
+import org.crux.ui.screen.home.LiveWebPrivacyStore
 
 @Serializable
 internal data class CruxBackupPayload(
-    val version: Int = 2,
+    val version: Int = 3,
     val appSettings: AppSettings? = null,
     val appearanceBag: AppearanceBag? = null,
     val tabSettingsV2: TabSettingsV2? = null,
     val opmlXml: String? = null,
     val readingList: List<ReadingListItem> = emptyList(),
     val bookmarkFolders: List<BookmarkFolder> = emptyList(),
+    val privacy: PrivacyBackup? = null,
+    val webPrivacy: WebPrivacyBackup? = null,
 )
 
 /** Largest backup, in bytes, that import accepts; export warns when it writes a bigger one. */
@@ -40,6 +44,7 @@ public class ExportDataPresenter : PresenterBase<ExportDataPresenter.State>() {
     private val context: Context by koinInject()
     private val settingsRepository: SettingsRepository by koinInject()
     private val readingListRepository: ReadingListRepository by koinInject()
+    private val privacyRepository: PrivacySettingsRepository by koinInject()
 
     @Immutable
     public interface State {
@@ -62,6 +67,8 @@ public class ExportDataPresenter : PresenterBase<ExportDataPresenter.State>() {
                         opmlXml = opml,
                         readingList = readingListRepository.items.value,
                         bookmarkFolders = readingListRepository.folders.value,
+                        privacy = privacyRepository.loadOnceOrThrow().toBackup(),
+                        webPrivacy = LiveWebPrivacyStore.get(context).settings.value.toBackup(),
                     )
                 return ExportResult(
                     json = JSON.encodeToString(CruxBackupPayload.serializer(), payload),

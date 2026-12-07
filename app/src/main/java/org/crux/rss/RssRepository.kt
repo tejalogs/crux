@@ -5,6 +5,7 @@ import android.database.sqlite.SQLiteConstraintException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -94,6 +95,8 @@ internal class RssRepository private constructor(
     suspend fun syncAll(force: Boolean = true) {
         ensureLoaded()
         if (!syncMutex.tryLock()) return
+        var started = false
+        var completedNormally = false
         try {
             val allFeeds = withContext(Dispatchers.IO) { db.getAllFeeds() }
             if (allFeeds.isEmpty()) return
@@ -108,6 +111,7 @@ internal class RssRepository private constructor(
 
             val completed = AtomicInteger(0)
             val errors = AtomicInteger(0)
+            started = true
             _syncStatus.value = RssSyncStatus(syncing = true, syncedFeeds = 0, totalFeeds = toSync.size)
             val semaphore = Semaphore(MAX_CONCURRENT_SYNCS)
 
@@ -138,25 +142,56 @@ internal class RssRepository private constructor(
                     lastSyncedAt = System.currentTimeMillis(),
                     errorCount = errors.get(),
                 )
+            completedNormally = true
         } finally {
+            // A cancelled sync (its screen was left) must not leave the shared flag stuck on.
+            if (started && !completedNormally) finishInterruptedSync()
             syncMutex.unlock()
+        }
+    }
+
+    /** Starts a user-requested sync in the repository's scope so leaving a screen cannot cancel it. */
+    fun requestSyncAll(force: Boolean = true) {
+        scope.launch { syncAll(force) }
+    }
+
+    /** Starts a user-requested single-feed sync in the repository's scope. */
+    fun requestSyncFeed(feedId: Long) {
+        scope.launch { syncFeed(feedId) }
+    }
+
+    private suspend fun finishInterruptedSync() {
+        withContext(NonCancellable) {
+            runCatching { withContext(Dispatchers.IO) { reloadStateFromDb() } }
+            _syncStatus.value = _syncStatus.value.copy(syncing = false)
         }
     }
 
     suspend fun syncFeed(feedId: Long) {
         ensureLoaded()
         val feed = withContext(Dispatchers.IO) { db.getFeedById(feedId) } ?: return
-        _syncStatus.value = RssSyncStatus(syncing = true, syncedFeeds = 0, totalFeeds = 1)
-        val ok = withContext(Dispatchers.IO) { syncOneInternal(feed, force = true) }
-        withContext(Dispatchers.IO) { reloadStateFromDb() }
-        _syncStatus.value =
-            RssSyncStatus(
-                syncing = false,
-                syncedFeeds = 1,
-                totalFeeds = 1,
-                lastSyncedAt = System.currentTimeMillis(),
-                errorCount = if (ok) 0 else 1,
-            )
+        // While a full sync runs it owns the shared status: this feed just syncs quietly beside it, so
+        // it neither resets syncAll's progress nor clears its 'syncing' flag early.
+        val ownsStatus = !syncMutex.isLocked
+        if (ownsStatus) _syncStatus.value = RssSyncStatus(syncing = true, syncedFeeds = 0, totalFeeds = 1)
+        var completedNormally = false
+        try {
+            val ok = withContext(Dispatchers.IO) { syncOneInternal(feed, force = true) }
+            withContext(Dispatchers.IO) { reloadStateFromDb() }
+            if (ownsStatus && !syncMutex.isLocked) {
+                _syncStatus.value =
+                    RssSyncStatus(
+                        syncing = false,
+                        syncedFeeds = 1,
+                        totalFeeds = 1,
+                        lastSyncedAt = System.currentTimeMillis(),
+                        errorCount = if (ok) 0 else 1,
+                    )
+            }
+            completedNormally = true
+        } finally {
+            if (ownsStatus && !completedNormally && !syncMutex.isLocked) finishInterruptedSync()
+        }
     }
 
     private suspend fun syncOneInternal(
@@ -201,7 +236,7 @@ internal class RssRepository private constructor(
             db.updateFeedSyncMeta(
                 id = feed.id,
                 syncedAt = System.currentTimeMillis(),
-                error = e.message ?: e::class.simpleName,
+                error = e.toRssSyncError().toStoredCode(),
             )
             false
         }
@@ -273,6 +308,19 @@ internal class RssRepository private constructor(
         withContext(Dispatchers.IO) {
             db.markArticleRead(articleId, isRead)
             reloadStateFromDb()
+        }
+    }
+
+    /** Marks [ids] read/unread in one transaction and one reload; returns the ids that actually changed. */
+    suspend fun markArticlesRead(
+        ids: Collection<String>,
+        isRead: Boolean = true,
+    ): List<String> {
+        if (ids.isEmpty()) return emptyList()
+        return withContext(Dispatchers.IO) {
+            val changed = db.markArticlesRead(ids, isRead)
+            if (changed.isNotEmpty()) reloadStateFromDb()
+            changed
         }
     }
 
@@ -442,6 +490,11 @@ internal class RssRepository private constructor(
         }
     }
 
+    suspend fun countUnread(feedId: Long? = null): Long {
+        ensureLoaded()
+        return withContext(Dispatchers.IO) { db.countUnread(feedId) }
+    }
+
     suspend fun countCachedArticles(): Long {
         ensureLoaded()
         return withContext(Dispatchers.IO) { db.countCachedArticles() }
@@ -470,3 +523,62 @@ internal class RssRepository private constructor(
             }
     }
 }
+
+/** Why a feed failed to sync, stored as a stable code so the UI can show localized text. */
+internal sealed interface RssSyncError {
+    data object Timeout : RssSyncError
+
+    data object Unreachable : RssSyncError
+
+    data object NotAFeed : RssSyncError
+
+    data object CleartextBlocked : RssSyncError
+
+    data class Http(
+        val status: Int,
+    ) : RssSyncError
+
+    data object Other : RssSyncError
+}
+
+internal fun Throwable.toRssSyncError(): RssSyncError {
+    val chain = generateSequence(this) { it.cause?.takeIf { c -> c !== it } }.toList()
+    return when {
+        chain.any { it is java.net.UnknownServiceException } -> RssSyncError.CleartextBlocked
+
+        // The SSRF guard's refusal is not a feed problem; check it before the generic IAE branch.
+        chain.any { it is org.crux.data.network.NonPublicUrlException } -> RssSyncError.Unreachable
+
+        chain.any { it is org.xmlpull.v1.XmlPullParserException || it is RssFeedParseException } -> RssSyncError.NotAFeed
+
+        else ->
+            when (rssArticleFailureReason()) {
+                RssArticleFailureReason.TimedOut -> RssSyncError.Timeout
+                RssArticleFailureReason.Unreachable -> RssSyncError.Unreachable
+                RssArticleFailureReason.HttpError -> rssArticleHttpStatus()?.let { RssSyncError.Http(it) } ?: RssSyncError.Other
+                else -> RssSyncError.Other
+            }
+    }
+}
+
+internal fun RssSyncError.toStoredCode(): String =
+    when (this) {
+        RssSyncError.Timeout -> "timeout"
+        RssSyncError.Unreachable -> "unreachable"
+        RssSyncError.NotAFeed -> "not_feed"
+        RssSyncError.CleartextBlocked -> "cleartext"
+        is RssSyncError.Http -> "http:$status"
+        RssSyncError.Other -> "other"
+    }
+
+/** Null when there is no error; text stored by older builds (raw messages) maps to Other. */
+internal fun parseStoredRssSyncError(code: String?): RssSyncError? =
+    when {
+        code.isNullOrBlank() -> null
+        code == "timeout" -> RssSyncError.Timeout
+        code == "unreachable" -> RssSyncError.Unreachable
+        code == "not_feed" -> RssSyncError.NotAFeed
+        code == "cleartext" -> RssSyncError.CleartextBlocked
+        code.startsWith("http:") -> code.removePrefix("http:").toIntOrNull()?.let { RssSyncError.Http(it) } ?: RssSyncError.Other
+        else -> RssSyncError.Other
+    }

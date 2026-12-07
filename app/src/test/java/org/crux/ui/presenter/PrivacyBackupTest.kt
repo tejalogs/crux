@@ -1,0 +1,166 @@
+package org.crux.ui.presenter
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+import org.crux.common.JSON
+import org.crux.data.privacy.PrivacySettings
+import org.crux.ui.screen.home.LiveWebSite
+import org.crux.ui.screen.home.ProtectionLevel
+import org.crux.ui.screen.home.SiteTweak
+import org.crux.ui.screen.home.WebPrivacySettings
+
+class PrivacyBackupTest {
+    @Test
+    fun appLockNeverTurnsOffAndHostsAreUnioned() {
+        val local = PrivacySettings(requireAppLock = true, blockedHosts = setOf("a.com"))
+        val backup = PrivacyBackup(requireAppLock = false, blockedHosts = listOf("https://B.com/x", "  ", "a.com"))
+        val merged = local.mergedWith(backup)
+        assertTrue(merged.requireAppLock)
+        assertEquals(setOf("a.com", "b.com"), merged.blockedHosts)
+    }
+
+    @Test
+    fun importedAppLockTurnsOn() {
+        assertTrue(PrivacySettings.Default.mergedWith(PrivacyBackup(requireAppLock = true)).requireAppLock)
+    }
+
+    @Test
+    fun scrubStaysOnIfLocalHasItOn() {
+        val merged = PrivacySettings(scrubTrackingParameters = true).mergedWith(PrivacyBackup(scrubTrackingParameters = false))
+        assertTrue(merged.scrubTrackingParameters)
+    }
+
+    @Test
+    fun blockedHostsAreCapped() {
+        val hosts = (0 until MAX_IMPORTED_BLOCKED_HOSTS + 50).map { "h$it.com" }
+        val merged = PrivacySettings.Default.mergedWith(PrivacyBackup(blockedHosts = hosts))
+        assertEquals(MAX_IMPORTED_BLOCKED_HOSTS, merged.blockedHosts.size)
+    }
+
+    @Test
+    fun webPrivacyRoundTripsThroughJson() {
+        val original =
+            WebPrivacySettings.Default
+                .copy(blockThirdPartyCookies = true, secureWindow = true)
+                .updateSite(LiveWebSite.X) { it.withProtection(ProtectionLevel.Strict) }
+        val json = JSON.encodeToString(WebPrivacyBackup.serializer(), original.toBackup())
+        val decoded = JSON.decodeFromString(WebPrivacyBackup.serializer(), json)
+        val restored = WebPrivacySettings.Default.mergedWith(decoded)
+        assertTrue(restored.blockThirdPartyCookies)
+        assertTrue(restored.secureWindow)
+        assertEquals(ProtectionLevel.Strict, restored.site(LiveWebSite.X).protection)
+    }
+
+    @Test
+    fun webMergeNeverWeakensAndSkipsUnknownNames() {
+        val local = WebPrivacySettings.Default.copy(secureWindow = true, sendGlobalPrivacyControl = true)
+        val backup =
+            WebPrivacyBackup(
+                sites =
+                    mapOf(
+                        "Nope" to SiteWebBackup(protection = "Strict", blockAutoplay = true),
+                        LiveWebSite.X.name to SiteWebBackup(
+                                protection = "Bogus",
+                                tweaks = listOf("XTrends", "Bogus", SiteTweak.InstagramAds.name),
+                                blockAutoplay = false,
+                            ),
+                    ),
+                cleanOutgoingLinks = false,
+                openLinksInReader = false,
+                blockThirdPartyCookies = false,
+                rememberTabPosition = true,
+                hideEngagementCounts = false,
+                secureWindow = false,
+                sendGlobalPrivacyControl = false,
+            )
+        val merged = local.mergedWith(backup)
+        assertTrue(merged.secureWindow)
+        assertTrue(merged.sendGlobalPrivacyControl)
+        assertTrue(merged.cleanOutgoingLinks)
+        val x = merged.site(LiveWebSite.X)
+        assertTrue(SiteTweak.XTrends in x.tweaks)
+        assertEquals(local.site(LiveWebSite.X).tweaks, x.tweaks)
+        assertFalse(SiteTweak.InstagramAds in x.tweaks)
+        assertEquals(local.site(LiveWebSite.X).protection, x.protection)
+        assertFalse(x.blockAutoplay)
+    }
+
+    @Test
+    fun partialBackupWithMissingFieldsStillDecodes() {
+        val decoded =
+            JSON.decodeFromString(
+                WebPrivacyBackup.serializer(),
+                """{"sites":{"X":{"tweaks":["XTrends"]}},"secureWindow":true}""",
+            )
+        assertTrue(decoded.secureWindow)
+        assertEquals(WebPrivacySettings.Default.cleanOutgoingLinks, decoded.cleanOutgoingLinks)
+        assertEquals(listOf("XTrends"), decoded.sites.getValue("X").tweaks)
+        assertTrue(decoded.sites.getValue("X").offTweaks.isEmpty())
+        assertEquals(WebPrivacySettings.Default.mergedWith(decoded).site(LiveWebSite.X).protection, ProtectionLevel.Standard)
+    }
+
+    @Test
+    fun oldBackupWithoutOffTweaksKeepsUnknownDefaultOnTweak() {
+        val local = WebPrivacySettings.Default
+        val backup = WebPrivacyBackup(sites = mapOf(LiveWebSite.X.name to SiteWebBackup(tweaks = listOf("XTrends"))))
+        val x = local.mergedWith(backup).site(LiveWebSite.X)
+        assertTrue(SiteTweak.XDiscoverMore in x.tweaks)
+        assertTrue(SiteTweak.XTrends in x.tweaks)
+    }
+
+    @Test
+    fun tweakMentionedAsOffStaysOffAndUnmentionedDefaultOnIsKept() {
+        val local = WebPrivacySettings.Default
+        val backup =
+            WebPrivacyBackup(
+                sites =
+                    mapOf(
+                        LiveWebSite.X.name to
+                            SiteWebBackup(tweaks = listOf("XTrends"), offTweaks = listOf("XPromoted")),
+                    ),
+            )
+        val x = local.mergedWith(backup).site(LiveWebSite.X)
+        assertFalse(SiteTweak.XPromoted in x.tweaks)
+        assertTrue(SiteTweak.XTrends in x.tweaks)
+        assertTrue(SiteTweak.XSpaces in x.tweaks)
+        assertFalse(SiteTweak.XHideVideos in x.tweaks)
+    }
+
+    @Test
+    fun entryWithOffTweaksKeepsLocalValueForUnmentionedTweaks() {
+        val local = WebPrivacySettings.Default.updateSite(LiveWebSite.X) { it.withTweak(SiteTweak.XHideVideos, true) }
+        val backup =
+            WebPrivacyBackup(
+                sites = mapOf(LiveWebSite.X.name to SiteWebBackup(tweaks = listOf("XTrends"), offTweaks = listOf("XPromoted"))),
+            )
+        assertTrue(SiteTweak.XHideVideos in local.mergedWith(backup).site(LiveWebSite.X).tweaks)
+        val legacy = WebPrivacyBackup(sites = mapOf(LiveWebSite.X.name to SiteWebBackup(tweaks = listOf("XTrends"))))
+        assertFalse(SiteTweak.XHideVideos in local.mergedWith(legacy).site(LiveWebSite.X).tweaks)
+    }
+
+    @Test
+    fun missingNonProtectiveFieldsKeepLocalValues() {
+        val local =
+            WebPrivacySettings.Default
+                .copy(openLinksInReader = true, rememberTabPosition = false, hideEngagementCounts = true)
+                .updateSite(LiveWebSite.X) { it.copy(blockAutoplay = false) }
+        val backup = WebPrivacyBackup(sites = mapOf(LiveWebSite.X.name to SiteWebBackup()))
+        val merged = local.mergedWith(backup)
+        assertTrue(merged.openLinksInReader)
+        assertFalse(merged.rememberTabPosition)
+        assertTrue(merged.hideEngagementCounts)
+        assertFalse(merged.site(LiveWebSite.X).blockAutoplay)
+        val decoded = JSON.decodeFromString(WebPrivacyBackup.serializer(), "{}")
+        assertTrue(local.mergedWith(decoded).openLinksInReader)
+    }
+
+    @Test
+    fun exportListsOffTweaksSoRoundTripPreservesThem() {
+        val original =
+            WebPrivacySettings.Default.updateSite(LiveWebSite.X) { it.withTweak(SiteTweak.XPromoted, false) }
+        val restored = WebPrivacySettings.Default.mergedWith(original.toBackup())
+        assertFalse(SiteTweak.XPromoted in restored.site(LiveWebSite.X).tweaks)
+    }
+}
