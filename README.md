@@ -57,7 +57,7 @@
 - **🔒 On-Device AI**
   Draft replies, rephrase thoughts, and summarize long posts with no API keys or cloud AI. Prompts run on your device and are not sent to an AI server. Downloading a model fetches it from Hugging Face, which sees your IP address and which model you chose. An old cloud AI setting from an earlier version is switched to on-device when Crux reads its settings, and its server address and key are never used.
 - **🚫 No Crux Telemetry & No Crux Server**
-  Crux has no accounts, telemetry, analytics, ad networks, or crash reporters of its own. Nothing is sent to the Crux developer. Crux does ask the GitHub releases API whether a new version exists (on by default; turn it off in Settings > About). Android Auto-Backup and device-to-device transfers are disabled, so web cookies and login tokens are not copied off the device by Android backup. The sites you open still run their own analytics inside their pages.
+  Crux has no accounts, telemetry, analytics, ad networks, or crash reporters of its own. Nothing is sent to the Crux developer. Crux asks the GitHub releases API whether a new version exists only if you turn update checks on, at setup or in Settings > About. Android Auto-Backup and device-to-device transfers are disabled, so web cookies and login tokens are not copied off the device by Android backup. The sites you open still run their own analytics inside their pages.
 
 ---
 
