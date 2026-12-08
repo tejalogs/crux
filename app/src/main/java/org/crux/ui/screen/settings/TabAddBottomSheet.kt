@@ -29,6 +29,7 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilterChip
@@ -52,6 +53,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -62,6 +64,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -79,6 +84,7 @@ import kotlinx.coroutines.launch
 import org.crux.R
 import org.crux.data.model.tab.UiTimelineTabItem
 import org.crux.ui.component.AvatarComponent
+import org.crux.ui.component.CruxDropdownMenu
 import org.crux.ui.component.FAIcon
 import org.crux.ui.component.RichText
 import org.crux.ui.component.TabIcon
@@ -289,10 +295,18 @@ internal fun LazyItemScope.TabCustomItem(
     editTab: (UiTimelineTabItem) -> Unit,
     reorderableLazyColumnState: ReorderableLazyListState,
     canSwipeToDelete: Boolean,
+    canMoveUp: Boolean,
+    canMoveDown: Boolean,
+    onMoveUp: () -> Unit,
+    onMoveDown: () -> Unit,
     modifier: Modifier = Modifier,
     shapes: ListItemShapes = ListItemDefaults.shapes(),
 ) {
     val haptics = LocalHapticFeedback.current
+    var showMoveMenu by remember { mutableStateOf(false) }
+    val moveUpLabel = stringResource(R.string.tab_settings_move_up)
+    val moveDownLabel = stringResource(R.string.tab_settings_move_down)
+    val removeLabel = stringResource(R.string.tab_settings_remove)
     val swipeState =
         rememberSwipeToDismissBoxState()
     LaunchedEffect(swipeState.settledValue) {
@@ -350,6 +364,16 @@ internal fun LazyItemScope.TabCustomItem(
                     selected = isDragging || isSwiping || isEditing,
                     onClick = {},
                     shapes = shapes,
+                    // Custom actions give TalkBack and switch access a non-drag way to reorder and delete.
+                    modifier =
+                        Modifier.semantics {
+                            customActions =
+                                buildList {
+                                    if (canMoveUp) add(CustomAccessibilityAction(moveUpLabel) { onMoveUp(); true })
+                                    if (canMoveDown) add(CustomAccessibilityAction(moveDownLabel) { onMoveDown(); true })
+                                    if (canSwipeToDelete) add(CustomAccessibilityAction(removeLabel) { deleteTab(item); true })
+                                }
+                        },
                     content = {
                         UiText(item.title)
                     },
@@ -370,26 +394,50 @@ internal fun LazyItemScope.TabCustomItem(
                                     contentDescription = stringResource(id = R.string.tab_settings_edit),
                                 )
                             }
-                            IconButton(
-                                modifier =
-                                    Modifier.draggableHandle(
-                                        onDragStarted = {
-                                            haptics.performHapticFeedback(
-                                                HapticFeedbackType.Confirm,
-                                            )
+                            // A tap opens the move menu; dragging the handle still reorders.
+                            Box {
+                                IconButton(
+                                    modifier =
+                                        Modifier.draggableHandle(
+                                            onDragStarted = {
+                                                haptics.performHapticFeedback(
+                                                    HapticFeedbackType.Confirm,
+                                                )
+                                            },
+                                            onDragStopped = {
+                                                haptics.performHapticFeedback(
+                                                    HapticFeedbackType.Confirm,
+                                                )
+                                            },
+                                        ),
+                                    onClick = { showMoveMenu = true },
+                                ) {
+                                    FAIcon(
+                                        FontAwesomeIcons.Solid.Bars,
+                                        contentDescription = stringResource(id = R.string.tab_settings_reorder),
+                                    )
+                                }
+                                CruxDropdownMenu(
+                                    expanded = showMoveMenu,
+                                    onDismissRequest = { showMoveMenu = false },
+                                ) {
+                                    DropdownMenuItem(
+                                        text = { Text(moveUpLabel) },
+                                        enabled = canMoveUp,
+                                        onClick = {
+                                            showMoveMenu = false
+                                            onMoveUp()
                                         },
-                                        onDragStopped = {
-                                            haptics.performHapticFeedback(
-                                                HapticFeedbackType.Confirm,
-                                            )
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text(moveDownLabel) },
+                                        enabled = canMoveDown,
+                                        onClick = {
+                                            showMoveMenu = false
+                                            onMoveDown()
                                         },
-                                    ),
-                                onClick = {},
-                            ) {
-                                FAIcon(
-                                    FontAwesomeIcons.Solid.Bars,
-                                    contentDescription = stringResource(id = R.string.tab_settings_drag),
-                                )
+                                    )
+                                }
                             }
                         }
                     },

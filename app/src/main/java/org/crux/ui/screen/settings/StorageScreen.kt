@@ -79,6 +79,7 @@ import org.crux.ui.component.CruxLargeFlexibleTopAppBar
 import org.crux.ui.component.CruxScaffold
 import org.crux.ui.component.ThemeIconData
 import org.crux.ui.component.ThemedIcon
+import org.crux.ui.component.toggleRowSemantics
 import org.crux.ui.presenter.ExportDataPresenter
 import org.crux.ui.presenter.ImportDataPresenter
 import org.crux.ui.presenter.MAX_BACKUP_BYTES
@@ -487,6 +488,7 @@ internal fun StorageScreen(
                 )
 
                 SegmentedListItem(
+                    modifier = Modifier.toggleRowSemantics(offlineConfig.prefetchMediaForReadingList),
                     onClick = {
                         scope.launch {
                             offlineCacheRepo.setPrefetchMediaForReadingList(!offlineConfig.prefetchMediaForReadingList)
@@ -502,11 +504,7 @@ internal fun StorageScreen(
                     trailingContent = {
                         Switch(
                             checked = offlineConfig.prefetchMediaForReadingList,
-                            onCheckedChange = { checked ->
-                                scope.launch {
-                                    offlineCacheRepo.setPrefetchMediaForReadingList(checked)
-                                }
-                            },
+                            onCheckedChange = null,
                         )
                     },
                     leadingContent = {
@@ -519,6 +517,7 @@ internal fun StorageScreen(
                 )
 
                 SegmentedListItem(
+                    modifier = Modifier.toggleRowSemantics(offlineConfig.wifiOnlyPrefetch),
                     onClick = {
                         scope.launch {
                             offlineCacheRepo.setWifiOnlyPrefetch(!offlineConfig.wifiOnlyPrefetch)
@@ -534,11 +533,7 @@ internal fun StorageScreen(
                     trailingContent = {
                         Switch(
                             checked = offlineConfig.wifiOnlyPrefetch,
-                            onCheckedChange = { checked ->
-                                scope.launch {
-                                    offlineCacheRepo.setWifiOnlyPrefetch(checked)
-                                }
-                            },
+                            onCheckedChange = null,
                         )
                     },
                     leadingContent = {
@@ -610,6 +605,7 @@ internal fun StorageScreen(
                 )
 
                 SegmentedListItem(
+                    modifier = Modifier.toggleRowSemantics(offlineConfig.autoPruneDatabaseCache),
                     onClick = {
                         scope.launch {
                             offlineCacheRepo.setAutoPruneDatabaseCache(!offlineConfig.autoPruneDatabaseCache)
@@ -625,11 +621,7 @@ internal fun StorageScreen(
                     trailingContent = {
                         Switch(
                             checked = offlineConfig.autoPruneDatabaseCache,
-                            onCheckedChange = { checked ->
-                                scope.launch {
-                                    offlineCacheRepo.setAutoPruneDatabaseCache(checked)
-                                }
-                            },
+                            onCheckedChange = null,
                         )
                     },
                     leadingContent = {

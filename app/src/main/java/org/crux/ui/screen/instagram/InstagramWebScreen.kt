@@ -201,6 +201,11 @@ internal open class LockAwareWebChromeClient(
         result: JsResult?,
     ): Boolean = cancelWhileLocked(result) || super.onJsBeforeUnload(view, url, message, result)
 
+    // Page messages can carry URLs and data from a signed-in session, and returning false makes
+    // WebView write them to logcat, so release builds report them as handled.
+    override fun onConsoleMessage(consoleMessage: ConsoleMessage?): Boolean =
+        if (BuildConfig.DEBUG) super.onConsoleMessage(consoleMessage) else true
+
     // A blank 1x1 poster, so videos show no grey play-button placeholder before their first frame.
     private val emptyVideoPoster: Bitmap by lazy { Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888) }
 
@@ -293,6 +298,7 @@ internal fun screenConfigNeedsReapply(
         (
             applied.blockAutoplay != current.blockAutoplay ||
                 applied.blockThirdPartyCookies != current.blockThirdPartyCookies ||
+                applied.allowPinchZoom != current.allowPinchZoom ||
                 applied.documentStartScripts(site) != current.documentStartScripts(site)
         )
 
@@ -324,6 +330,9 @@ internal class ScreenWebConfig(
     fun applyTo(view: WebView) {
         val config = current
         view.settings.mediaPlaybackRequiresUserGesture = config.blockAutoplay
+        // hardenScreenWebView keeps zoom off; this turns it on only when the person asked for it.
+        view.settings.builtInZoomControls = config.allowPinchZoom
+        view.settings.displayZoomControls = false
         val acceptThirdParty = !config.blockThirdPartyCookies
         runCatching {
             val globalCookieManager = android.webkit.CookieManager.getInstance()

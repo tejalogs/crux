@@ -45,6 +45,8 @@ internal data class WebPrivacyBackup(
     val hideEngagementCounts: Boolean? = null,
     val secureWindow: Boolean = WebPrivacySettings.Default.secureWindow,
     val sendGlobalPrivacyControl: Boolean = WebPrivacySettings.Default.sendGlobalPrivacyControl,
+    /** Null in older backups, so the local value is kept. */
+    val allowPinchZoom: Boolean? = null,
     /** Null when the file does not say (older backups), so the local value is kept. */
     val nativeBookmarkMode: String? = null,
 )
@@ -96,6 +98,7 @@ internal fun WebPrivacySettings.toBackup(): WebPrivacyBackup =
         hideEngagementCounts = hideEngagementCounts,
         secureWindow = secureWindow,
         sendGlobalPrivacyControl = sendGlobalPrivacyControl,
+        allowPinchZoom = allowPinchZoom,
         nativeBookmarkMode = nativeBookmarkMode.name,
     )
 
@@ -129,6 +132,8 @@ internal fun WebPrivacySettings.mergedWith(backup: WebPrivacyBackup): WebPrivacy
         hideEngagementCounts = backup.hideEngagementCounts ?: next.hideEngagementCounts,
         secureWindow = next.secureWindow || backup.secureWindow,
         sendGlobalPrivacyControl = next.sendGlobalPrivacyControl || backup.sendGlobalPrivacyControl,
+        // A comfort setting, not a protection, so the backup value wins.
+        allowPinchZoom = backup.allowPinchZoom ?: next.allowPinchZoom,
         nativeBookmarkMode =
             backup.nativeBookmarkMode?.let { name -> NativeBookmarkMode.entries.firstOrNull { it.name == name } }
                 ?: next.nativeBookmarkMode,

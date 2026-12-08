@@ -1,6 +1,5 @@
 package org.crux.ui.screen.home
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -164,13 +163,10 @@ private fun <T> FilterSection(
                 trailingContent = {
                     Checkbox(
                         checked = checked,
-                        onCheckedChange = { onToggle(option) },
+                        // Passive: the row is the toggleable node and already reports role and state.
+                        onCheckedChange = null,
                     )
                 },
-                modifier =
-                    Modifier.clickable {
-                        onToggle(option)
-                    },
             )
         }
     }

@@ -1,6 +1,8 @@
 package org.crux.ui.screen.settings
 
+import java.io.File
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -55,5 +57,41 @@ class OpenSourceLibrariesTest {
     fun aLibraryWithNoDeclaredLicenseShowsNoneUnlessCheckedByHand() {
         val json = """{"libraries":[{"uniqueId":"com.example:nolicense","name":"nolicense","licenses":[]}]}"""
         assertEquals(emptyList<String>(), parseOpenSourceLibraries(json).single().licenses)
+    }
+
+    @Test
+    fun bundledDataCreditsNameTheSourceAndInventNoLicense() {
+        assertTrue(BUNDLED_DATA_CREDITS.isNotEmpty())
+        BUNDLED_DATA_CREDITS.forEach {
+            assertTrue(it.usedWithCreditOnly)
+            assertTrue(it.licenses.isEmpty())
+            assertTrue(it.website.orEmpty().startsWith("https://"))
+        }
+    }
+
+    @Test
+    fun creditsAreMergedIntoTheSortedList() {
+        val merged = withBundledDataCredits(parseOpenSourceLibraries(sample))
+        assertEquals(3 + BUNDLED_DATA_CREDITS.size, merged.size)
+        val host = merged.single { it.id == "asset:ublock_lite_hosts.txt" }
+        assertEquals("https://pgl.yoyo.org/adservers/", host.website)
+        assertEquals(merged.map { it.name.lowercase() }, merged.map { it.name.lowercase() }.sorted())
+    }
+
+    @Test
+    fun creditsAloneWhenNoLibrariesParsed() {
+        assertEquals(BUNDLED_DATA_CREDITS, withBundledDataCredits(emptyList()))
+    }
+
+    @Test
+    fun everyBundledTextAssetIsCredited() {
+        val assets = File("src/main/assets").listFiles { f -> f.extension == "txt" }.orEmpty()
+        assertTrue(assets.isNotEmpty())
+        assets.forEach { file ->
+            assertNotNull(
+                "${file.name} is bundled but has no entry in BUNDLED_DATA_CREDITS",
+                BUNDLED_DATA_CREDITS.firstOrNull { it.id == "asset:" + file.name },
+            )
+        }
     }
 }

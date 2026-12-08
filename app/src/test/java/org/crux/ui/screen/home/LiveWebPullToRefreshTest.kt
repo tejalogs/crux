@@ -41,6 +41,12 @@ class LiveWebPullToRefreshTest {
     }
 
     @Test
+    fun aSecondFingerNeverRefreshes() {
+        val gesture = PullToRefreshGesture.down(0f, 0f, atTop = true).multiTouch()
+        assertFalse(gesture.mayIntercept)
+    }
+
+    @Test
     fun newDownResetsTheLatch() {
         val sideways = PullToRefreshGesture.down(0f, 0f, atTop = true).moved(50f, 0f, slop)
         val next = PullToRefreshGesture.down(10f, 10f, atTop = true)

@@ -59,6 +59,7 @@ import org.crux.ui.component.CruxScaffold
 import org.crux.ui.component.FAIcon
 import org.crux.ui.component.LocalGlobalAppearance
 import org.crux.ui.component.LocalTimelineAppearance
+import org.crux.ui.component.toggleRowSemantics
 import org.crux.ui.screen.rss.ReaderFont
 import org.crux.ui.screen.rss.ReaderMode
 import org.crux.ui.screen.rss.ReaderSpacing
@@ -195,6 +196,7 @@ internal fun AppearanceThemeContent(
             shapes = ListItemDefaults.first(),
         )
         SegmentedListItem(
+            modifier = Modifier.toggleRowSemantics(globalAppearance.grayscale),
             onClick = {
                 state.update(AppearanceKeys.Grayscale, !globalAppearance.grayscale)
             },
@@ -208,13 +210,12 @@ internal fun AppearanceThemeContent(
             trailingContent = {
                 Switch(
                     checked = globalAppearance.grayscale,
-                    onCheckedChange = {
-                        state.update(AppearanceKeys.Grayscale, it)
-                    },
+                    onCheckedChange = null,
                 )
             },
         )
         SegmentedListItem(
+            modifier = Modifier.toggleRowSemantics(globalAppearance.paperTint),
             onClick = {
                 state.update(AppearanceKeys.PaperTint, !globalAppearance.paperTint)
             },
@@ -228,13 +229,12 @@ internal fun AppearanceThemeContent(
             trailingContent = {
                 Switch(
                     checked = globalAppearance.paperTint,
-                    onCheckedChange = {
-                        state.update(AppearanceKeys.PaperTint, it)
-                    },
+                    onCheckedChange = null,
                 )
             },
         )
         SegmentedListItem(
+            modifier = Modifier.toggleRowSemantics(globalAppearance.pureColorMode),
             onClick = {
                 state.update(AppearanceKeys.PureColorMode, !globalAppearance.pureColorMode)
             },
@@ -248,14 +248,13 @@ internal fun AppearanceThemeContent(
             trailingContent = {
                 Switch(
                     checked = globalAppearance.pureColorMode,
-                    onCheckedChange = {
-                        state.update(AppearanceKeys.PureColorMode, it)
-                    },
+                    onCheckedChange = null,
                 )
             },
         )
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             SegmentedListItem(
+                modifier = Modifier.toggleRowSemantics(globalAppearance.dynamicTheme),
                 onClick = {
                     state.update(AppearanceKeys.DynamicTheme, !globalAppearance.dynamicTheme)
                 },
@@ -269,9 +268,7 @@ internal fun AppearanceThemeContent(
                 trailingContent = {
                     Switch(
                         checked = globalAppearance.dynamicTheme,
-                        onCheckedChange = {
-                            state.update(AppearanceKeys.DynamicTheme, it)
-                        },
+                        onCheckedChange = null,
                     )
                 },
             )

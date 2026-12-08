@@ -33,6 +33,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
@@ -50,7 +53,9 @@ import org.crux.data.model.appearance.AppearanceKeys
 import org.crux.data.model.appearance.AppearancePatch
 import org.crux.data.model.appearance.TimelineAppearance
 import org.crux.data.model.tab.TimelineFilterConfig
+import org.crux.ui.component.SwitchListItem
 import org.crux.ui.component.TabIcon
+import org.crux.ui.component.toggleRowSemantics
 import org.crux.ui.model.UiText
 import org.crux.ui.screen.home.TimelineFilterDialog
 import org.crux.ui.screen.home.TimelineFilterSettingsItem
@@ -136,33 +141,30 @@ internal fun TimelinePresentationEditor(
                             } else {
                                 ListItemDefaults.single()
                             },
+                        modifier = Modifier.toggleRowSemantics(withAvatar, Role.Checkbox),
                         content = { Text(text = stringResource(id = R.string.edit_tab_with_avatar)) },
                         trailingContent = {
                             Checkbox(
                                 checked = withAvatar,
-                                onCheckedChange = onWithAvatarChange,
+                                onCheckedChange = null,
                             )
                         },
                     )
                 }
                 if (showEnabled) {
-                    SegmentedListItem(
-                        onClick = { onEnabledChange(!enabled) },
+                    SwitchListItem(
+                        checked = enabled,
+                        onCheckedChange = onEnabledChange,
                         shapes =
                             when {
                                 canUseAvatar -> ListItemDefaults.item()
                                 behaviorContent == null -> ListItemDefaults.first()
                                 else -> ListItemDefaults.first()
                             },
-                        content = { Text(text = stringResource(id = R.string.edit_tab_enabled)) },
                         supportingContent = { Text(text = stringResource(id = R.string.edit_tab_enabled_description)) },
-                        trailingContent = {
-                            Switch(
-                                checked = enabled,
-                                onCheckedChange = onEnabledChange,
-                            )
-                        },
-                    )
+                    ) {
+                        Text(text = stringResource(id = R.string.edit_tab_enabled))
+                    }
                 }
                 if (behaviorContent == null) {
                     TimelineFilterSettingsItem(
@@ -751,6 +753,8 @@ private fun AppearanceExpander(
                 Switch(
                     checked = overridesEnabled,
                     onCheckedChange = onOverridesEnabledChange,
+                    // The row tap expands the section, so this switch stays its own stop and needs a label.
+                    modifier = Modifier.semantics { contentDescription = title },
                 )
             },
         )
@@ -771,18 +775,14 @@ private fun SwitchSettingsItem(
     onCheckedChange: (Boolean) -> Unit,
     shapes: ListItemShapes,
 ) {
-    SegmentedListItem(
-        onClick = { onCheckedChange(!checked) },
+    SwitchListItem(
+        checked = checked,
+        onCheckedChange = onCheckedChange,
         shapes = shapes,
-        content = { Text(text = title) },
         supportingContent = { Text(text = description) },
-        trailingContent = {
-            Switch(
-                checked = checked,
-                onCheckedChange = onCheckedChange,
-            )
-        },
-    )
+    ) {
+        Text(text = title)
+    }
 }
 
 private fun AppearancePatch.clearAll(vararg keys: AppearanceKey<*>): AppearancePatch =

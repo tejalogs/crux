@@ -65,6 +65,11 @@ class LiveWebDockLiftTest {
     }
 
     @Test
+    fun xsBarHungAboveAZeroHeightAnchorIsLifted() {
+        assertEquals("true", cases().str("xAnchorLifted"))
+    }
+
+    @Test
     fun aFullScreenLayerIsNeverLifted() {
         assertEquals("false", cases().str("dialogLifted"))
     }
@@ -198,6 +203,15 @@ bar.box=null;link.box=null;
 runTasks();
 out.dialogLifted=String(layer.hasAttribute(ATTR));
 out.lateBarLifted=String(lateBar.hasAttribute(ATTR));
+// X's layout: a zero-height fixed anchor on the bottom edge, the bar positioned above it.
+var anchor=el('DIV',body,'fixed',{top:VH,bottom:VH,left:0,right:VW});
+var hung=el('DIV',anchor,'absolute',{top:VH-53,bottom:VH,left:0,right:VW});
+var xBar=el('NAV',hung,'relative',{top:VH-53,bottom:VH,left:0,right:VW});
+runTasks();
+lift198();
+runTasks();
+out.xAnchorLifted=String(anchor.hasAttribute(ATTR));
+anchor.box=null;hung.box=null;xBar.box=null;
 var wrapper=el('DIV',body,'fixed',{top:VH-90,bottom:VH,left:0,right:VW});
 var innerBar=el('DIV',wrapper,'fixed',{top:VH-50,bottom:VH,left:0,right:VW});
 innerBar.setAttribute(ATTR,'');

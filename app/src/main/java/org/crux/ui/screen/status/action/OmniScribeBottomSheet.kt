@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -50,6 +51,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -72,6 +74,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -694,9 +697,9 @@ internal fun OmniScribeBottomSheet(
             modifier =
                 Modifier
                     .fillMaxWidth()
-                    .clickable {
+                    .toggleable(value = attachCarouselToPost, role = Role.Switch) {
                         haptic.perform(CruxHapticEvent.SelectionChange)
-                        attachCarouselToPost = !attachCarouselToPost
+                        attachCarouselToPost = it
                     },
         ) {
             Row(
@@ -721,10 +724,9 @@ internal fun OmniScribeBottomSheet(
                 }
                 Switch(
                     checked = attachCarouselToPost,
-                    onCheckedChange = {
-                        haptic.perform(CruxHapticEvent.SelectionChange)
-                        attachCarouselToPost = it
-                    },
+                    // Passive: the row owns the tap and the state; keep the 48dp touch footprint.
+                    onCheckedChange = null,
+                    modifier = Modifier.minimumInteractiveComponentSize(),
                 )
             }
         }

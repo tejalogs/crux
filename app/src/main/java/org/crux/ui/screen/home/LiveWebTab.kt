@@ -564,8 +564,10 @@ internal class LiveWebPage(
             // Without these WebView ignores the page's mobile viewport, and wide layouts get cropped.
             settings.useWideViewPort = true
             settings.loadWithOverviewMode = true
+            // Off unless the person turns it on: feeds feel like the apps and a stray two-finger
+            // touch doesn't leave the page zoomed. Never the on-screen +/- buttons.
+            settings.builtInZoomControls = config.allowPinchZoom
             settings.displayZoomControls = false
-            settings.builtInZoomControls = false
             settings.setSupportMultipleWindows(true)
             settings.javaScriptCanOpenWindowsAutomatically = false
             settings.mediaPlaybackRequiresUserGesture = config.blockAutoplay
@@ -796,12 +798,13 @@ internal class LiveWebPage(
                             }
                         }
                         // Page messages can carry URLs and data from a signed-in session: debug builds only.
+                        // Returning false makes WebView copy the line into logcat itself, so release returns true.
                         if (BuildConfig.DEBUG) {
                             consoleMessage?.let {
                                 Log.d("CruxWeb", "[${site.name}] ${it.message()} (line ${it.lineNumber()} of ${it.sourceId()})")
                             }
                         }
-                        return super.onConsoleMessage(consoleMessage)
+                        return if (BuildConfig.DEBUG) super.onConsoleMessage(consoleMessage) else true
                     }
 
                     // Page alerts and prompts are system dialogs in their own window: while App Lock
@@ -1098,6 +1101,9 @@ internal data class PullToRefreshGesture(
         return if (dx > touchSlop && dx > dy) copy(horizontal = true) else this
     }
 
+    /** A second finger means zoom, never a refresh. */
+    fun multiTouch(): PullToRefreshGesture = copy(downAtTop = false)
+
     companion object {
         fun down(
             x: Float,
@@ -1130,7 +1136,15 @@ private class HorizontalFriendlySwipeRefreshLayout(
 
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
         val scrollCallback = onScrollDirectionChanged
-        if (scrollCallback != null) {
+        // When a pinch ends, track from the finger that stays, so its next move is not a jump.
+        if (ev.actionMasked == MotionEvent.ACTION_POINTER_UP && ev.pointerCount == 2) {
+            val keep = if (ev.actionIndex == 0) 1 else 0
+            lastTrackX = ev.getX(keep)
+            lastTrackY = ev.getY(keep)
+            accumulatedDy = 0f
+        }
+        // A pinch is not a scroll, so it must not hide or show the dock.
+        if (scrollCallback != null && ev.pointerCount == 1) {
             when (ev.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
                     lastTrackX = ev.x
@@ -1178,6 +1192,7 @@ private class HorizontalFriendlySwipeRefreshLayout(
             }
 
             MotionEvent.ACTION_MOVE -> gesture = gesture.moved(ev.x, ev.y, touchSlop)
+            MotionEvent.ACTION_POINTER_DOWN -> gesture = gesture.multiTouch()
         }
         if (!gesture.mayIntercept) return false
         return super.onInterceptTouchEvent(ev)
@@ -1257,6 +1272,7 @@ internal fun LiveWebTab(
     val allSettings by store.settings.collectAsState()
     // A changed setting gives a new config, which makes the pages holder build a fresh page.
     val config = remember(allSettings, site) { allSettings.configFor(site) }
+    val sharedStoreSeen by remember(context) { SharedStoreNotice.seen(context) }.collectAsState()
     var crashGeneration by remember(site) { mutableIntStateOf(0) }
     val page = remember(site, pages, homeUrl, config, crashGeneration) { pages.page(site, context, config) }
     LiveWebDockImmersiveReporter(owner = site, isVisible = isCurrentlyVisible, url = page.currentUrl)
@@ -1613,6 +1629,25 @@ internal fun LiveWebTab(
                         .padding(bottom = contentPadding.calculateBottomPadding()),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
+                // On WebViews without profiles every site shares one cookie store, so say so once
+                // instead of letting the onboarding promise stand.
+                if (
+                    shouldShowSharedStoreNotice(
+                        multiProfileSupported = multiProfileSupported,
+                        seen = sharedStoreSeen,
+                        visible = isCurrentlyVisible,
+                        unlocked = AppLock.isUnlocked,
+                        covered = page.customVideoView != null || page.loadError != null,
+                    )
+                ) {
+                    SharedStoreNote(
+                        onDismiss = { SharedStoreNotice.markSeen(context) },
+                        onUpdate = {
+                            SharedStoreNotice.markSeen(context)
+                            openWebViewUpdate(context)
+                        },
+                    )
+                }
                 if (
                     site == LiveWebSite.Reddit &&
                     isCurrentlyVisible &&
@@ -1997,6 +2032,43 @@ internal fun handleCreateWindow(
             // The popup's first request leaves before it hands its URL over, so it gets the same
             // header rule and request decision as the page that opened it.
             configureWebViewHeadersAndDarkening(settings)
+            // A WebView with no chrome client still logs page console output; release builds swallow it.
+            webChromeClient =
+                object : WebChromeClient() {
+                    override fun onConsoleMessage(consoleMessage: ConsoleMessage?): Boolean = !BuildConfig.DEBUG
+
+                    // The popup is never shown, and a system dialog here would ignore App Lock.
+                    override fun onJsAlert(view: WebView?, url: String?, message: String?, result: JsResult?): Boolean {
+                        result?.cancel()
+                        return true
+                    }
+
+                    override fun onJsConfirm(view: WebView?, url: String?, message: String?, result: JsResult?): Boolean {
+                        result?.cancel()
+                        return true
+                    }
+
+                    override fun onJsPrompt(
+                        view: WebView?,
+                        url: String?,
+                        message: String?,
+                        defaultValue: String?,
+                        result: JsPromptResult?,
+                    ): Boolean {
+                        result?.cancel()
+                        return true
+                    }
+
+                    override fun onJsBeforeUnload(
+                        view: WebView?,
+                        url: String?,
+                        message: String?,
+                        result: JsResult?,
+                    ): Boolean {
+                        result?.cancel()
+                        return true
+                    }
+                }
             webViewClient =
                 object : WebViewClient() {
                     private var handled = false

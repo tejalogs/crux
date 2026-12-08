@@ -10,6 +10,7 @@ import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import kotlinx.collections.immutable.persistentMapOf
@@ -21,6 +22,7 @@ import org.crux.data.model.TimelineDisplayMode
 import org.crux.data.model.appearance.AppearanceKeys
 import org.crux.ui.component.LocalGlobalAppearance
 import org.crux.ui.component.LocalTimelineAppearance
+import org.crux.ui.component.toggleRowSemantics
 import org.crux.ui.theme.first
 import org.crux.ui.theme.item
 import org.crux.ui.theme.last
@@ -68,6 +70,7 @@ internal fun AppearanceLayoutContent(state: AppearanceSettingsUpdater) {
                 shapes = ListItemDefaults.item(),
             )
             SegmentedListItem(
+                modifier = Modifier.toggleRowSemantics(globalAppearance.showBottomBarLabels),
                 onClick = {
                     state.update(AppearanceKeys.ShowBottomBarLabels, !globalAppearance.showBottomBarLabels)
                 },
@@ -81,13 +84,12 @@ internal fun AppearanceLayoutContent(state: AppearanceSettingsUpdater) {
                 trailingContent = {
                     Switch(
                         checked = globalAppearance.showBottomBarLabels,
-                        onCheckedChange = {
-                            state.update(AppearanceKeys.ShowBottomBarLabels, it)
-                        },
+                        onCheckedChange = null,
                     )
                 },
             )
             SegmentedListItem(
+                modifier = Modifier.toggleRowSemantics(globalAppearance.hapticsEnabled),
                 onClick = {
                     state.update(AppearanceKeys.HapticsEnabled, !globalAppearance.hapticsEnabled)
                 },
@@ -101,13 +103,12 @@ internal fun AppearanceLayoutContent(state: AppearanceSettingsUpdater) {
                 trailingContent = {
                     Switch(
                         checked = globalAppearance.hapticsEnabled,
-                        onCheckedChange = {
-                            state.update(AppearanceKeys.HapticsEnabled, it)
-                        },
+                        onCheckedChange = null,
                     )
                 },
             )
             SegmentedListItem(
+                modifier = Modifier.toggleRowSemantics(globalAppearance.deckMode),
                 onClick = {
                     state.update(AppearanceKeys.DeckMode, !globalAppearance.deckMode)
                 },
@@ -121,9 +122,7 @@ internal fun AppearanceLayoutContent(state: AppearanceSettingsUpdater) {
                 trailingContent = {
                     Switch(
                         checked = globalAppearance.deckMode,
-                        onCheckedChange = {
-                            state.update(AppearanceKeys.DeckMode, it)
-                        },
+                        onCheckedChange = null,
                     )
                 },
             )

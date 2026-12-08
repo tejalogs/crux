@@ -22,6 +22,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
+import org.crux.BuildConfig
 import org.crux.data.network.PublicUrlValidator
 import org.crux.data.network.getPublic
 import org.crux.data.network.publicWebClient
@@ -46,6 +47,18 @@ internal class AndroidDownloadManager(
 ) {
     companion object {
         private const val TAG = "AndroidDownloadManager"
+
+        // Media URLs are signed links tied to a person's post, and paths can hold a username,
+        // so release logs keep the host only.
+        private fun forLog(value: Any?): String =
+            if (BuildConfig.DEBUG) {
+                value.toString()
+            } else {
+                runCatching { Uri.parse(value.toString()).host }.getOrNull() ?: "(hidden)"
+            }
+
+        // Exception messages repeat the URL or path, so release logs keep only the class name.
+        private fun errForLog(error: Throwable): Throwable? = if (BuildConfig.DEBUG) error else null
         private val downloadClient: HttpClient by lazy { publicWebClient() }
     }
 
@@ -182,7 +195,7 @@ internal class AndroidDownloadManager(
     ): Boolean =
         withContext(Dispatchers.IO) {
             if (isAdaptiveStream(uri)) {
-                Log.w(TAG, "Adaptive streams cannot be exported as a single media file: $uri")
+                Log.w(TAG, "Adaptive streams cannot be exported as a single media file: ${forLog(uri)}")
                 return@withContext false
             }
 
@@ -220,7 +233,7 @@ internal class AndroidDownloadManager(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            Log.e(TAG, "Failed to download media: $uri", e)
+            Log.e(TAG, "Failed to download media: ${forLog(uri)} (${e.javaClass.simpleName})", errForLog(e))
             false
         }
 
@@ -328,7 +341,7 @@ internal class AndroidDownloadManager(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            Log.e(TAG, "Failed to save MediaStore output: $outputUri", e)
+            Log.e(TAG, "Failed to save MediaStore output: ${forLog(outputUri)} (${e.javaClass.simpleName})", errForLog(e))
             false
         } finally {
             if (!success) {
@@ -336,7 +349,7 @@ internal class AndroidDownloadManager(
                     runCatching {
                         contentResolver.delete(uri, null, null)
                     }.onFailure { error ->
-                        Log.w(TAG, "Failed to delete incomplete MediaStore output: $uri", error)
+                        Log.w(TAG, "Failed to delete incomplete MediaStore output: ${forLog(uri)} (${error.javaClass.simpleName})", errForLog(error))
                     }
                 }
             }
@@ -382,7 +395,7 @@ internal class AndroidDownloadManager(
             try {
                 contentResolver.openOutputStream(outputUri)?.use(writer) == true
             } catch (e: Exception) {
-                Log.e(TAG, "Failed to write content output: $outputUri", e)
+                Log.e(TAG, "Failed to write content output: ${forLog(outputUri)} (${e.javaClass.simpleName})", errForLog(e))
                 false
             }
         if (!success) {
@@ -435,7 +448,7 @@ internal class AndroidDownloadManager(
                 }
             true
         } catch (e: Exception) {
-            Log.e(TAG, "Failed to inspect custom save directory: $directoryUri", e)
+            Log.e(TAG, "Failed to inspect custom save directory: ${forLog(directoryUri)} (${e.javaClass.simpleName})", errForLog(e))
             false
         }
     }
@@ -464,7 +477,7 @@ internal class AndroidDownloadManager(
             try {
                 FileOutputStream(canonicalFile).use(writer)
             } catch (e: Exception) {
-                Log.e(TAG, "Failed to write public Downloads output: $canonicalFile", e)
+                Log.e(TAG, "Failed to write public Downloads output: ${forLog(canonicalFile)} (${e.javaClass.simpleName})", errForLog(e))
                 false
             }
         if (!success) {

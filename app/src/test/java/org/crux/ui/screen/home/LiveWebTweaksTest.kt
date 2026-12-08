@@ -54,6 +54,18 @@ class LiveWebTweaksTest {
     }
 
     @Test
+    fun pinchZoomIsOffByDefaultAndAddsItsScriptOnlyWhenOn() {
+        val off = WebPrivacySettings.Default
+        assertFalse(off.allowPinchZoom)
+        val site = LiveWebSite.X
+        assertFalse(off.configFor(site).allowPinchZoom)
+        assertFalse(pinchZoomViewportScript() in off.configFor(site).documentStartScripts(site))
+        val on = off.copy(allowPinchZoom = true).configFor(site)
+        assertTrue(on.allowPinchZoom)
+        assertTrue(pinchZoomViewportScript() in on.documentStartScripts(site))
+    }
+
+    @Test
     fun globalDefaults() {
         val defaults = WebPrivacySettings.Default
         assertTrue(defaults.cleanOutgoingLinks)

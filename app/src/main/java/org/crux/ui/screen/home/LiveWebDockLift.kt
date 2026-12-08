@@ -48,8 +48,9 @@ internal fun liveDockOverlap(
  * - One style element holds the offset, so every lifted bar moves at once and slides with the dock.
  *   It uses the `translate` property, which leaves a site's own `transform` alone.
  * - A bar is found by what sits at a few points along the bottom of the screen: the nearest fixed or
- *   sticky ancestor that is short, in the lower half and reaches the bottom band. A full-screen
- *   layer, a dialog or a header never qualifies.
+ *   sticky ancestor that is short, in the lower half and reaches the bottom band, or a zero-height
+ *   fixed anchor on the bottom edge (X hangs its bar above one). A full-screen layer, a dialog or a
+ *   header never qualifies.
  * - Looking is rate limited, and repeated twice a little later for bars a page draws after it loads.
  * - At 0 the bars slide back down, and then the rule is removed altogether: a `translate`, even a
  *   zero one, would keep each bar a containing block for its own fixed menus and override the
@@ -99,7 +100,9 @@ internal fun dockLiftScript(liftPx: Int): String {
             if(pos!=='fixed'&&pos!=='sticky')continue;
             if(marked(e)||(e.querySelector&&e.querySelector('['+A+']')))return;
             var r=e.getBoundingClientRect();
-            if(r.height>0&&r.height<=vh*0.35&&r.width>=48&&r.top>=vh*0.5&&r.bottom>=vh-band)e.setAttribute(A,'');
+            // X pins a zero-height fixed anchor to the bottom edge and hangs its bar above it.
+            var anchor=r.height===0&&r.top>=vh-band;
+            if((anchor||(r.height>0&&r.height<=vh*0.35&&r.top>=vh*0.5))&&r.width>=48&&r.bottom>=vh-band)e.setAttribute(A,'');
             return;
           }
         };

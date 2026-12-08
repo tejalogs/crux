@@ -17,6 +17,7 @@ private const val KEY_REMEMBER_TAB_POSITION = "remember_tab_position"
 private const val KEY_HIDE_ENGAGEMENT_COUNTS = "hide_engagement_counts"
 private const val KEY_SECURE_WINDOW = "secure_window"
 private const val KEY_GPC = "send_gpc"
+private const val KEY_ALLOW_PINCH_ZOOM = "allow_pinch_zoom"
 private const val KEY_NATIVE_BOOKMARK_MODE = "native_bookmark_mode"
 
 /**
@@ -159,6 +160,7 @@ internal class LiveWebPrivacyStore internal constructor(
             hideEngagementCounts = prefs.getBoolean(KEY_HIDE_ENGAGEMENT_COUNTS, defaults.hideEngagementCounts),
             secureWindow = prefs.getBoolean(KEY_SECURE_WINDOW, defaults.secureWindow),
             sendGlobalPrivacyControl = prefs.getBoolean(KEY_GPC, defaults.sendGlobalPrivacyControl),
+            allowPinchZoom = prefs.getBoolean(KEY_ALLOW_PINCH_ZOOM, defaults.allowPinchZoom),
             nativeBookmarkMode = NativeBookmarkMode.fromName(prefs.getString(KEY_NATIVE_BOOKMARK_MODE, null)),
         )
     }
@@ -178,6 +180,7 @@ internal class LiveWebPrivacyStore internal constructor(
             putBoolean(KEY_HIDE_ENGAGEMENT_COUNTS, settings.hideEngagementCounts)
             putBoolean(KEY_SECURE_WINDOW, settings.secureWindow)
             putBoolean(KEY_GPC, settings.sendGlobalPrivacyControl)
+            putBoolean(KEY_ALLOW_PINCH_ZOOM, settings.allowPinchZoom)
             putString(KEY_NATIVE_BOOKMARK_MODE, settings.nativeBookmarkMode.name)
             putInt(KEY_WEB_PRIVACY_SCHEMA, WEB_PRIVACY_SCHEMA_VERSION)
         }

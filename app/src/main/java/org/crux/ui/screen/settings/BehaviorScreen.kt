@@ -39,6 +39,7 @@ import org.crux.ui.component.CruxLargeFlexibleTopAppBar
 import org.crux.ui.component.CruxScaffold
 import org.crux.ui.component.LocalGlobalAppearance
 import org.crux.ui.component.RichText
+import org.crux.ui.component.toggleRowSemantics
 import org.crux.ui.model.onError
 import org.crux.ui.model.onLoading
 import org.crux.ui.model.onSuccess
@@ -117,7 +118,7 @@ internal fun BehaviorScreen(
             )
             SegmentedListItem(
                 onClick = { state.updateAppSettings { copy(unreadDotsOnTabs = !unreadDotsOnTabs) } },
-                modifier = Modifier.padding(top = 16.dp),
+                modifier = Modifier.padding(top = 16.dp).toggleRowSemantics(appSettings.unreadDotsOnTabs),
                 shapes = ListItemDefaults.single(),
                 content = {
                     Text(text = stringResource(id = R.string.settings_unread_dots_title))
@@ -128,7 +129,7 @@ internal fun BehaviorScreen(
                 trailingContent = {
                     Switch(
                         checked = appSettings.unreadDotsOnTabs,
-                        onCheckedChange = { on -> state.updateAppSettings { copy(unreadDotsOnTabs = on) } },
+                        onCheckedChange = null,
                     )
                 },
             )
@@ -140,6 +141,7 @@ internal fun BehaviorScreen(
                 modifier = Modifier.padding(start = 4.dp, top = 16.dp, bottom = 4.dp),
             )
             SegmentedListItem(
+                modifier = Modifier.toggleRowSemantics(appSettings.refreshHomeTimelineOnLaunch),
                 onClick = {
                     state.updateRefreshHomeTimelineOnLaunch(!appSettings.refreshHomeTimelineOnLaunch)
                 },
@@ -153,7 +155,7 @@ internal fun BehaviorScreen(
                 trailingContent = {
                     Switch(
                         checked = appSettings.refreshHomeTimelineOnLaunch,
-                        onCheckedChange = state::updateRefreshHomeTimelineOnLaunch,
+                        onCheckedChange = null,
                     )
                 },
             )

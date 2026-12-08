@@ -45,6 +45,7 @@ import org.crux.ui.component.BackButton
 import org.crux.ui.component.CruxLargeFlexibleTopAppBar
 import org.crux.ui.component.CruxScaffold
 import org.crux.ui.component.FAIcon
+import org.crux.ui.component.toggleRowSemantics
 import org.crux.ui.model.onSuccess
 import org.crux.ui.presenter.home.HomeTabSettingsPresenter
 import org.crux.ui.presenter.invoke
@@ -52,6 +53,7 @@ import org.crux.ui.screen.settings.AllTabsPresenter
 import org.crux.ui.screen.settings.EditTabDialog
 import org.crux.ui.screen.settings.TabAddBottomSheet
 import org.crux.ui.screen.settings.TabCustomItem
+import org.crux.ui.screen.settings.movedOneStep
 import org.crux.ui.theme.first
 import org.crux.ui.theme.last
 import org.crux.ui.theme.screenHorizontalPadding
@@ -140,6 +142,7 @@ internal fun TabSettingScreen(
                                 .animateItem(),
                     ) {
                         SegmentedListItem(
+                            modifier = Modifier.toggleRowSemantics(state.enableMixedTimeline),
                             onClick = {
                                 state.setEnableMixedTimeline(!state.enableMixedTimeline)
                             },
@@ -155,9 +158,7 @@ internal fun TabSettingScreen(
                             trailingContent = {
                                 Switch(
                                     checked = state.enableMixedTimeline,
-                                    onCheckedChange = {
-                                        state.setEnableMixedTimeline(it)
-                                    },
+                                    onCheckedChange = null,
                                 )
                             },
                             supportingContent = {
@@ -189,6 +190,16 @@ internal fun TabSettingScreen(
                     reorderableLazyColumnState = reorderableLazyColumnState,
                     canSwipeToDelete = state.canSwipeToDelete,
                     isEditing = state.selectedEditTab == item,
+                    canMoveUp = index > 0,
+                    canMoveDown = index < state.currentTabs.lastIndex,
+                    onMoveUp = {
+                        state.moveTabBy(item.id, -1)
+                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                    },
+                    onMoveDown = {
+                        state.moveTabBy(item.id, 1)
+                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                    },
                 )
             }
         }
@@ -282,6 +293,18 @@ private fun presenter() =
                 val toIndex = cacheTabs.indexOfFirst { it.id == to }
                 if (fromIndex != -1 && toIndex != -1) {
                     cacheTabs.add(toIndex, cacheTabs.removeAt(fromIndex))
+                    syncSystemHomeMixedTimeline()
+                }
+            }
+
+            fun moveTabBy(
+                key: String,
+                step: Int,
+            ) {
+                val current = cacheTabs.toList()
+                val moved = current.movedOneStep(current.indexOfFirst { it.id == key }, step)
+                if (moved !== current) {
+                    replaceTabs(moved)
                     syncSystemHomeMixedTimeline()
                 }
             }

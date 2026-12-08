@@ -44,6 +44,11 @@ class WebScreenBackAndConfigTest {
     }
 
     @Test
+    fun flippingPinchZoomIsWrittenIntoTheBuiltPage() {
+        assertTrue(screenConfigNeedsReapply(LiveWebSite.Instagram, instagram, instagram.copy(allowPinchZoom = true)))
+    }
+
+    @Test
     fun aChangedTweakIsWrittenIntoTheBuiltPage() {
         val withoutReels = instagram.copy(tweaks = instagram.tweaks - SiteTweak.InstagramReels)
         assertTrue(screenConfigNeedsReapply(LiveWebSite.Instagram, instagram, withoutReels))

@@ -29,7 +29,7 @@ import java.util.WeakHashMap
 import org.crux.ui.lock.AppLock
 import org.crux.ui.screen.crux.hasSession
 
-private const val ISOLATION_PREFS = "live_web_isolation"
+internal const val ISOLATION_PREFS = "live_web_isolation"
 private const val KEY_SHARED_DATA_CLEARED = "shared_data_cleared"
 
 /**

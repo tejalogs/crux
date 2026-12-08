@@ -536,7 +536,7 @@ internal fun resolvesToNonPublicAddress(host: String): Boolean =
     } catch (e: NetworkOnMainThreadException) {
         // Never let a main-thread lookup silently read as "non-public": fail loudly in debug builds.
         if (BuildConfig.DEBUG) throw e
-        Log.w("PublicUrlValidator", "DNS check attempted on the main thread for $host", e)
+        Log.w("PublicUrlValidator", "DNS check attempted on the main thread", e)
         true
     } catch (_: Throwable) {
         true

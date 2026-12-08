@@ -46,6 +46,7 @@ import org.crux.ui.component.BackButton
 import org.crux.ui.component.CruxDropdownMenu
 import org.crux.ui.component.CruxLargeFlexibleTopAppBar
 import org.crux.ui.component.CruxScaffold
+import org.crux.ui.component.toggleRowSemantics
 import org.crux.ui.model.UiState
 import org.crux.ui.model.onError
 import org.crux.ui.model.onLoading
@@ -204,6 +205,7 @@ internal fun AiConfigScreen(onBack: () -> Unit) {
             )
 
             SegmentedListItem(
+                modifier = Modifier.toggleRowSemantics(state.onDeviceMtpEnabled),
                 onClick = { state.setOnDeviceMtpEnabled(!state.onDeviceMtpEnabled) },
                 shapes = ListItemDefaults.item(),
                 content = {
@@ -218,7 +220,7 @@ internal fun AiConfigScreen(onBack: () -> Unit) {
                 trailingContent = {
                     Switch(
                         checked = state.onDeviceMtpEnabled,
-                        onCheckedChange = { state.setOnDeviceMtpEnabled(it) },
+                        onCheckedChange = null,
                     )
                 },
             )
@@ -267,6 +269,7 @@ internal fun AiConfigScreen(onBack: () -> Unit) {
             )
             Spacer(modifier = Modifier.height(12.dp))
             SegmentedListItem(
+                modifier = Modifier.toggleRowSemantics(state.aiTldr),
                 onClick = {
                     state.setAITldr(!state.aiTldr)
                 },
@@ -289,9 +292,7 @@ internal fun AiConfigScreen(onBack: () -> Unit) {
                 trailingContent = {
                     Switch(
                         checked = state.aiTldr,
-                        onCheckedChange = {
-                            state.setAITldr(it)
-                        },
+                        onCheckedChange = null,
                     )
                 },
             )

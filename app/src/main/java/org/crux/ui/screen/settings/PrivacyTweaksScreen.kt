@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -23,6 +24,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
@@ -38,6 +40,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import compose.icons.FontAwesomeIcons
@@ -408,6 +411,12 @@ private fun GlobalCard(
                 onCheckedChange = { on -> onChange { it.copy(rememberTabPosition = on) } },
             )
             ToggleRow(
+                title = stringResource(R.string.web_tweaks_pinch_zoom),
+                description = stringResource(R.string.web_tweaks_pinch_zoom_description),
+                checked = settings.allowPinchZoom,
+                onCheckedChange = { on -> onChange { it.copy(allowPinchZoom = on) } },
+            )
+            ToggleRow(
                 title = stringResource(R.string.web_tweaks_calm_metrics),
                 description = stringResource(R.string.web_tweaks_calm_metrics_description),
                 checked = settings.hideEngagementCounts,
@@ -564,7 +573,7 @@ private fun ToggleRow(
         modifier =
             Modifier
                 .fillMaxWidth()
-                .clickable { onCheckedChange(!checked) }
+                .toggleable(value = checked, role = Role.Switch, onValueChange = onCheckedChange)
                 .padding(vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -579,6 +588,7 @@ private fun ToggleRow(
                 )
             }
         }
-        Switch(checked = checked, onCheckedChange = onCheckedChange)
+        // Passive: the row owns the tap and the state; keep the row height.
+        Switch(checked = checked, onCheckedChange = null, modifier = Modifier.minimumInteractiveComponentSize())
     }
 }

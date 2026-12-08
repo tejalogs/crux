@@ -40,6 +40,7 @@ import org.crux.ui.component.BackButton
 import org.crux.ui.component.CruxLargeFlexibleTopAppBar
 import org.crux.ui.component.CruxScaffold
 import org.crux.ui.component.FAIcon
+import org.crux.ui.component.toggleRowSemantics
 import org.crux.ui.presenter.invoke
 import org.crux.ui.presenter.settings.DevModePresenter
 import org.crux.ui.theme.screenHorizontalPadding
@@ -121,6 +122,7 @@ internal fun AppLoggingScreen(onBack: () -> Unit) {
         ) {
             item {
                 SegmentedListItem(
+                    modifier = Modifier.toggleRowSemantics(state.enabled),
                     onClick = {
                         state.setEnabled(!state.enabled)
                     },
@@ -131,9 +133,7 @@ internal fun AppLoggingScreen(onBack: () -> Unit) {
                     trailingContent = {
                         Switch(
                             checked = state.enabled,
-                            onCheckedChange = {
-                                state.setEnabled(it)
-                            },
+                            onCheckedChange = null,
                         )
                     },
                 )

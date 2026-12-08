@@ -67,12 +67,14 @@ import org.crux.ui.component.BackButton
 import org.crux.ui.component.CruxLargeFlexibleTopAppBar
 import org.crux.ui.component.CruxScaffold
 import org.crux.ui.lock.AppLock
+import org.crux.ui.screen.home.LiveWebPrivacyStore
 import org.crux.ui.screen.home.LiveWebPrivateScreens
 import org.crux.ui.screen.home.WebSessionLifecycleSuspender
 import org.crux.ui.screen.home.blockedTrackerResponse
 import org.crux.ui.screen.home.configureWebViewHeadersAndDarkening
 import org.crux.ui.screen.home.createThemeSafeWebView
 import org.crux.ui.screen.home.openInSystemBrowser
+import org.crux.ui.screen.home.pinchZoomViewportScript
 import org.crux.ui.screen.home.tabNeedsSecureWindow
 import org.crux.ui.screen.instagram.LockAwareWebChromeClient
 import java.net.URI
@@ -427,6 +429,9 @@ internal fun HardenedBrowserScreen(onBack: () -> Unit) {
                             javaScriptEnabled = true
                             domStorageEnabled = true
                             javaScriptCanOpenWindowsAutomatically = false
+                            // A general browser: pinch-zoom like any browser; no feed or dock gestures here.
+                            builtInZoomControls = true
+                            displayZoomControls = false
                             @Suppress("DEPRECATION")
                             saveFormData = false
                             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -437,6 +442,9 @@ internal fun HardenedBrowserScreen(onBack: () -> Unit) {
                         installHardenedServiceWorkerCoverage(uBlockLite)
                         if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
                             WebViewCompat.addDocumentStartJavaScript(view, UBlockLiteFilter.COSMETIC_SCRIPT, setOf("*"))
+                            if (LiveWebPrivacyStore.get(context).settings.value.allowPinchZoom) {
+                                WebViewCompat.addDocumentStartJavaScript(view, pinchZoomViewportScript(), setOf("*"))
+                            }
                         }
                         val cookieManager =
                             if (WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) {

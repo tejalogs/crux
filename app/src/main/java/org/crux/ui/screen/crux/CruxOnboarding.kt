@@ -47,12 +47,14 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateListOf
@@ -75,6 +77,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -88,6 +91,7 @@ import compose.icons.FontAwesomeIcons
 import compose.icons.fontawesomeicons.Solid
 import compose.icons.fontawesomeicons.solid.ArrowLeft
 import compose.icons.fontawesomeicons.solid.CircleCheck
+import compose.icons.fontawesomeicons.solid.CloudArrowDown
 import compose.icons.fontawesomeicons.solid.Feather
 import compose.icons.fontawesomeicons.solid.LayerGroup
 import compose.icons.fontawesomeicons.solid.Leaf
@@ -105,12 +109,15 @@ import org.crux.rss.CuratedRssDirectory
 import org.crux.rss.RssRepository
 import org.crux.ui.component.FAIcon
 import org.crux.ui.component.LocalGlobalAppearance
+import org.crux.ui.component.toggleRowSemantics
 import org.crux.ui.screen.home.LiveWebPages
 import org.crux.ui.screen.home.LiveWebScreen
 import org.crux.ui.screen.home.LiveWebSite
 import org.crux.ui.screen.home.LocalLiveWebPages
+import org.crux.ui.screen.home.multiProfileSupported
 import org.crux.ui.screen.instagram.InstagramWebScreen
 import org.crux.ui.screen.linkedin.LinkedInWebScreen
+import org.crux.update.AppUpdatePrefs
 import org.koin.compose.koinInject
 
 internal enum class OnboardingStep { Welcome, Platforms, SignIn, Calm }
@@ -1177,7 +1184,7 @@ private fun RssStarterFeedsSelector(
                                 enabled = !alreadyAdded,
                                 shape = RoundedCornerShape(12.dp),
                                 color = MaterialTheme.colorScheme.surface,
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier.fillMaxWidth().toggleRowSemantics(isChecked, Role.Checkbox),
                             ) {
                                 Row(
                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
@@ -1187,9 +1194,8 @@ private fun RssStarterFeedsSelector(
                                     Checkbox(
                                         enabled = !alreadyAdded,
                                         checked = isChecked,
-                                        onCheckedChange = { checked ->
-                                            onToggleFeed(feed, checked)
-                                        },
+                                        onCheckedChange = null,
+                                        modifier = Modifier.minimumInteractiveComponentSize(),
                                     )
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(feed.title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
@@ -1394,7 +1400,9 @@ private fun SignInStep(
                     modifier = Modifier.size(14.dp),
                 )
                 Text(
-                    text = stringResource(R.string.crux_onboarding_signin_privacy),
+                    text = stringResource(
+                        if (multiProfileSupported) R.string.crux_onboarding_signin_privacy else R.string.crux_onboarding_signin_privacy_shared,
+                    ),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -1597,6 +1605,7 @@ private fun CalmStep(onFinish: () -> Unit) {
                 checked = appearance.paperTint,
                 onCheckedChange = { scope.launch { settingsRepository.updateAppearance(AppearanceKeys.PaperTint, it) } },
             )
+            UpdateCheckToggle()
             ProtectionNote()
             Text(
                 text = stringResource(R.string.crux_onboarding_calm_footnote),
@@ -1605,6 +1614,24 @@ private fun CalmStep(onFinish: () -> Unit) {
             )
         }
     }
+}
+
+/**
+ * Asks once whether Crux may check GitHub for new versions. Off until the person turns it on:
+ * a new install makes no network call of its own (defaultAutoCheckEnabled).
+ */
+@Composable
+private fun UpdateCheckToggle() {
+    val context = LocalContext.current
+    val prefs = remember(context) { AppUpdatePrefs.get(context) }
+    val enabled by prefs.autoCheckEnabled.collectAsState()
+    CalmToggle(
+        icon = FontAwesomeIcons.Solid.CloudArrowDown,
+        title = stringResource(R.string.crux_onboarding_update_check_title),
+        body = stringResource(R.string.crux_onboarding_update_check_body),
+        checked = enabled,
+        onCheckedChange = { prefs.setAutoCheckEnabled(it) },
+    )
 }
 
 /** Tells new users the web tabs are already protected, without adding another decision. */
@@ -1632,7 +1659,9 @@ private fun ProtectionNote() {
                     fontWeight = FontWeight.SemiBold,
                 )
                 Text(
-                    text = stringResource(R.string.crux_onboarding_protection_body),
+                    text = stringResource(
+                        if (multiProfileSupported) R.string.crux_onboarding_protection_body else R.string.crux_onboarding_protection_body_shared,
+                    ),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -1661,7 +1690,7 @@ internal fun CalmToggle(
         onClick = { onCheckedChange(!checked) },
         shape = RoundedCornerShape(20.dp),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().toggleRowSemantics(checked),
     ) {
         Row(
             modifier = Modifier.padding(16.dp),
@@ -1673,7 +1702,8 @@ internal fun CalmToggle(
                 Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                 Text(body, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            Switch(checked = checked, onCheckedChange = onCheckedChange)
+            // Passive: the row owns the tap and the state; keep the old 48dp touch footprint.
+            Switch(checked = checked, onCheckedChange = null, modifier = Modifier.minimumInteractiveComponentSize())
         }
     }
 }

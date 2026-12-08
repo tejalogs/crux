@@ -32,7 +32,6 @@ import androidx.compose.material3.ListItemShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
@@ -78,6 +77,7 @@ import org.crux.ui.component.BackButton
 import org.crux.ui.component.CruxLargeFlexibleTopAppBar
 import org.crux.ui.component.CruxScaffold
 import org.crux.ui.component.FAIcon
+import org.crux.ui.component.SwitchListItem
 import org.crux.ui.haptic.CruxHapticEvent
 import org.crux.ui.lock.AppLock
 import org.crux.ui.lock.AppLockToggleAction
@@ -92,6 +92,7 @@ import org.crux.ui.screen.home.LocalLiveWebPages
 import org.crux.ui.screen.home.clearSession
 import org.crux.ui.screen.home.cookieManager
 import org.crux.ui.screen.home.multiProfileSupported
+import org.crux.ui.screen.home.openWebViewUpdate
 import org.crux.ui.theme.first
 import org.crux.ui.theme.item
 import org.crux.ui.theme.last
@@ -326,15 +327,14 @@ private fun PrivacyToggle(
     shapes: ListItemShapes = ListItemDefaults.item(),
     onCheckedChange: (Boolean) -> Unit,
 ) {
-    SegmentedListItemLike(
-        title = title,
-        description = description,
+    SwitchListItem(
+        checked = checked,
+        onCheckedChange = onCheckedChange,
         shapes = shapes,
-        onClick = { onCheckedChange(!checked) },
-        trailing = {
-            Switch(checked = checked, onCheckedChange = onCheckedChange)
-        },
-    )
+        supportingContent = { Text(text = description) },
+    ) {
+        Text(text = title)
+    }
 }
 
 @Composable
@@ -417,10 +417,15 @@ internal fun LiveWebProfilesSandboxCard() {
                         color = MaterialTheme.colorScheme.onSurface,
                     )
                     Text(
-                        text = stringResource(id = R.string.privacy_web_sessions_desc),
+                        text = stringResource(id = webSessionsDescRes(multiProfileSupported)),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                    if (!multiProfileSupported) {
+                        TextButton(onClick = { openWebViewUpdate(context) }) {
+                            Text(stringResource(R.string.live_web_shared_store_note_update))
+                        }
+                    }
                 }
             }
 
@@ -558,6 +563,10 @@ internal fun LiveWebProfilesSandboxCard() {
         }
     }
 }
+
+/** Shared-store devices get a plain warning instead of the profile promise. */
+internal fun webSessionsDescRes(multiProfileSupported: Boolean): Int =
+    if (multiProfileSupported) R.string.privacy_web_sessions_desc else R.string.privacy_web_sessions_desc_shared
 
 /** Dialog text for clearing a site: the sign-out sentence only applies when it is signed in. */
 internal fun webSessionClearMessageRes(

@@ -116,6 +116,8 @@ internal data class WebPrivacySettings(
     val secureWindow: Boolean = false,
     /** Sends navigator.globalPrivacyControl, but only on sites set to Strict. */
     val sendGlobalPrivacyControl: Boolean = false,
+    /** Two-finger zoom on site pages, overriding sites that turn zoom off. Off by default so feeds feel like the apps. */
+    val allowPinchZoom: Boolean = false,
     /** Reaction to a tap on a site's own bookmark or save button. Not part of [LiveWebConfig]: no page rebuild. */
     val nativeBookmarkMode: NativeBookmarkMode = NativeBookmarkMode.Default,
 ) {
@@ -138,6 +140,7 @@ internal data class WebPrivacySettings(
             rememberTabPosition = rememberTabPosition,
             hideEngagementCounts = hideEngagementCounts,
             sendGpc = sendGlobalPrivacyControl,
+            allowPinchZoom = allowPinchZoom,
         )
     }
 
@@ -161,6 +164,7 @@ internal data class LiveWebConfig(
     val rememberTabPosition: Boolean = true,
     val hideEngagementCounts: Boolean = false,
     val sendGpc: Boolean,
+    val allowPinchZoom: Boolean = false,
 ) {
     fun blocks(
         site: LiveWebSite,
@@ -175,6 +179,7 @@ internal data class LiveWebConfig(
         listOfNotNull(
             buildSiteScript(site, tweaks, hideEngagementCounts, bridgeToken),
             gpcScript().takeIf { protection == ProtectionLevel.Strict && sendGpc },
+            pinchZoomViewportScript().takeIf { allowPinchZoom },
             tapToPlayScript().takeIf { blockAutoplay },
             unreadObserverScript(site, bridgeToken),
         )
@@ -183,6 +188,43 @@ internal data class LiveWebConfig(
         fun defaultsFor(site: LiveWebSite): LiveWebConfig = WebPrivacySettings.Default.configFor(site)
     }
 }
+
+/**
+ * Sites like X and Instagram lock the viewport (user-scalable=no, maximum-scale=1), and WebView obeys
+ * that even with zoom controls on. This strips those limits. It only writes when the content really
+ * changes, so a site that rewrites its own tag cannot start a loop. It watches <html> until <head>
+ * exists, then <head> only, to stay cheap on busy feeds.
+ */
+internal fun pinchZoomViewportScript(): String =
+    """
+    (function(){
+      try{
+        var fix=function(){
+          var metas=document.querySelectorAll('meta[name=viewport]');
+          for(var i=0;i<metas.length;i++){
+            var m=metas[i];
+            var parts=(m.getAttribute('content')||'').split(',').map(function(p){return p.trim();}).filter(function(p){
+              return p&&!/^(user-scalable|maximum-scale)\s*=/i.test(p);
+            });
+            parts.push('maximum-scale=5','user-scalable=yes');
+            var next=parts.join(',');
+            if(m.getAttribute('content')!==next)m.setAttribute('content',next);
+          }
+        };
+        fix();
+        var watchHead=function(head){
+          new MutationObserver(fix).observe(head,{subtree:true,childList:true,attributes:true,attributeFilter:['content']});
+        };
+        var root=document.documentElement;
+        if(document.head){watchHead(document.head);return;}
+        if(!root)return;
+        var waiting=new MutationObserver(function(){
+          if(document.head){waiting.disconnect();fix();watchHead(document.head);}
+        });
+        waiting.observe(root,{childList:true});
+      }catch(e){}
+    })();
+    """.trimIndent()
 
 internal fun gpcScript(): String =
     """

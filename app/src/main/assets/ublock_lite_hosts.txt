@@ -1,3 +1,5 @@
+# Peter Lowe's Ad and tracking server list - https://pgl.yoyo.org/adservers/
+# No formal license stated by the source; used with credit. See source for terms.
 101com.com
 180hits.de
 180searchassistant.com

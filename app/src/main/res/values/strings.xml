@@ -739,6 +739,8 @@
     <string name="crux_onboarding_calm_title">Make it calm</string>
     <string name="crux_onboarding_calm_subtitle">Social apps are designed to keep you scrolling, and colour is part of the pull. Crux can look more like a page than a slot machine.</string>
     <string name="crux_onboarding_calm_footnote">Change these any time in Settings.</string>
+    <string name="crux_onboarding_update_check_title">Check for new versions</string>
+    <string name="crux_onboarding_update_check_body">Asks GitHub at most every 6 hours, so GitHub sees your IP address. Off until you turn it on.</string>
     <string name="crux_onboarding_finish">Enter Crux</string>
     <string name="crux_replay_welcome">Replay welcome tour</string>
     <string name="crux_onboarding_rss_starter_title">Starter feeds</string>
@@ -1204,4 +1206,35 @@
     </plurals>
     <string name="settings_unread_dots_title">Unread dots on tabs</string>
     <string name="settings_unread_dots_description">Shows a dot on a site\'s tab when that site\'s own page, already open in Crux, shows unread notifications or messages. Nothing is checked in the background and nothing is marked as read, so a tab you haven\'t opened this session shows no dot.</string>
+    <string name="settings_licenses_used_with_credit">No formal license. Used with credit; see source for terms.</string>
+    <string name="rss_detail_tldr_loading">Summarizing article…</string>
+    <string name="live_web_shared_store_note_title">Sites share one cookie store on this phone</string>
+    <string name="live_web_shared_store_note_body">This phone\'s Android System WebView is too old to give each site its own profile. So Instagram, X, LinkedIn, Reddit and mastodon.social share one set of cookies, saved site data and Google or Apple sign-in inside Crux, and trackers that load on more than one of them can link your visits. Updating Android System WebView keeps each site separate.</string>
+    <string name="live_web_shared_store_note_dismiss">Got it</string>
+    <string name="live_web_shared_store_note_update">Update WebView</string>
+    <string name="privacy_web_sessions_desc_shared">This phone\'s WebView has no separate profiles, so all sites share one cookie store and saved site data inside Crux. Update Android System WebView to give each site its own profile.</string>
+    <string name="crux_onboarding_signin_privacy_shared">Crux never sees your password. On this phone all sites share one cookie store inside Crux; update Android System WebView to keep them separate.</string>
+    <string name="crux_onboarding_protection_body_shared">Tracking is stripped from links you open, and Reddit trackers are blocked. This phone\'s WebView cannot give each site its own profile, so the sites share one cookie store until you update Android System WebView. Hide Reels, promoted posts and suggestions in Site protection and tweaks.</string>
+    <string name="tab_settings_move_up">Move up</string>
+    <string name="tab_settings_move_down">Move down</string>
+    <string name="tab_settings_reorder">Reorder</string>
+    <string name="web_tweaks_pinch_zoom">Pinch to zoom on web pages</string>
+    <string name="web_tweaks_pinch_zoom_description">Zoom in with two fingers on any site, even ones that turn zoom off. Open tabs reload to apply.</string>
+    <string name="rss_discussion_action">Discussion</string>
+    <string name="rss_discussion_action_cd">Open the discussion for %1$s</string>
+    <string name="rss_discussion_open">Open discussion</string>
+    <string name="rss_discussion_site_line">Discussion on %1$s</string>
+    <string name="rss_discussion_empty">No comments yet.</string>
+    <string name="rss_discussion_truncated">Showing the first %1$d comments.</string>
+    <string name="rss_discussion_continue">Continue on %1$s</string>
+    <string name="rss_discussion_read_article">Read the article</string>
+    <string name="rss_reader_saved_copy">Showing your saved copy</string>
+    <plurals name="rss_comment_count">
+        <item quantity="one">%d comment</item>
+        <item quantity="other">%d comments</item>
+    </plurals>
+    <plurals name="rss_points_count">
+        <item quantity="one">%d point</item>
+        <item quantity="other">%d points</item>
+    </plurals>
 </resources>

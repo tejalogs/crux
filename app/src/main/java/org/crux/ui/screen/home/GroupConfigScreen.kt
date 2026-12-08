@@ -63,6 +63,7 @@ import org.crux.ui.screen.settings.EditTabDialog
 import org.crux.ui.screen.settings.TabAddBottomSheet
 import org.crux.ui.screen.settings.TabCustomItem
 import org.crux.ui.screen.settings.TimelinePresentationEditor
+import org.crux.ui.screen.settings.movedOneStep
 import org.crux.ui.theme.first
 import org.crux.ui.theme.item
 import org.crux.ui.theme.last
@@ -223,6 +224,16 @@ internal fun GroupConfigScreen(
                     reorderableLazyColumnState = reorderableLazyColumnState,
                     canSwipeToDelete = true,
                     isEditing = state.selectedEditTab == item,
+                    canMoveUp = index > 0,
+                    canMoveDown = index < state.tabs.lastIndex,
+                    onMoveUp = {
+                        state.moveTabBy(item.id, -1)
+                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                    },
+                    onMoveDown = {
+                        state.moveTabBy(item.id, 1)
+                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                    },
                 )
             }
         }
@@ -372,6 +383,18 @@ private fun presenter(
             val toIndex = tabs.indexOfFirst { it.id == to }
             if (fromIndex != -1 && toIndex != -1) {
                 tabs.add(toIndex, tabs.removeAt(fromIndex))
+            }
+        }
+
+        fun moveTabBy(
+            key: String,
+            step: Int,
+        ) {
+            val current = tabs.toList()
+            val moved = current.movedOneStep(current.indexOfFirst { it.id == key }, step)
+            if (moved !== current) {
+                tabs.clear()
+                tabs.addAll(moved)
             }
         }
 

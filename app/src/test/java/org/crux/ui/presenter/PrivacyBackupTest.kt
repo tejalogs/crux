@@ -3,6 +3,7 @@ package org.crux.ui.presenter
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import org.crux.common.JSON
 import org.crux.data.privacy.PrivacySettings
@@ -154,6 +155,16 @@ class PrivacyBackupTest {
         assertFalse(merged.site(LiveWebSite.X).blockAutoplay)
         val decoded = JSON.decodeFromString(WebPrivacyBackup.serializer(), "{}")
         assertTrue(local.mergedWith(decoded).openLinksInReader)
+    }
+
+    @Test
+    fun pinchZoomRoundTripsAndAnOlderBackupKeepsTheLocalValue() {
+        val on = WebPrivacySettings.Default.copy(allowPinchZoom = true)
+        assertTrue(WebPrivacySettings.Default.mergedWith(on.toBackup()).allowPinchZoom)
+        val decoded = JSON.decodeFromString(WebPrivacyBackup.serializer(), "{}")
+        assertNull(decoded.allowPinchZoom)
+        assertTrue(on.mergedWith(decoded).allowPinchZoom)
+        assertFalse(WebPrivacySettings.Default.mergedWith(decoded).allowPinchZoom)
     }
 
     @Test

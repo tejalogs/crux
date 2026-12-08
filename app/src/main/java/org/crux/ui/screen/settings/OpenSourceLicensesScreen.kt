@@ -60,7 +60,8 @@ internal fun OpenSourceLicensesScreen(onBack: () -> Unit) {
         },
         modifier = Modifier.nestedScroll(topAppBarScrollBehavior.nestedScrollConnection),
     ) { contentPadding ->
-        val items = libraries.orEmpty()
+        val parsed = libraries
+        val items = parsed?.let(::withBundledDataCredits).orEmpty()
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding =
@@ -75,10 +76,10 @@ internal fun OpenSourceLicensesScreen(onBack: () -> Unit) {
             item {
                 Text(
                     text =
-                        if (libraries != null && items.isEmpty()) {
+                        if (parsed != null && parsed.isEmpty()) {
                             stringResource(id = R.string.settings_licenses_unavailable)
                         } else {
-                            stringResource(id = R.string.settings_licenses_intro, items.size)
+                            stringResource(id = R.string.settings_licenses_intro, parsed.orEmpty().size)
                         },
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -87,8 +88,12 @@ internal fun OpenSourceLicensesScreen(onBack: () -> Unit) {
             }
             itemsIndexed(items, key = { _, library -> library.id }) { index, library ->
                 val licenseText =
-                    library.licenses.takeIf { it.isNotEmpty() }?.joinToString(", ")
-                        ?: stringResource(id = R.string.settings_licenses_not_declared)
+                    if (library.usedWithCreditOnly) {
+                        stringResource(id = R.string.settings_licenses_used_with_credit)
+                    } else {
+                        library.licenses.takeIf { it.isNotEmpty() }?.joinToString(", ")
+                            ?: stringResource(id = R.string.settings_licenses_not_declared)
+                    }
                 ListItem(
                     modifier =
                         Modifier

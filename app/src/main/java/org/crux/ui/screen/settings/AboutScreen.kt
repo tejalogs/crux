@@ -66,6 +66,7 @@ import org.crux.ui.component.BackButton
 import org.crux.ui.component.CruxLargeFlexibleTopAppBar
 import org.crux.ui.component.CruxScaffold
 import org.crux.ui.component.listCard
+import org.crux.ui.component.toggleRowSemantics
 import org.crux.ui.theme.segmentedShapes2
 import org.crux.update.AppReleaseInfo
 import org.crux.update.AppUpdateManager
@@ -156,7 +157,7 @@ internal fun AboutScreen(
             )
             Spacer(Modifier.height(16.dp))
             val rows =
-                listOf(
+                listOfNotNull(
                     AboutRow(
                         icon = FontAwesomeIcons.Solid.RotateRight,
                         title = R.string.settings_check_for_updates,
@@ -203,18 +204,10 @@ internal fun AboutScreen(
                         title = R.string.settings_auto_check_updates,
                         supportingRes = R.string.settings_auto_check_updates_description,
                         trailing = {
-                            Switch(
-                                checked = autoCheckUpdates,
-                                onCheckedChange = { enabled ->
-                                    updatePrefs.setAutoCheckEnabled(enabled)
-                                    if (enabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-                                        ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-                                    ) {
-                                        notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                                    }
-                                },
-                            )
+                            // Passive: the row click below does the toggle and the permission request.
+                            Switch(checked = autoCheckUpdates, onCheckedChange = null)
                         },
+                        checked = autoCheckUpdates,
                         onClick = {
                             val next = !autoCheckUpdates
                             updatePrefs.setAutoCheckEnabled(next)
@@ -225,38 +218,43 @@ internal fun AboutScreen(
                             }
                         },
                     ),
-                    AboutRow(
-                        icon = FontAwesomeIcons.Solid.RotateRight,
-                        title = R.string.settings_test_update_prompt,
-                        supporting = stringResource(R.string.settings_test_update_prompt_desc),
-                        onClick = {
-                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-                                ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-                            ) {
-                                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                            }
-                            val mockInfo =
-                                AppReleaseInfo(
-                                    tagName = "v9.9.9",
-                                    versionName = "9.9.9",
-                                    title = "Crux 9.9.9 (Preview Test)",
-                                    changelog =
-                                        "### Highlights\n" +
-                                            "- **On-device Daily Digest**: Calm, feed-balanced RSS picks ranked privately on your phone.\n" +
-                                            "- **Smoother X timeline**: Fixed scroll jumps and added opt-in video hiding.\n" +
-                                            "### Fixes\n" +
-                                            "- **Navigation dock**: Respects `AlwaysShow` and reveals reliably on swipe or tap.",
-                                    releaseUrl = CruxLinks.RELEASES,
-                                    apkUrl = null,
-                                    apkSizeBytes = 30L * 1024L * 1024L,
-                                )
-                            updateInfo = mockInfo
-                            val posted = AppUpdateNotificationManager.showUpdateNotification(context, mockInfo)
-                            if (!posted && !NotificationManagerCompat.from(context).areNotificationsEnabled()) {
-                                Toast.makeText(context, R.string.settings_notification_permission_needed, Toast.LENGTH_SHORT).show()
-                            }
-                        },
-                    ),
+                    // A fake update notification is a test tool, so release builds never show it.
+                    if (BuildConfig.DEBUG) {
+                        AboutRow(
+                            icon = FontAwesomeIcons.Solid.RotateRight,
+                            title = R.string.settings_test_update_prompt,
+                            supporting = stringResource(R.string.settings_test_update_prompt_desc),
+                            onClick = {
+                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                                    ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+                                ) {
+                                    notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                }
+                                val mockInfo =
+                                    AppReleaseInfo(
+                                        tagName = "v9.9.9",
+                                        versionName = "9.9.9",
+                                        title = "Crux 9.9.9 (Preview Test)",
+                                        changelog =
+                                            "### Highlights\n" +
+                                                "- **On-device Daily Digest**: Calm, feed-balanced RSS picks ranked privately on your phone.\n" +
+                                                "- **Smoother X timeline**: Fixed scroll jumps and added opt-in video hiding.\n" +
+                                                "### Fixes\n" +
+                                                "- **Navigation dock**: Respects `AlwaysShow` and reveals reliably on swipe or tap.",
+                                        releaseUrl = CruxLinks.RELEASES,
+                                        apkUrl = null,
+                                        apkSizeBytes = 30L * 1024L * 1024L,
+                                    )
+                                updateInfo = mockInfo
+                                val posted = AppUpdateNotificationManager.showUpdateNotification(context, mockInfo)
+                                if (!posted && !NotificationManagerCompat.from(context).areNotificationsEnabled()) {
+                                    Toast.makeText(context, R.string.settings_notification_permission_needed, Toast.LENGTH_SHORT).show()
+                                }
+                            },
+                        )
+                    } else {
+                        null
+                    },
                     AboutRow(
                         icon = FontAwesomeIcons.Brands.Github,
                         title = R.string.settings_about_source_code,
@@ -309,6 +307,7 @@ internal fun AboutScreen(
                             )
                         },
                         trailingContent = row.trailing,
+                        modifier = row.checked?.let { Modifier.toggleRowSemantics(it) } ?: Modifier,
                     )
                 }
             }
@@ -331,6 +330,7 @@ private data class AboutRow(
     val supporting: String? = null,
     @StringRes val supportingRes: Int? = null,
     val trailing: (@Composable () -> Unit)? = null,
+    val checked: Boolean? = null,
     val onClick: () -> Unit,
 )
 

@@ -34,6 +34,16 @@ class PrivacyClearAndHardenedSecureTest {
     }
 
     @Test
+    fun webSessionsDescUsesSharedTextWithoutProfiles() {
+        assertEquals(R.string.privacy_web_sessions_desc_shared, webSessionsDescRes(false))
+    }
+
+    @Test
+    fun webSessionsDescKeepsProfileTextWithProfiles() {
+        assertEquals(R.string.privacy_web_sessions_desc, webSessionsDescRes(true))
+    }
+
+    @Test
     fun hardenedBrowserIsSecureOnlyOnPrivatePages() {
         assertFalse(hardenedBrowserNeedsSecureWindow(null))
         assertFalse(hardenedBrowserNeedsSecureWindow("https://example.com/article"))

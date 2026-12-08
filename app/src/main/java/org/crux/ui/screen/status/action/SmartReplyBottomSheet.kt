@@ -61,6 +61,10 @@ import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -356,8 +360,9 @@ internal fun SmartReplyBottomSheet(
                     contentAlignment = Alignment.Center,
                 ) {
                     if (isRefining || isQueued) {
+                        val generatingLabel = stringResource(R.string.smart_reply_neural_synthesis)
                         CircularProgressIndicator(
-                            modifier = Modifier.size(18.dp),
+                            modifier = Modifier.size(18.dp).semantics { contentDescription = generatingLabel },
                             strokeWidth = 2.dp,
                             color = MaterialTheme.colorScheme.primary,
                         )
@@ -636,7 +641,11 @@ internal fun SmartReplyBottomSheet(
                     onValueChange = {
                         editedDrafts[selectedAngle] = it
                     },
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            // Read a new model reply aloud, but not the person's own typing: an edited angle is never overwritten.
+                            .semantics { if (!isUserEdited) liveRegion = LiveRegionMode.Polite },
                     shape = RoundedCornerShape(12.dp),
                     textStyle = MaterialTheme.typography.bodyLarge,
                     minLines = 4,
@@ -650,120 +659,125 @@ internal fun SmartReplyBottomSheet(
                         ),
                 )
 
-                if (isRefining) {
-                    Row(
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .padding(top = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(12.dp),
-                            strokeWidth = 1.5.dp,
-                            color = MaterialTheme.colorScheme.primary,
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text =
-                                if (cloudHost != null) {
-                                    stringResource(id = R.string.smart_reply_synthesizing_status_cloud, cloudHost)
-                                } else if (isLoadingModel) {
-                                    stringResource(id = R.string.smart_reply_loading_model_status)
-                                } else {
-                                    stringResource(id = R.string.smart_reply_synthesizing_status)
-                                },
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.primary,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-
-                val otherAngleBusy = generatingAngle != null && generatingAngle != selectedAngle && !isQueued
-                if (isQueued || otherAngleBusy) {
-                    val busyAngle = generatingAngle
-                    Row(
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .padding(top = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(12.dp),
-                            strokeWidth = 1.5.dp,
-                            color = MaterialTheme.colorScheme.primary,
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text =
-                                if (isQueued) {
-                                    stringResource(id = R.string.smart_reply_queued_status, queuedBehind.displayName)
-                                } else {
-                                    stringResource(id = R.string.smart_reply_other_angle_status, busyAngle?.displayName.orEmpty())
-                                },
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.primary,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-
-                if (!supportsOnDeviceAI) {
-                    Text(
-                        text = stringResource(id = R.string.on_device_ai_needs_64bit),
-                        modifier = Modifier.padding(top = 8.dp),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-
-                val fallbackNote = if (isRefining || !supportsOnDeviceAI) null else smartReplyFallbackNoteRes(replySource, hasKeptReply = replies[selectedAngle] != null)
-                if (fallbackNote != null) {
-                    Text(
-                        text = stringResource(id = fallbackNote),
-                        modifier = Modifier.padding(top = 8.dp),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    if (fallbackNote == R.string.smart_reply_note_no_model) {
-                        FilledTonalButton(
-                            onClick = {
-                                haptic.perform(CruxHapticEvent.Confirm)
-                                scope.launch {
-                                    // Leaving closes the sheet, so keep anything the user wrote.
-                                    if (draftReply.isNotBlank()) {
-                                        clipboard.setClipEntry(
-                                            ClipEntry(clipData = ClipData.newPlainText("Smart Reply", draftReply)),
-                                        )
-                                        Toast
-                                            .makeText(
-                                                context,
-                                                context.applicationContext.getString(R.string.smart_reply_copied_toast),
-                                                Toast.LENGTH_SHORT,
-                                            ).show()
-                                    }
-                                    onBack()
-                                    navigate(Route.Settings.AiConfig)
-                                }
-                            },
-                            modifier = Modifier.padding(top = 8.dp).heightIn(min = 48.dp),
+                // Only the status lines are live regions, so the static hint and button are not re-read on every run.
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    if (isRefining) {
+                        Row(
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = 8.dp)
+                                    .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text(text = stringResource(id = R.string.smart_reply_get_model_button))
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(12.dp),
+                                strokeWidth = 1.5.dp,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text =
+                                    if (cloudHost != null) {
+                                        stringResource(id = R.string.smart_reply_synthesizing_status_cloud, cloudHost)
+                                    } else if (isLoadingModel) {
+                                        stringResource(id = R.string.smart_reply_loading_model_status)
+                                    } else {
+                                        stringResource(id = R.string.smart_reply_synthesizing_status)
+                                    },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
                         }
                     }
-                }
 
-                if (cloudHost != null && !isRefining) {
-                    Text(
-                        text = stringResource(id = R.string.smart_reply_cloud_tap_hint, cloudHost),
-                        modifier = Modifier.padding(top = 8.dp),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                    val otherAngleBusy = generatingAngle != null && generatingAngle != selectedAngle && !isQueued
+                    if (isQueued || otherAngleBusy) {
+                        val busyAngle = generatingAngle
+                        Row(
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = 8.dp)
+                                    .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(12.dp),
+                                strokeWidth = 1.5.dp,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text =
+                                    if (isQueued) {
+                                        stringResource(id = R.string.smart_reply_queued_status, queuedBehind.displayName)
+                                    } else {
+                                        stringResource(id = R.string.smart_reply_other_angle_status, busyAngle?.displayName.orEmpty())
+                                    },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+
+                    if (!supportsOnDeviceAI) {
+                        Text(
+                            text = stringResource(id = R.string.on_device_ai_needs_64bit),
+                            modifier = Modifier.padding(top = 8.dp),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+
+                    val fallbackNote = if (isRefining || !supportsOnDeviceAI) null else smartReplyFallbackNoteRes(replySource, hasKeptReply = replies[selectedAngle] != null)
+                    if (fallbackNote != null) {
+                        Text(
+                            text = stringResource(id = fallbackNote),
+                            modifier = Modifier.padding(top = 8.dp).semantics { liveRegion = LiveRegionMode.Polite },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        if (fallbackNote == R.string.smart_reply_note_no_model) {
+                            FilledTonalButton(
+                                onClick = {
+                                    haptic.perform(CruxHapticEvent.Confirm)
+                                    scope.launch {
+                                        // Leaving closes the sheet, so keep anything the user wrote.
+                                        if (draftReply.isNotBlank()) {
+                                            clipboard.setClipEntry(
+                                                ClipEntry(clipData = ClipData.newPlainText("Smart Reply", draftReply)),
+                                            )
+                                            Toast
+                                                .makeText(
+                                                    context,
+                                                    context.applicationContext.getString(R.string.smart_reply_copied_toast),
+                                                    Toast.LENGTH_SHORT,
+                                                ).show()
+                                        }
+                                        onBack()
+                                        navigate(Route.Settings.AiConfig)
+                                    }
+                                },
+                                modifier = Modifier.padding(top = 8.dp).heightIn(min = 48.dp),
+                            ) {
+                                Text(text = stringResource(id = R.string.smart_reply_get_model_button))
+                            }
+                        }
+                    }
+
+                    if (cloudHost != null && !isRefining) {
+                        Text(
+                            text = stringResource(id = R.string.smart_reply_cloud_tap_hint, cloudHost),
+                            modifier = Modifier.padding(top = 8.dp),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
 
                 Spacer(modifier = Modifier.height(6.dp))

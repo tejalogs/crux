@@ -9,10 +9,12 @@ import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import org.crux.R
 import org.crux.data.model.appearance.AppearanceKeys
 import org.crux.ui.component.LocalTimelineAppearance
+import org.crux.ui.component.toggleRowSemantics
 import org.crux.ui.theme.single
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
@@ -23,6 +25,7 @@ internal fun AppearanceDisplayContent(state: AppearanceSettingsUpdater) {
         verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
     ) {
         SegmentedListItem(
+            modifier = Modifier.toggleRowSemantics(timelineAppearance.absoluteTimestamp),
             onClick = {
                 state.update(AppearanceKeys.AbsoluteTimestamp, !timelineAppearance.absoluteTimestamp)
             },
@@ -36,9 +39,7 @@ internal fun AppearanceDisplayContent(state: AppearanceSettingsUpdater) {
             trailingContent = {
                 Switch(
                     checked = timelineAppearance.absoluteTimestamp,
-                    onCheckedChange = {
-                        state.update(AppearanceKeys.AbsoluteTimestamp, it)
-                    },
+                    onCheckedChange = null,
                 )
             },
         )

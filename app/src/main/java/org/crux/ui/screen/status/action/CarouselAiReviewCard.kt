@@ -17,6 +17,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import compose.icons.FontAwesomeIcons
@@ -86,40 +89,47 @@ internal fun CarouselAiReviewCard(
                     CarouselReviewStatus.Failed -> stringResource(R.string.carousel_ai_review_failed)
                     CarouselReviewStatus.Done -> null
                 }
-            message?.let {
-                Text(
-                    text = it,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-
-            if (status == CarouselReviewStatus.Done && review != null) {
-                if (review.direction.isNotBlank()) {
+            // Read the review result aloud when the on-device model finishes; buttons stay outside so they are not read too.
+            // One merged node, so a status line changing in place is announced as well.
+            if (message != null || (status == CarouselReviewStatus.Done && review != null)) Column(
+                modifier = Modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                message?.let {
                     Text(
-                        text = review.direction,
-                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                }
-                review.notes.forEach { note ->
-                    Text(
-                        text = "• $note",
-                        style = MaterialTheme.typography.bodySmall,
+                        text = it,
+                        style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                if (review.fixes.isNotEmpty()) {
-                    Text(
-                        text =
-                            if (fixesApplied) {
-                                pluralStringResource(R.plurals.carousel_ai_review_fixed, review.fixes.size, review.fixes.size)
-                            } else {
-                                pluralStringResource(R.plurals.carousel_ai_review_fixes_ready, review.fixes.size, review.fixes.size)
-                            },
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
+
+                if (status == CarouselReviewStatus.Done && review != null) {
+                    if (review.direction.isNotBlank()) {
+                        Text(
+                            text = review.direction,
+                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
+                    review.notes.forEach { note ->
+                        Text(
+                            text = "• $note",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    if (review.fixes.isNotEmpty()) {
+                        Text(
+                            text =
+                                if (fixesApplied) {
+                                    pluralStringResource(R.plurals.carousel_ai_review_fixed, review.fixes.size, review.fixes.size)
+                                } else {
+                                    pluralStringResource(R.plurals.carousel_ai_review_fixes_ready, review.fixes.size, review.fixes.size)
+                                },
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
                 }
             }
 
