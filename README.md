@@ -19,7 +19,7 @@
 </p>
 
 <p align="center">
-  <a href="https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/tejalogs/crux"><img src="https://raw.githubusercontent.com/ImranR98/Obtainium/main/assets/graphics/badge_obtainium.png" height="54" alt="Get it on Obtainium" /></a>
+  <a href="https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/tejalogs/crux"><img src="docs/brand/badge_obtainium.png" height="54" alt="Get it on Obtainium" /></a>
 </p>
 
 <p align="center"><sub>Crux is an independent project. It is not affiliated with or endorsed by Meta, X Corp., Reddit, LinkedIn or Mastodon.</sub></p>
@@ -69,7 +69,7 @@ Crux supports **Android 8.0 (API 26)** and newer.
 Directly download the signed APK:
 👉 **[Download the latest Crux APK](https://github.com/tejalogs/crux/releases/latest/download/app-release.apk)** ([all releases](https://github.com/tejalogs/crux/releases))
 
-To get updates automatically, add Crux to [Obtainium](https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/tejalogs/crux) (it watches this repo's GitHub releases). Crux also checks GitHub for a new version itself; you can turn that off in Settings > About.
+To get updates automatically, add Crux to [Obtainium](https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/tejalogs/crux) (it watches this repo's GitHub releases). Crux can also check GitHub for new versions itself. That is off until you turn it on, at setup or in Settings > About.
 
 Verify a download: every release ships a `SHA256SUMS` file and a GitHub build-provenance attestation, and the APK is signed with this certificate:
 `SHA-256 57:2E:CC:66:D3:0C:C3:56:F7:AF:0A:BE:5B:9B:D9:18:3E:F4:17:B4:1E:D1:9B:18:AF:7D:E6:9F:4D:98:1C:7C`
@@ -89,7 +89,7 @@ For full details, read [docs/PRIVACY.md](docs/PRIVACY.md). Key architecture guar
 
 1. **No Password Storage**: Crux never requests or intercepts your credentials. You log in on the real web page of each service.
 2. **Profile Isolation**: Uses Android WebView multi-profile APIs, where the device's WebView supports them, to keep each site's cookies and cache separate. Without that support the sites share one cookie jar inside Crux. Shared IP address and device fingerprint can still link visits across sites.
-3. **No Central Server**: Crux operates purely client-side; there is no backend server collecting user profiles or analytics. The app does contact GitHub to check for updates and Hugging Face to download AI models, as described in [docs/PRIVACY.md](docs/PRIVACY.md).
+3. **No Central Server**: Crux operates purely client-side; there is no backend server collecting user profiles or analytics. The app contacts GitHub only if you turn on update checks, and Hugging Face only when you download an AI model, as described in [docs/PRIVACY.md](docs/PRIVACY.md).
 4. **Local AI**: Smart replies and summaries run on the device. Crux has no translation feature and no cloud AI.
 5. **Limits**: inside a signed-in site, Crux cannot stop the site's own tracking of what you view, tap and search, or the ads it serves and counts. See "What Crux cannot protect" in [docs/PRIVACY.md](docs/PRIVACY.md).
 

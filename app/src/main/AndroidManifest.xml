@@ -99,7 +99,6 @@
             <intent-filter>
                 <data android:scheme="feed" />
                 <data android:scheme="rss" />
-                <data android:scheme="rsshub" />
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />

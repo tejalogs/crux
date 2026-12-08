@@ -1,8 +1,8 @@
-### Smoother feeds, unread dots and fixes
-- **Reddit**: typing in search no longer comes out in reverse.
-- **X and Instagram**: no more jolt when a scroll comes to rest.
-- **Unread dots**: each site's tab shows its own unread count. Turn it off in Behavior.
-- **Calmer feeds**: hide like and repost counts on X and Mastodon, hide the Reels tab, optionally hide videos on Instagram.
-- **Saving posts**: on X and Reddit, the site's own bookmark can also save to Crux (ask, always or never).
-- **Compose and links**: X character count matches X, Reddit share links open in Crux, tapping the Mastodon tab again goes to your home feed.
-- **Fixes**: new installs start with no feeds you didn't pick, feed errors say why, backups keep your privacy choices, and the reader pages with the keyboard.
+Smoother feeds, unread dots and fixes
+- Reddit: typing in search no longer comes out in reverse.
+- X and Instagram: no jolt when a scroll comes to rest.
+- Unread dots on each site's tab (turn off in Behavior).
+- Hide like and repost counts on X and Mastodon, the Reels tab, or Instagram videos.
+- X and Reddit bookmarks can also save to Crux.
+- X character count matches X; Reddit links open in Crux.
+- Fixes: no unpicked feeds on new installs, clearer feed errors, backups keep privacy choices.

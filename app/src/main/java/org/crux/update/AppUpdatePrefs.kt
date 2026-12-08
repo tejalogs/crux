@@ -27,6 +27,14 @@ internal fun shouldRunAutoUpdateCheck(
     return (nowMs - lastCheckAtMs) >= intervalMs
 }
 
+/**
+ * Whether automatic update checks are on before the person has chosen. Off for a new install, so
+ * Crux makes no network call of its own until asked (setup offers the switch). An install that has
+ * already checked before (an older version, where checks were on by default) keeps them on, so
+ * those people still hear about fixes.
+ */
+internal fun defaultAutoCheckEnabled(hasCheckedBefore: Boolean): Boolean = hasCheckedBefore
+
 internal fun shouldPromptRelease(
     releaseTag: String,
     skippedTag: String?,
@@ -44,7 +52,13 @@ internal fun shouldPromptRelease(
 internal class AppUpdatePrefs private constructor(
     private val prefs: SharedPreferences,
 ) {
-    private val autoCheckMutable = MutableStateFlow(prefs.getBoolean(KEY_AUTO_CHECK_ENABLED, true))
+    private val autoCheckMutable =
+        MutableStateFlow(
+            prefs.getBoolean(
+                KEY_AUTO_CHECK_ENABLED,
+                defaultAutoCheckEnabled(hasCheckedBefore = prefs.contains(KEY_LAST_CHECK_AT_MS)),
+            ),
+        )
     private val checkedThisProcess = AtomicBoolean(false)
 
     val autoCheckEnabled: StateFlow<Boolean> = autoCheckMutable.asStateFlow()

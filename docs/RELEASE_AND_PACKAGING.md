@@ -20,7 +20,7 @@ Create `signing.properties` in the project root (`storeFile`, `storePassword`, `
 
 ## Cutting a release
 
-1. Bump `fdroid.properties` and add `fastlane/metadata/android/en-US/changelogs/<versionCode>.txt`.
+1. Bump `fdroid.properties` and add `fastlane/metadata/android/en-US/changelogs/<versionCode>.txt`. Keep it plain text, 500 bytes or less, no Markdown (ChangelogRulesTest checks this): stores show it as is, and it is also the GitHub release notes.
 2. Run the tests: `./gradlew :app:testDebugUnitTest`.
 3. Tag `v<versionName>` and push the tag.
 4. Attach the signed APK to the GitHub release.

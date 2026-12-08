@@ -87,6 +87,12 @@ android {
     }
 
     packaging {
+        // Store native libraries compressed: LiteRT-LM's 22.7 MB library shrinks to about 10 MB, so
+        // the APK people download drops from about 31 MB to about 19 MB. Android unpacks it once at
+        // install (more storage, same speed at run time).
+        jniLibs {
+            useLegacyPackaging = true
+        }
         resources {
             excludes += setOf(
                 "/META-INF/{AL2.0,LGPL2.1}",
