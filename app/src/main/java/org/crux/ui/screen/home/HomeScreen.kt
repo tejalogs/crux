@@ -686,7 +686,7 @@ private fun navigate(
     scope: kotlinx.coroutines.CoroutineScope,
 ) {
     if (topLevelBackStack == null) return
-    if (topLevelRoutes?.contains(route) == true) {
+    if (opensAsTopLevel(route, topLevelBackStack.currentKey, topLevelRoutes)) {
         topLevelBackStack.addTopLevel(route)
     } else {
         topLevelBackStack.add(route)
@@ -694,6 +694,21 @@ private fun navigate(
     scope.launch {
         wideNavigationRailState.collapse()
     }
+}
+
+/**
+ * Whether [route] starts its own top-level stack. A side-panel destination normally does, but inside
+ * Settings a settings page (Accounts and sites, Site protection) opens on top of the current one, so
+ * Back returns to Settings instead of leaving it.
+ */
+internal fun opensAsTopLevel(
+    route: Route,
+    current: Route?,
+    topLevelRoutes: Set<Route>?,
+): Boolean {
+    if (topLevelRoutes?.contains(route) != true) return false
+    val withinSettings = current is Route.Settings && route is Route.Settings && route != Route.Settings.Main
+    return !withinSettings
 }
 
 internal class ScrollToTopRegistry {
