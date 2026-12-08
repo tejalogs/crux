@@ -1,0 +1,7 @@
+Best reads and a calmer Settings
+- Best reads: Aeon, Quanta, Noema, Hacker News Best, Lobsters and more.
+- The Digest favours long reads and big discussions; Discussion opens the comments in the reader.
+- Saved articles keep a copy, so they open offline.
+- Settings: six groups, an Advanced page, and search that jumps to any setting.
+- Screen reader fixes, optional pinch zoom, and X's bar sits above the dock.
+- Update checks stay off until you turn them on. Smaller download.
