@@ -1,6 +1,5 @@
 package org.crux.ui.screen.settings
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -39,6 +38,7 @@ internal fun AppearanceLayoutContent(state: AppearanceSettingsUpdater) {
             verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
         ) {
             SingleChoiceSettingsItem(
+                modifier = Modifier.settingsSearchTarget("dock_style"),
                 headline = { Text(text = stringResource(id = R.string.settings_appearance_bottombar_style)) },
                 supporting = { Text(text = stringResource(id = R.string.settings_appearance_bottombar_style_description)) },
                 items =
@@ -53,6 +53,7 @@ internal fun AppearanceLayoutContent(state: AppearanceSettingsUpdater) {
                 shapes = ListItemDefaults.first(),
             )
             SingleChoiceSettingsItem(
+                modifier = Modifier.settingsSearchTarget("dock_behavior"),
                 headline = { Text(text = stringResource(id = R.string.settings_appearance_bottombar_behavior)) },
                 supporting = { Text(text = stringResource(id = R.string.settings_appearance_bottombar_behavior_description)) },
                 items =
@@ -70,7 +71,7 @@ internal fun AppearanceLayoutContent(state: AppearanceSettingsUpdater) {
                 shapes = ListItemDefaults.item(),
             )
             SegmentedListItem(
-                modifier = Modifier.toggleRowSemantics(globalAppearance.showBottomBarLabels),
+                modifier = Modifier.toggleRowSemantics(globalAppearance.showBottomBarLabels).settingsSearchTarget("dock_labels"),
                 onClick = {
                     state.update(AppearanceKeys.ShowBottomBarLabels, !globalAppearance.showBottomBarLabels)
                 },
@@ -89,30 +90,11 @@ internal fun AppearanceLayoutContent(state: AppearanceSettingsUpdater) {
                 },
             )
             SegmentedListItem(
-                modifier = Modifier.toggleRowSemantics(globalAppearance.hapticsEnabled),
-                onClick = {
-                    state.update(AppearanceKeys.HapticsEnabled, !globalAppearance.hapticsEnabled)
-                },
-                shapes = ListItemDefaults.item(),
-                content = {
-                    Text(text = stringResource(id = R.string.settings_appearance_haptics))
-                },
-                supportingContent = {
-                    Text(text = stringResource(id = R.string.settings_appearance_haptics_description))
-                },
-                trailingContent = {
-                    Switch(
-                        checked = globalAppearance.hapticsEnabled,
-                        onCheckedChange = null,
-                    )
-                },
-            )
-            SegmentedListItem(
-                modifier = Modifier.toggleRowSemantics(globalAppearance.deckMode),
+                modifier = Modifier.toggleRowSemantics(globalAppearance.deckMode).settingsSearchTarget("deck_mode"),
                 onClick = {
                     state.update(AppearanceKeys.DeckMode, !globalAppearance.deckMode)
                 },
-                shapes = ListItemDefaults.item(),
+                shapes = ListItemDefaults.last(),
                 content = {
                     Text(text = stringResource(id = R.string.settings_appearance_deck_mode))
                 },
@@ -126,7 +108,12 @@ internal fun AppearanceLayoutContent(state: AppearanceSettingsUpdater) {
                     )
                 },
             )
+        }
+        Column(
+            verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
+        ) {
             SingleChoiceSettingsItem(
+                modifier = Modifier.settingsSearchTarget("timeline_display"),
                 headline = { Text(text = stringResource(id = R.string.settings_appearance_timeline_display_mode)) },
                 supporting = { Text(text = stringResource(id = R.string.settings_appearance_timeline_display_mode_description)) },
                 items =
@@ -139,7 +126,26 @@ internal fun AppearanceLayoutContent(state: AppearanceSettingsUpdater) {
                 onSelected = {
                     state.update(AppearanceKeys.TimelineDisplayMode, it)
                 },
+                shapes = ListItemDefaults.first(),
+            )
+            SegmentedListItem(
+                modifier = Modifier.toggleRowSemantics(timelineAppearance.absoluteTimestamp).settingsSearchTarget("absolute_timestamp"),
+                onClick = {
+                    state.update(AppearanceKeys.AbsoluteTimestamp, !timelineAppearance.absoluteTimestamp)
+                },
                 shapes = ListItemDefaults.last(),
+                content = {
+                    Text(text = stringResource(id = R.string.settings_appearance_absolute_timestamp))
+                },
+                supportingContent = {
+                    Text(text = stringResource(id = R.string.settings_appearance_absolute_timestamp_description))
+                },
+                trailingContent = {
+                    Switch(
+                        checked = timelineAppearance.absoluteTimestamp,
+                        onCheckedChange = null,
+                    )
+                },
             )
         }
     }

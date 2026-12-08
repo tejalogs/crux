@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -45,7 +44,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -54,13 +52,10 @@ import compose.icons.FontAwesomeIcons
 import compose.icons.fontawesomeicons.Solid
 import compose.icons.fontawesomeicons.solid.Bookmark
 import compose.icons.fontawesomeicons.solid.CloudArrowDown
-import compose.icons.fontawesomeicons.solid.Database
-import compose.icons.fontawesomeicons.solid.Envelope
 import compose.icons.fontawesomeicons.solid.FileExport
 import compose.icons.fontawesomeicons.solid.FileImport
 import compose.icons.fontawesomeicons.solid.HardDrive
 import compose.icons.fontawesomeicons.solid.Images
-import compose.icons.fontawesomeicons.solid.TrashCan
 import compose.icons.fontawesomeicons.solid.Wifi
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -70,7 +65,6 @@ import moe.tlaster.precompose.molecule.producePresenter
 import org.crux.R
 import org.crux.common.ComposeInAppNotification
 import org.crux.common.OfflineMediaPrefetcher
-import org.crux.data.cache.CacheEvictionManager
 import org.crux.data.cache.OfflineCacheConfig
 import org.crux.data.cache.OfflineCacheRepository
 import org.crux.data.readinglist.ReadingListRepository
@@ -83,23 +77,19 @@ import org.crux.ui.component.toggleRowSemantics
 import org.crux.ui.presenter.ExportDataPresenter
 import org.crux.ui.presenter.ImportDataPresenter
 import org.crux.ui.presenter.MAX_BACKUP_BYTES
-import org.crux.ui.presenter.invoke
-import org.crux.ui.presenter.settings.StoragePresenter
-import org.crux.ui.presenter.settings.StorageState
 import org.crux.ui.theme.first
 import org.crux.ui.theme.item
 import org.crux.ui.theme.last
 import org.crux.ui.theme.screenHorizontalPadding
 import org.koin.compose.koinInject
 import java.io.ByteArrayOutputStream
-import kotlin.time.Clock
+
+/** Human label for a media cache size in megabytes, using GB from 1024 MB up. */
+internal fun cacheSizeLabel(sizeMb: Int): String = if (sizeMb >= 1024) "${sizeMb / 1024} GB" else "$sizeMb MB"
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun StorageScreen(
-    onBack: () -> Unit,
-    toAppLog: () -> Unit,
-) {
+internal fun StorageScreen(onBack: () -> Unit) {
     val topAppBarScrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     val context = LocalContext.current
     val state by producePresenter {
@@ -107,7 +97,6 @@ internal fun StorageScreen(
     }
 
     val offlineCacheRepo = koinInject<OfflineCacheRepository>()
-    val cacheEvictionManager = koinInject<CacheEvictionManager>()
     val notification = koinInject<ComposeInAppNotification>()
     val readingListRepo = koinInject<ReadingListRepository>()
     val offlineConfig by offlineCacheRepo.settings.collectAsState()
@@ -117,12 +106,9 @@ internal fun StorageScreen(
     val scope = rememberCoroutineScope()
 
     var showCacheSizeDialog by remember { mutableStateOf(false) }
-    var showRetentionDaysDialog by remember { mutableStateOf(false) }
-    var isPruningDatabase by remember { mutableStateOf(false) }
     var showImportConfirmation by remember { mutableStateOf(false) }
     var pendingImportUri by remember { mutableStateOf<android.net.Uri?>(null) }
     var showExportWarning by remember { mutableStateOf(false) }
-    var showClearDatabaseConfirmation by remember { mutableStateOf(false) }
     val exportLauncher =
         rememberLauncherForActivityResult(
             contract = ActivityResultContracts.CreateDocument("application/json"),
@@ -154,29 +140,6 @@ internal fun StorageScreen(
         )
     }
 
-    if (showClearDatabaseConfirmation) {
-        AlertDialog(
-            onDismissRequest = { showClearDatabaseConfirmation = false },
-            title = { Text(text = stringResource(id = R.string.settings_storage_clear_database_confirm_title)) },
-            text = { Text(text = stringResource(id = R.string.settings_storage_clear_database_confirm_message)) },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        showClearDatabaseConfirmation = false
-                        state.clearCacheDatabase()
-                    },
-                ) {
-                    Text(text = stringResource(id = R.string.settings_storage_clear_database_confirm))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showClearDatabaseConfirmation = false }) {
-                    Text(text = stringResource(id = android.R.string.cancel))
-                }
-            },
-        )
-    }
-
     if (showCacheSizeDialog) {
         AlertDialog(
             onDismissRequest = { showCacheSizeDialog = false },
@@ -202,52 +165,13 @@ internal fun StorageScreen(
                                 },
                             )
                             Spacer(modifier = Modifier.width(8.dp))
-                            val label = if (sizeMb >= 1024) "${sizeMb / 1024} GB" else "$sizeMb MB"
-                            Text(text = label)
+                            Text(text = cacheSizeLabel(sizeMb))
                         }
                     }
                 }
             },
             confirmButton = {
                 TextButton(onClick = { showCacheSizeDialog = false }) {
-                    Text(text = stringResource(id = R.string.action_done))
-                }
-            },
-        )
-    }
-
-    if (showRetentionDaysDialog) {
-        AlertDialog(
-            onDismissRequest = { showRetentionDaysDialog = false },
-            title = { Text(text = stringResource(id = R.string.storage_feed_cache_retention)) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    OfflineCacheConfig.ALLOWED_RETENTION_DAYS.forEach { days ->
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier =
-                                Modifier
-                                    .fillMaxWidth()
-                                    .clickable {
-                                        scope.launch { offlineCacheRepo.setTimelineCacheRetentionDays(days) }
-                                        showRetentionDaysDialog = false
-                                    }.padding(vertical = 8.dp),
-                        ) {
-                            RadioButton(
-                                selected = offlineConfig.timelineCacheRetentionDays == days,
-                                onClick = {
-                                    scope.launch { offlineCacheRepo.setTimelineCacheRetentionDays(days) }
-                                    showRetentionDaysDialog = false
-                                },
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(text = stringResource(id = R.string.storage_retention_days, days))
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { showRetentionDaysDialog = false }) {
                     Text(text = stringResource(id = R.string.action_done))
                 }
             },
@@ -297,7 +221,7 @@ internal fun StorageScreen(
             topBar = {
                 CruxLargeFlexibleTopAppBar(
                     title = {
-                        Text(text = stringResource(id = R.string.settings_storage_title))
+                        Text(text = stringResource(id = R.string.settings_storage_backup_title))
                     },
                     navigationIcon = {
                         BackButton(onBack = onBack)
@@ -323,6 +247,7 @@ internal fun StorageScreen(
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                 )
                 SegmentedListItem(
+                    modifier = Modifier.settingsSearchTarget("clear_image_cache"),
                     onClick = {
                         state.clearImageCache()
                     },
@@ -348,55 +273,7 @@ internal fun StorageScreen(
                     },
                 )
                 SegmentedListItem(
-                    onClick = {
-                        showClearDatabaseConfirmation = true
-                    },
-                    shapes = ListItemDefaults.item(),
-                    content = {
-                        Text(text = stringResource(id = R.string.settings_storage_clear_database))
-                    },
-                    supportingContent = {
-                        Text(
-                            text =
-                                pluralStringResource(
-                                    R.plurals.settings_storage_clear_saved_text_description,
-                                    state.statusCount.toInt(),
-                                    state.statusCount.toInt(),
-                                ),
-                        )
-                    },
-                    leadingContent = {
-                        ThemedIcon(
-                            FontAwesomeIcons.Solid.Database,
-                            contentDescription = stringResource(id = R.string.settings_storage_clear_database),
-                            color = ThemeIconData.Color.ImperialMagenta,
-                        )
-                    },
-                )
-                SegmentedListItem(
-                    onClick = {
-                        toAppLog.invoke()
-                    },
-                    shapes = ListItemDefaults.item(),
-                    content = {
-                        Text(text = stringResource(id = R.string.settings_storage_app_log))
-                    },
-                    supportingContent = {
-                        Text(
-                            text =
-                                stringResource(id = R.string.settings_storage_app_log_description),
-                        )
-                    },
-                    leadingContent = {
-                        ThemedIcon(
-                            FontAwesomeIcons.Solid.Envelope,
-                            contentDescription = stringResource(id = R.string.settings_storage_app_log),
-                            color = ThemeIconData.Color.DeepTeal,
-                        )
-                    },
-                )
-
-                SegmentedListItem(
+                    modifier = Modifier.settingsSearchTarget("export"),
                     onClick = {
                         showExportWarning = true
                     },
@@ -431,6 +308,7 @@ internal fun StorageScreen(
                     )
 
                 SegmentedListItem(
+                    modifier = Modifier.settingsSearchTarget("import"),
                     onClick = {
                         importLauncher.launch(arrayOf("application/json", "text/plain", "application/octet-stream"))
                     },
@@ -464,18 +342,14 @@ internal fun StorageScreen(
                 )
 
                 SegmentedListItem(
+                    modifier = Modifier.settingsSearchTarget("media_cache_limit"),
                     onClick = { showCacheSizeDialog = true },
                     shapes = ListItemDefaults.first(),
                     content = {
                         Text(text = stringResource(id = R.string.storage_media_cache_limit))
                     },
                     supportingContent = {
-                        val limitLabel =
-                            if (offlineConfig.maxMediaCacheSizeMb >= 1024) {
-                                "${offlineConfig.maxMediaCacheSizeMb / 1024} GB"
-                            } else {
-                                "${offlineConfig.maxMediaCacheSizeMb} MB"
-                            }
+                        val limitLabel = cacheSizeLabel(offlineConfig.maxMediaCacheSizeMb)
                         Text(text = stringResource(id = R.string.storage_media_cache_summary, limitLabel, state.imageCacheSize))
                     },
                     leadingContent = {
@@ -488,7 +362,7 @@ internal fun StorageScreen(
                 )
 
                 SegmentedListItem(
-                    modifier = Modifier.toggleRowSemantics(offlineConfig.prefetchMediaForReadingList),
+                    modifier = Modifier.toggleRowSemantics(offlineConfig.prefetchMediaForReadingList).settingsSearchTarget("prefetch"),
                     onClick = {
                         scope.launch {
                             offlineCacheRepo.setPrefetchMediaForReadingList(!offlineConfig.prefetchMediaForReadingList)
@@ -517,7 +391,7 @@ internal fun StorageScreen(
                 )
 
                 SegmentedListItem(
-                    modifier = Modifier.toggleRowSemantics(offlineConfig.wifiOnlyPrefetch),
+                    modifier = Modifier.toggleRowSemantics(offlineConfig.wifiOnlyPrefetch).settingsSearchTarget("wifi_only"),
                     onClick = {
                         scope.launch {
                             offlineCacheRepo.setWifiOnlyPrefetch(!offlineConfig.wifiOnlyPrefetch)
@@ -546,6 +420,7 @@ internal fun StorageScreen(
                 )
 
                 SegmentedListItem(
+                    modifier = Modifier.settingsSearchTarget("reading_list_cache"),
                     onClick = {
                         prefetcher.prefetchAll(readingListItems)
                     },
@@ -575,145 +450,6 @@ internal fun StorageScreen(
                         )
                     },
                 )
-
-                Spacer(modifier = Modifier.height(16.dp))
-
-                Text(
-                    text = stringResource(id = R.string.settings_storage_section_database),
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.primary,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                )
-
-                SegmentedListItem(
-                    onClick = { showRetentionDaysDialog = true },
-                    shapes = ListItemDefaults.first(),
-                    content = {
-                        Text(text = stringResource(id = R.string.storage_feed_cache_retention))
-                    },
-                    supportingContent = {
-                        Text(text = stringResource(id = R.string.storage_retention_summary, offlineConfig.timelineCacheRetentionDays))
-                    },
-                    leadingContent = {
-                        ThemedIcon(
-                            FontAwesomeIcons.Solid.Database,
-                            contentDescription = stringResource(id = R.string.storage_feed_cache_retention),
-                            color = ThemeIconData.Color.DeepTeal,
-                        )
-                    },
-                )
-
-                SegmentedListItem(
-                    modifier = Modifier.toggleRowSemantics(offlineConfig.autoPruneDatabaseCache),
-                    onClick = {
-                        scope.launch {
-                            offlineCacheRepo.setAutoPruneDatabaseCache(!offlineConfig.autoPruneDatabaseCache)
-                        }
-                    },
-                    shapes = ListItemDefaults.item(),
-                    content = {
-                        Text(text = stringResource(id = R.string.storage_auto_prune))
-                    },
-                    supportingContent = {
-                        Text(text = stringResource(id = R.string.storage_auto_prune_desc))
-                    },
-                    trailingContent = {
-                        Switch(
-                            checked = offlineConfig.autoPruneDatabaseCache,
-                            onCheckedChange = null,
-                        )
-                    },
-                    leadingContent = {
-                        ThemedIcon(
-                            FontAwesomeIcons.Solid.HardDrive,
-                            contentDescription = stringResource(id = R.string.storage_auto_prune),
-                            color = ThemeIconData.Color.ForestGreen,
-                        )
-                    },
-                )
-
-                SegmentedListItem(
-                    onClick = {
-                        if (!isPruningDatabase) {
-                            scope.launch {
-                                isPruningDatabase = true
-                                try {
-                                    val result = cacheEvictionManager.purgeExpiredCache()
-                                    android.widget.Toast
-                                        .makeText(
-                                            context,
-                                            context.applicationContext.getString(
-                                                R.string.storage_purge_success,
-                                                result.purgedTimelineEntries,
-                                                result.purgedStatuses,
-                                                result.durationMs,
-                                            ),
-                                            android.widget.Toast.LENGTH_SHORT,
-                                        ).show()
-                                } catch (e: Exception) {
-                                    android.widget.Toast
-                                        .makeText(
-                                            context,
-                                            context.applicationContext.getString(
-                                                R.string.storage_purge_failed,
-                                                e.message.orEmpty(),
-                                            ),
-                                            android.widget.Toast.LENGTH_SHORT,
-                                        ).show()
-                                } finally {
-                                    isPruningDatabase = false
-                                    state.refreshSavedTextCount()
-                                }
-                            }
-                        }
-                    },
-                    shapes = ListItemDefaults.last(),
-                    content = {
-                        Text(text = stringResource(id = R.string.storage_prune_now))
-                    },
-                    supportingContent = {
-                        if (isPruningDatabase) {
-                            Text(text = stringResource(id = R.string.storage_pruning))
-                        } else {
-                            val lastPrune = offlineConfig.lastDatabasePruneTimestamp
-                            val lastPruneStr =
-                                if (lastPrune > 0) {
-                                    val hoursAgo = (Clock.System.now().toEpochMilliseconds() - lastPrune) / 3600000
-                                    if (hoursAgo == 0L) {
-                                        stringResource(id = R.string.storage_just_now)
-                                    } else {
-                                        stringResource(id = R.string.storage_hours_ago, hoursAgo)
-                                    }
-                                } else {
-                                    stringResource(id = R.string.storage_never)
-                                }
-                            Text(
-                                text =
-                                    stringResource(
-                                        id = R.string.storage_prune_summary,
-                                        offlineConfig.timelineCacheRetentionDays,
-                                        lastPruneStr,
-                                    ),
-                            )
-                        }
-                    },
-                    trailingContent = {
-                        if (isPruningDatabase) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(24.dp),
-                                strokeWidth = 2.dp,
-                            )
-                        }
-                    },
-                    leadingContent = {
-                        ThemedIcon(
-                            FontAwesomeIcons.Solid.TrashCan,
-                            contentDescription = stringResource(id = R.string.storage_prune_now),
-                            color = ThemeIconData.Color.DarkAmber,
-                        )
-                    },
-                )
             }
         }
         if (state.isClearingStorage) {
@@ -737,15 +473,11 @@ internal fun StorageScreen(
 @Composable
 private fun storagePresenter(context: Context) =
     run {
-        val presenter = remember { StoragePresenter() }
-        val state = presenter.invoke()
-
         val notification = koinInject<ComposeInAppNotification>()
         val exportPresenter = remember { ExportDataPresenter() }
         val exportState = exportPresenter.body()
         val scope = rememberCoroutineScope()
         var isClearingImageCache by remember { mutableStateOf(false) }
-        var isClearingDatabaseCache by remember { mutableStateOf(false) }
 
         var importJson by remember { mutableStateOf<String?>(null) }
         val importPresenter = remember(importJson) { importJson?.let { ImportDataPresenter(it) } }
@@ -780,11 +512,9 @@ private fun storagePresenter(context: Context) =
         LaunchedEffect(Unit) {
             imageCacheSize = (context.imageLoader.diskCache?.size ?: 0) / (1024 * 1024)
         }
-        object : StorageState by state {
+        object {
             val imageCacheSize: Long = imageCacheSize
-            val isClearingImageCache: Boolean = isClearingImageCache
-            val isClearingDatabaseCache: Boolean = isClearingDatabaseCache
-            val isClearingStorage: Boolean = isClearingImageCache || isClearingDatabaseCache
+            val isClearingStorage: Boolean = isClearingImageCache
 
             fun clearImageCache() {
                 if (isClearingStorage) {
@@ -799,25 +529,6 @@ private fun storagePresenter(context: Context) =
                         imageCacheSize = 0L
                     } finally {
                         isClearingImageCache = false
-                    }
-                }
-            }
-
-            fun refreshSavedTextCount() {
-                presenter.refresh()
-            }
-
-            fun clearCacheDatabase() {
-                if (isClearingStorage) {
-                    return
-                }
-                scope.launch {
-                    isClearingDatabaseCache = true
-                    try {
-                        presenter.clearCacheSuspend()
-                        notification.message(R.string.settings_storage_clear_database_done)
-                    } finally {
-                        isClearingDatabaseCache = false
                     }
                 }
             }

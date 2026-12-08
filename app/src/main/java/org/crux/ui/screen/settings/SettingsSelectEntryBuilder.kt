@@ -22,30 +22,7 @@ internal fun EntryProviderScope<NavKey>.settingsSelectEntryBuilder(
         )
     ) {
         SettingsScreen(
-            toAccounts = {
-                navigate(Route.Settings.Accounts)
-            },
-            toAppearanceTheme = {
-                navigate(Route.Settings.AppearanceTheme)
-            },
-            toBehavior = {
-                navigate(Route.Settings.Behavior)
-            },
-            toPrivacy = {
-                navigate(Route.Settings.Privacy)
-            },
-            toStorage = {
-                navigate(Route.Settings.Storage)
-            },
-            toAbout = {
-                navigate(Route.Settings.About)
-            },
-            toAiConfig = {
-                navigate(Route.Settings.AiConfig)
-            },
-            toColorSpace = {
-                navigate(Route.Settings.ColorSpace)
-            },
+            navigate = navigate,
             onBack = onBack,
         )
     }
@@ -99,7 +76,21 @@ internal fun EntryProviderScope<NavKey>.settingsSelectEntryBuilder(
             toColorPicker = {
                 navigate(Route.Settings.ColorPicker)
             },
-            initialTab = AppearanceStudioTab.Display,
+            initialTab = AppearanceStudioTab.Layout,
+        )
+    }
+
+    entry<Route.Settings.AppearanceReader>(
+        metadata = ListDetailSceneStrategy.detailPane(
+            sceneKey = "Settings"
+        )
+    ) {
+        AppearanceThemeScreen(
+            onBack = onBack,
+            toColorPicker = {
+                navigate(Route.Settings.ColorPicker)
+            },
+            initialTab = AppearanceStudioTab.Reader,
         )
     }
 
@@ -126,9 +117,6 @@ internal fun EntryProviderScope<NavKey>.settingsSelectEntryBuilder(
             toLinkOpenDefaults = {
                 navigate(Route.Settings.LinkOpenDefaults)
             },
-            toHardenedBrowser = {
-                navigate(Route.Settings.HardenedBrowser)
-            },
             onBack = onBack,
         )
     }
@@ -141,9 +129,6 @@ internal fun EntryProviderScope<NavKey>.settingsSelectEntryBuilder(
         PrivacySettingsScreen(
             toTrafficLog = {
                 navigate(Route.Settings.PrivacyTrafficLog)
-            },
-            toBlocklist = {
-                navigate(Route.Settings.PrivacyBlocklist)
             },
             toPrivacyTweaks = {
                 navigate(Route.Settings.PrivacyTweaks)
@@ -188,9 +173,6 @@ internal fun EntryProviderScope<NavKey>.settingsSelectEntryBuilder(
     ) {
         StorageScreen(
             onBack = onBack,
-            toAppLog = {
-                navigate(Route.Settings.AppLogging)
-            }
         )
     }
 
@@ -275,6 +257,18 @@ internal fun EntryProviderScope<NavKey>.settingsSelectEntryBuilder(
             onOpenSiteUrl = { site, url ->
                 navigate(Route.LiveWeb(site = site.name, initialUrl = url))
             },
+            onOpenRoute = navigate,
+        )
+    }
+
+    entry<Route.Settings.Advanced>(
+        metadata = ListDetailSceneStrategy.detailPane(
+            sceneKey = "Settings"
+        )
+    ) {
+        AdvancedSettingsScreen(
+            onBack = onBack,
+            navigate = navigate,
         )
     }
 

@@ -99,12 +99,20 @@ internal sealed interface Route : NavKey {
         @Serializable
         data object HardenedBrowser : Settings
 
-        /** Per-site protection level, focus tweaks and data clearing for the live web tabs. */
+        /** Per-site protection level and focus tweaks for the live web tabs. */
         @Serializable
         data object PrivacyTweaks : Settings
 
         @Serializable
         data object PrivacyCheckup : Settings
+
+        /** The Reader tab of the Appearance studio; used by settings search. */
+        @Serializable
+        data object AppearanceReader : Settings
+
+        /** Rarely needed tools: diagnostics, AI engine, data housekeeping and developer options. */
+        @Serializable
+        data object Advanced : Settings
     }
 
     /** A Crux platform's real site on its own page (X, Reddit, Mastodon). */

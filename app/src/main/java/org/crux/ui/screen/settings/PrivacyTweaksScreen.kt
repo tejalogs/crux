@@ -1,6 +1,5 @@
 package org.crux.ui.screen.settings
 
-import android.widget.Toast
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
@@ -16,7 +15,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -51,18 +49,15 @@ import org.crux.ui.component.BackButton
 import org.crux.ui.component.CruxLargeFlexibleTopAppBar
 import org.crux.ui.component.CruxScaffold
 import org.crux.ui.component.FAIcon
+import org.crux.ui.route.Route
 import org.crux.ui.screen.crux.CruxPlatform
 import org.crux.ui.screen.crux.PlatformBadge
 import org.crux.ui.screen.home.LiveWebPrivacyCounters
 import org.crux.ui.screen.home.LiveWebPrivacyStore
 import org.crux.ui.screen.home.LiveWebSite
-import org.crux.ui.screen.home.LocalLiveWebPages
-import org.crux.ui.screen.home.NativeBookmarkMode
 import org.crux.ui.screen.home.ProtectionLevel
 import org.crux.ui.screen.home.SiteTweak
 import org.crux.ui.screen.home.WebPrivacySettings
-import org.crux.ui.screen.home.clearSession
-import org.crux.ui.screen.home.multiProfileSupported
 import org.crux.ui.theme.screenHorizontalPadding
 
 @StringRes
@@ -118,6 +113,7 @@ private fun SiteTweak.descriptionRes(): Int? =
 internal fun PrivacyTweaksScreen(
     onBack: () -> Unit,
     onOpenSiteUrl: (LiveWebSite, String) -> Unit = { _, _ -> },
+    onOpenRoute: (Route) -> Unit = {},
 ) {
     val context = LocalContext.current
     val store = remember(context) { LiveWebPrivacyStore.get(context) }
@@ -150,11 +146,7 @@ internal fun PrivacyTweaksScreen(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            GlobalCard(
-                settings = settings,
-                onChange = store::update,
-                onResetDefaults = store::resetToDefaults,
-            )
+            MovedNote(onOpenRoute = onOpenRoute)
             CruxPlatform.entries
                 .mapNotNull { platform -> platform.site?.let { platform to it } }
                 .forEach { (platform, site) ->
@@ -312,240 +304,7 @@ private fun SiteCard(
                     ) {
                         Text(text = stringResource(R.string.web_tweaks_ai_privacy_button))
                     }
-
-                    ClearDataButton(platform = platform, site = site)
                 }
-            }
-        }
-    }
-}
-
-@Composable
-private fun ClearDataButton(
-    platform: CruxPlatform,
-    site: LiveWebSite,
-) {
-    val context = LocalContext.current
-    val pages = LocalLiveWebPages.current
-    var confirming by remember { mutableStateOf(false) }
-    OutlinedButton(onClick = { confirming = true }, modifier = Modifier.fillMaxWidth()) {
-        Text(text = stringResource(R.string.web_tweaks_clear_data), color = MaterialTheme.colorScheme.error)
-    }
-    if (confirming) {
-        val cleared = stringResource(R.string.web_tweaks_cleared, platform.displayName)
-        AlertDialog(
-            onDismissRequest = { confirming = false },
-            title = { Text(text = stringResource(R.string.web_tweaks_clear_title, platform.displayName)) },
-            text = {
-                Text(
-                    text =
-                        stringResource(
-                            if (multiProfileSupported) R.string.web_tweaks_clear_message else R.string.web_tweaks_clear_message_shared,
-                            platform.displayName,
-                        ),
-                )
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        confirming = false
-                        site.clearSession(context)
-                        pages?.clearAndReload(site)
-                        Toast.makeText(context, cleared, Toast.LENGTH_SHORT).show()
-                    },
-                ) {
-                    Text(text = stringResource(R.string.web_tweaks_clear_confirm), color = MaterialTheme.colorScheme.error)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { confirming = false }) {
-                    Text(text = stringResource(R.string.web_tweaks_clear_cancel))
-                }
-            },
-        )
-    }
-}
-
-@Composable
-private fun GlobalCard(
-    settings: WebPrivacySettings,
-    onChange: ((WebPrivacySettings) -> WebPrivacySettings) -> Unit,
-    onResetDefaults: () -> Unit,
-) {
-    val context = LocalContext.current
-    val pages = LocalLiveWebPages.current
-    var confirmingClearAll by remember { mutableStateOf(false) }
-    var confirmingReset by remember { mutableStateOf(false) }
-    Surface(
-        shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            SectionLabel(R.string.web_tweaks_global_header)
-            ToggleRow(
-                title = stringResource(R.string.web_tweaks_clean_links),
-                description = stringResource(R.string.web_tweaks_clean_links_description),
-                checked = settings.cleanOutgoingLinks,
-                onCheckedChange = { on -> onChange { it.copy(cleanOutgoingLinks = on) } },
-            )
-            ToggleRow(
-                title = stringResource(R.string.web_tweaks_open_in_reader),
-                description = stringResource(R.string.web_tweaks_open_in_reader_description),
-                checked = settings.openLinksInReader,
-                onCheckedChange = { on -> onChange { it.copy(openLinksInReader = on) } },
-            )
-            ToggleRow(
-                title = stringResource(R.string.web_tweaks_block_third_party_cookies),
-                description = stringResource(R.string.web_tweaks_block_third_party_cookies_description),
-                checked = settings.blockThirdPartyCookies,
-                onCheckedChange = { on -> onChange { it.copy(blockThirdPartyCookies = on) } },
-            )
-            ToggleRow(
-                title = stringResource(R.string.web_tweaks_remember_tab_position),
-                description = stringResource(R.string.web_tweaks_remember_tab_position_description),
-                checked = settings.rememberTabPosition,
-                onCheckedChange = { on -> onChange { it.copy(rememberTabPosition = on) } },
-            )
-            ToggleRow(
-                title = stringResource(R.string.web_tweaks_pinch_zoom),
-                description = stringResource(R.string.web_tweaks_pinch_zoom_description),
-                checked = settings.allowPinchZoom,
-                onCheckedChange = { on -> onChange { it.copy(allowPinchZoom = on) } },
-            )
-            ToggleRow(
-                title = stringResource(R.string.web_tweaks_calm_metrics),
-                description = stringResource(R.string.web_tweaks_calm_metrics_description),
-                checked = settings.hideEngagementCounts,
-                onCheckedChange = { on -> onChange { it.copy(hideEngagementCounts = on) } },
-            )
-            ToggleRow(
-                title = stringResource(R.string.web_tweaks_secure_window),
-                description = stringResource(R.string.web_tweaks_secure_window_description),
-                checked = settings.secureWindow,
-                onCheckedChange = { on -> onChange { it.copy(secureWindow = on) } },
-            )
-            ToggleRow(
-                title = stringResource(R.string.web_tweaks_gpc),
-                description = stringResource(R.string.web_tweaks_gpc_description),
-                checked = settings.sendGlobalPrivacyControl,
-                onCheckedChange = { on -> onChange { it.copy(sendGlobalPrivacyControl = on) } },
-            )
-            NativeBookmarkModeRow(
-                mode = settings.nativeBookmarkMode,
-                onSelect = { mode -> onChange { it.copy(nativeBookmarkMode = mode) } },
-            )
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                OutlinedButton(
-                    onClick = { confirmingReset = true },
-                    modifier = Modifier.weight(1f),
-                ) {
-                    Text(text = stringResource(R.string.web_tweaks_reset_defaults))
-                }
-                OutlinedButton(
-                    onClick = { confirmingClearAll = true },
-                    modifier = Modifier.weight(1f),
-                ) {
-                    Text(
-                        text = stringResource(R.string.web_tweaks_clear_all_data),
-                        color = MaterialTheme.colorScheme.error,
-                    )
-                }
-            }
-        }
-    }
-    if (confirmingClearAll) {
-        val clearedAllMsg = stringResource(R.string.web_tweaks_cleared_all)
-        AlertDialog(
-            onDismissRequest = { confirmingClearAll = false },
-            title = { Text(text = stringResource(R.string.web_tweaks_clear_all_title)) },
-            text = { Text(text = stringResource(R.string.web_tweaks_clear_all_message)) },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        confirmingClearAll = false
-                        LiveWebSite.entries.forEach { site ->
-                            site.clearSession(context)
-                            pages?.clearAndReload(site)
-                        }
-                        Toast.makeText(context, clearedAllMsg, Toast.LENGTH_SHORT).show()
-                    },
-                ) {
-                    Text(text = stringResource(R.string.web_tweaks_clear_confirm), color = MaterialTheme.colorScheme.error)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { confirmingClearAll = false }) {
-                    Text(text = stringResource(R.string.web_tweaks_clear_cancel))
-                }
-            },
-        )
-    }
-    if (confirmingReset) {
-        val resetDoneMsg = stringResource(R.string.web_tweaks_reset_done)
-        AlertDialog(
-            onDismissRequest = { confirmingReset = false },
-            title = { Text(text = stringResource(R.string.web_tweaks_reset_title)) },
-            text = { Text(text = stringResource(R.string.web_tweaks_reset_message)) },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        confirmingReset = false
-                        onResetDefaults()
-                        Toast.makeText(context, resetDoneMsg, Toast.LENGTH_SHORT).show()
-                    },
-                ) {
-                    Text(text = stringResource(R.string.web_tweaks_reset_confirm))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { confirmingReset = false }) {
-                    Text(text = stringResource(R.string.web_tweaks_clear_cancel))
-                }
-            },
-        )
-    }
-}
-
-@Composable
-private fun NativeBookmarkModeRow(
-    mode: NativeBookmarkMode,
-    onSelect: (NativeBookmarkMode) -> Unit,
-) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Column {
-            Text(text = stringResource(R.string.web_native_bookmark_title), style = MaterialTheme.typography.bodyLarge)
-            Text(
-                text = stringResource(R.string.web_native_bookmark_description),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            NativeBookmarkMode.entries.forEach { option ->
-                FilterChip(
-                    selected = mode == option,
-                    onClick = { onSelect(option) },
-                    label = {
-                        Text(
-                            text =
-                                stringResource(
-                                    when (option) {
-                                        NativeBookmarkMode.Ask -> R.string.web_native_bookmark_ask
-                                        NativeBookmarkMode.Always -> R.string.web_native_bookmark_always
-                                        NativeBookmarkMode.Off -> R.string.web_native_bookmark_off
-                                    },
-                                ),
-                        )
-                    },
-                )
             }
         }
     }
@@ -590,5 +349,30 @@ private fun ToggleRow(
         }
         // Passive: the row owns the tap and the state; keep the row height.
         Switch(checked = checked, onCheckedChange = null, modifier = Modifier.minimumInteractiveComponentSize())
+    }
+}
+
+@Composable
+private fun MovedNote(onOpenRoute: (Route) -> Unit) {
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+            Text(
+                text = stringResource(R.string.settings_web_tweaks_moved_note),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextButton(onClick = { onOpenRoute(Route.Settings.Privacy) }) {
+                    Text(text = stringResource(R.string.settings_privacy_security_title))
+                }
+                TextButton(onClick = { onOpenRoute(Route.Settings.Behavior) }) {
+                    Text(text = stringResource(R.string.settings_browsing_title))
+                }
+            }
+        }
     }
 }

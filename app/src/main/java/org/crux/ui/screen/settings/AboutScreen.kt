@@ -7,7 +7,6 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
-import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -56,6 +55,7 @@ import compose.icons.fontawesomeicons.brands.Github
 import compose.icons.fontawesomeicons.solid.Book
 import compose.icons.fontawesomeicons.solid.Bug
 import compose.icons.fontawesomeicons.solid.FileContract
+import compose.icons.fontawesomeicons.solid.Leaf
 import compose.icons.fontawesomeicons.solid.Lock
 import compose.icons.fontawesomeicons.solid.RotateRight
 import kotlinx.coroutines.launch
@@ -67,6 +67,7 @@ import org.crux.ui.component.CruxLargeFlexibleTopAppBar
 import org.crux.ui.component.CruxScaffold
 import org.crux.ui.component.listCard
 import org.crux.ui.component.toggleRowSemantics
+import org.crux.ui.screen.crux.rememberCruxConnections
 import org.crux.ui.theme.segmentedShapes2
 import org.crux.update.AppReleaseInfo
 import org.crux.update.AppUpdateManager
@@ -84,6 +85,7 @@ internal fun AboutScreen(
     val uriHandler = LocalUriHandler.current
     val context = LocalContext.current
     val resources = LocalResources.current
+    val connections = rememberCruxConnections()
     val coroutineScope = rememberCoroutineScope()
     val updatePrefs = remember(context) { AppUpdatePrefs.get(context) }
     val autoCheckUpdates by updatePrefs.autoCheckEnabled.collectAsState()
@@ -157,10 +159,11 @@ internal fun AboutScreen(
             )
             Spacer(Modifier.height(16.dp))
             val rows =
-                listOfNotNull(
+                listOf(
                     AboutRow(
                         icon = FontAwesomeIcons.Solid.RotateRight,
                         title = R.string.settings_check_for_updates,
+                        modifier = Modifier.settingsSearchTarget("check_updates"),
                         supporting = updateStatusSupporting ?: "v${BuildConfig.VERSION_NAME}",
                         onClick = {
                             if (!isCheckingUpdates) {
@@ -202,6 +205,7 @@ internal fun AboutScreen(
                     AboutRow(
                         icon = FontAwesomeIcons.Solid.RotateRight,
                         title = R.string.settings_auto_check_updates,
+                        modifier = Modifier.settingsSearchTarget("auto_check_updates"),
                         supportingRes = R.string.settings_auto_check_updates_description,
                         trailing = {
                             // Passive: the row click below does the toggle and the permission request.
@@ -218,52 +222,24 @@ internal fun AboutScreen(
                             }
                         },
                     ),
-                    // A fake update notification is a test tool, so release builds never show it.
-                    if (BuildConfig.DEBUG) {
-                        AboutRow(
-                            icon = FontAwesomeIcons.Solid.RotateRight,
-                            title = R.string.settings_test_update_prompt,
-                            supporting = stringResource(R.string.settings_test_update_prompt_desc),
-                            onClick = {
-                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-                                    ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-                                ) {
-                                    notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                                }
-                                val mockInfo =
-                                    AppReleaseInfo(
-                                        tagName = "v9.9.9",
-                                        versionName = "9.9.9",
-                                        title = "Crux 9.9.9 (Preview Test)",
-                                        changelog =
-                                            "### Highlights\n" +
-                                                "- **On-device Daily Digest**: Calm, feed-balanced RSS picks ranked privately on your phone.\n" +
-                                                "- **Smoother X timeline**: Fixed scroll jumps and added opt-in video hiding.\n" +
-                                                "### Fixes\n" +
-                                                "- **Navigation dock**: Respects `AlwaysShow` and reveals reliably on swipe or tap.",
-                                        releaseUrl = CruxLinks.RELEASES,
-                                        apkUrl = null,
-                                        apkSizeBytes = 30L * 1024L * 1024L,
-                                    )
-                                updateInfo = mockInfo
-                                val posted = AppUpdateNotificationManager.showUpdateNotification(context, mockInfo)
-                                if (!posted && !NotificationManagerCompat.from(context).areNotificationsEnabled()) {
-                                    Toast.makeText(context, R.string.settings_notification_permission_needed, Toast.LENGTH_SHORT).show()
-                                }
-                            },
-                        )
-                    } else {
-                        null
-                    },
+                    AboutRow(
+                        icon = FontAwesomeIcons.Solid.Leaf,
+                        title = R.string.crux_replay_welcome,
+                        modifier = Modifier.settingsSearchTarget("replay_tour"),
+                        supportingRes = R.string.settings_about_replay_tour_description,
+                        onClick = { connections.resetOnboarding() },
+                    ),
                     AboutRow(
                         icon = FontAwesomeIcons.Brands.Github,
                         title = R.string.settings_about_source_code,
+                        modifier = Modifier.settingsSearchTarget("source_code"),
                         supporting = CruxLinks.REPOSITORY,
                         onClick = { uriHandler.openUri(CruxLinks.REPOSITORY) },
                     ),
                     AboutRow(
                         icon = FontAwesomeIcons.Solid.FileContract,
                         title = R.string.settings_about_license,
+                        modifier = Modifier.settingsSearchTarget("license"),
                         supportingRes = R.string.settings_about_license_description,
                         onClick = { uriHandler.openUri(CruxLinks.LICENSE) },
                     ),
@@ -276,12 +252,14 @@ internal fun AboutScreen(
                     AboutRow(
                         icon = FontAwesomeIcons.Solid.Lock,
                         title = R.string.settings_privacy_policy,
+                        modifier = Modifier.settingsSearchTarget("privacy_policy"),
                         supportingRes = R.string.settings_about_privacy_policy_description,
                         onClick = { uriHandler.openUri(CruxLinks.PRIVACY) },
                     ),
                     AboutRow(
                         icon = FontAwesomeIcons.Solid.Bug,
                         title = R.string.settings_about_report_issue,
+                        modifier = Modifier.settingsSearchTarget("report_issue"),
                         supporting = CruxLinks.ISSUES,
                         onClick = { uriHandler.openUri(CruxLinks.ISSUES) },
                     ),
@@ -307,7 +285,7 @@ internal fun AboutScreen(
                             )
                         },
                         trailingContent = row.trailing,
-                        modifier = row.checked?.let { Modifier.toggleRowSemantics(it) } ?: Modifier,
+                        modifier = (row.checked?.let { Modifier.toggleRowSemantics(it) } ?: Modifier).then(row.modifier),
                     )
                 }
             }
@@ -332,6 +310,7 @@ private data class AboutRow(
     val trailing: (@Composable () -> Unit)? = null,
     val checked: Boolean? = null,
     val onClick: () -> Unit,
+    val modifier: Modifier = Modifier,
 )
 
 @OptIn(ExperimentalMaterial3Api::class)

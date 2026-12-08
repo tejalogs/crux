@@ -3,6 +3,7 @@ package org.crux.ui.screen.settings
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.SnackbarHost
@@ -16,6 +17,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import org.crux.R
 import org.crux.ui.component.BackButton
 import org.crux.ui.component.CruxLargeFlexibleTopAppBar
@@ -36,14 +38,22 @@ internal fun AccountsScreen(
     val connections = rememberCruxConnections()
     val snackbarHostState = remember { SnackbarHostState() }
     val screenScope = rememberCoroutineScope()
+    val listState = rememberLazyListState()
     LaunchedEffect(Unit) {
         connections.refresh()
+    }
+    LaunchedEffect(Unit) {
+        // The web sessions card is lazily composed; bring it in so its own search tag can scroll/tint it.
+        val pending = SettingsSearchFocus.pendingId()
+        if (pending == "web_sessions" || pending == "clear_all_sites") {
+            listState.scrollToItem(ACCOUNTS_WEB_SESSIONS_INDEX)
+        }
     }
     CruxScaffold(
         topBar = {
             CruxLargeFlexibleTopAppBar(
                 title = {
-                    Text(text = stringResource(id = R.string.settings_accounts_title))
+                    Text(text = stringResource(id = R.string.settings_accounts_sites_title))
                 },
                 navigationIcon = {
                     BackButton(onBack = onBack)
@@ -55,6 +65,7 @@ internal fun AccountsScreen(
         modifier = Modifier.nestedScroll(topAppBarScrollBehavior.nestedScrollConnection),
     ) { contentPadding ->
         LazyColumn(
+            state = listState,
             contentPadding = contentPadding,
             modifier = Modifier.padding(horizontal = screenHorizontalPadding),
             verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
@@ -73,6 +84,12 @@ internal fun AccountsScreen(
                     snackbarScope = screenScope,
                 )
             }
+            item(key = "web_sessions") {
+                WebSessionsCard(modifier = Modifier.padding(top = 16.dp, bottom = 24.dp))
+            }
         }
     }
 }
+
+/** Position of the web sessions item: it follows the platforms header and the platforms list. */
+private const val ACCOUNTS_WEB_SESSIONS_INDEX = 2

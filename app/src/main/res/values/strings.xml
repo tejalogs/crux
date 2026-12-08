@@ -1237,4 +1237,35 @@
         <item quantity="one">%d point</item>
         <item quantity="other">%d points</item>
     </plurals>
+
+    <!-- Settings cleanup (Dec 2026) -->
+    <string name="settings_accounts_sites_title">Accounts and sites</string>
+    <string name="settings_accounts_sites_subtitle">Platforms, feeds and signed-in web sessions</string>
+    <string name="settings_browsing_title">Browsing and feeds</string>
+    <string name="settings_browsing_subtitle">Refresh, how links open and web tab behavior</string>
+    <string name="settings_browsing_links_info">Links to Instagram, X, LinkedIn and Reddit open in their Crux tabs. Choose how other links open below. Link cleaning is in Privacy and security.</string>
+    <string name="settings_privacy_security_title">Privacy and security</string>
+    <string name="settings_storage_backup_title">Storage and backup</string>
+    <string name="settings_storage_backup_subtitle">Image cache, offline reading, export and import</string>
+    <string name="settings_advanced_title">Advanced</string>
+    <string name="settings_advanced_subtitle">Diagnostics, AI engine, data housekeeping and developer tools</string>
+    <string name="settings_section_security">Security</string>
+    <string name="settings_section_clean_links">Clean links</string>
+    <string name="settings_section_web_protection">Web protection</string>
+    <string name="settings_section_links">Links</string>
+    <string name="settings_section_web_tabs">Web tabs</string>
+    <string name="settings_section_general">General</string>
+    <string name="settings_advanced_section_diagnostics">Diagnostics</string>
+    <string name="settings_advanced_section_ai_engine">AI engine</string>
+    <string name="settings_advanced_section_housekeeping">Data housekeeping</string>
+    <string name="settings_advanced_section_tools">Tools</string>
+    <string name="settings_advanced_section_developer">Developer</string>
+    <string name="settings_privacy_clean_links_feeds">In feeds and articles</string>
+    <string name="settings_privacy_clean_links_web">In web tabs</string>
+    <string name="appearance_tab_layout_feed">Layout and feed</string>
+    <string name="settings_about_replay_tour_description">See the short introduction to Crux again</string>
+    <string name="settings_web_tweaks_moved_note">Clean links, cookies, Global Privacy Control and screenshot hiding are in Privacy and security. Reader, tab, zoom, bookmark and engagement count options are in Browsing and feeds. Reset is in Advanced, and clearing every site is in Accounts and sites.</string>
+    <string name="settings_site_tweaks_subtitle">Per-site protection level and focus tweaks for Instagram, X, LinkedIn, Reddit and Mastodon</string>
+    <string name="settings_ai_engine_moved_note">Hardware backend, multi-token prediction, the Ollama endpoint and the summary prompt are in Settings › Advanced.</string>
+    <string name="settings_search_reader_text_size">Reader text size</string>
 </resources>

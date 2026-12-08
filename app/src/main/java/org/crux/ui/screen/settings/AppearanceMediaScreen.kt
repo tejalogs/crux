@@ -19,6 +19,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import kotlinx.collections.immutable.persistentMapOf
 import org.crux.R
@@ -53,6 +54,7 @@ internal fun AppearanceMediaContent(state: AppearanceSettingsUpdater) {
         verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
     ) {
         SingleChoiceSettingsItem(
+            modifier = Modifier.settingsSearchTarget("lite_mode"),
             headline = { Text(text = stringResource(id = R.string.settings_lite_mode_title)) },
             supporting = { Text(text = stringResource(id = R.string.settings_lite_mode_description)) },
             items =
@@ -86,6 +88,7 @@ internal fun AppearanceMediaContent(state: AppearanceSettingsUpdater) {
                 }
             }
         SegmentedListItem(
+            modifier = Modifier.settingsSearchTarget("save_location"),
             onClick = {
                 showMediaSaveLocationMenu = true
             },
