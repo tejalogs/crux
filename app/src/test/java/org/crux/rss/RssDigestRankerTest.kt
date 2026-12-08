@@ -16,6 +16,11 @@ class RssDigestRankerTest {
         snippet: String,
         hoursAgo: Long = 2L,
         isRead: Boolean = false,
+        link: String = "https://example.com/$id",
+        commentsUrl: String? = null,
+        commentCount: Int? = null,
+        score: Int? = null,
+        wordCount: Int? = null,
     ): RssArticle =
         RssArticle(
             id = id,
@@ -24,13 +29,17 @@ class RssDigestRankerTest {
             feedIconUrl = null,
             feedDisplayMode = RssFeedDisplayMode.FULL_CONTENT,
             title = title,
-            link = "https://example.com/$id",
+            link = link,
             author = null,
             summaryHtml = null,
             snippet = snippet,
             imageUrl = null,
             publishedAt = now - hoursAgo * 3_600_000L,
             isRead = isRead,
+            commentsUrl = commentsUrl,
+            commentCount = commentCount,
+            score = score,
+            wordCount = wordCount,
         )
 
     @Test
@@ -124,5 +133,121 @@ class RssDigestRankerTest {
         val first = RssDigestRanker.buildDailyDigest(articles, emptyList(), nowMs = now, maxItems = 8, daySeed = 20261129L)
         val second = RssDigestRanker.buildDailyDigest(articles, emptyList(), nowMs = now, maxItems = 8, daySeed = 20261129L)
         assertEquals(first.map { it.article.id }, second.map { it.article.id })
+    }
+
+    private fun soleReason(
+        article: RssArticle,
+        profile: FeedDepthProfile,
+    ): String =
+        RssDigestRanker
+            .buildDailyDigest(
+                articles = listOf(article),
+                signals = emptyList(),
+                nowMs = now,
+                daySeed = 1L,
+                feedProfiles = mapOf(article.feedId to profile),
+            ).single()
+            .reason
+
+    @Test
+    fun slowFeedEssaysAged74To120HoursEnterThePool() {
+        val fast = (1L..6L).map { article("fast_$it", it, "Fast $it", "Headline $it", "Quick", hoursAgo = 3) }
+        val essay = article("essay", 10, "Essays", "A long meditation", "Slow", hoursAgo = 90, wordCount = 3000)
+        val articles = fast + essay
+
+        val withProfile =
+            RssDigestRanker.buildDailyDigest(
+                articles, emptyList(), nowMs = now, maxItems = 8, daySeed = 7L,
+                feedProfiles = mapOf(10L to FeedDepthProfile(isLongForm = true)),
+            )
+        val without = RssDigestRanker.buildDailyDigest(articles, emptyList(), nowMs = now, maxItems = 8, daySeed = 7L)
+
+        assertTrue(withProfile.any { it.article.id == "essay" })
+        assertFalse(without.any { it.article.id == "essay" })
+    }
+
+    @Test
+    fun fillPassRespectsFeedCapWhenDigestIsAlreadyFullEnough() {
+        val articles =
+            (1L..3L).flatMap { f ->
+                (1..4).map { i -> article("f${f}_$i", f, "Feed $f", "Story $f $i", "Text", hoursAgo = i.toLong()) }
+            }
+        val digest = RssDigestRanker.buildDailyDigest(articles, emptyList(), nowMs = now, maxItems = 8, maxPerFeed = 2, daySeed = 3L)
+
+        assertEquals(6, digest.size)
+        assertTrue(digest.groupBy { it.article.feedId }.values.all { it.size <= 2 })
+    }
+
+    @Test
+    fun overflowPassIgnoresCapOnlyToReachTheSixItemFloor() {
+        val articles =
+            (1..6).map { article("a_$it", 1, "One Feed", "Story $it", "Text", hoursAgo = it.toLong()) } +
+                article("b_1", 2, "Other", "Other story", "Text", hoursAgo = 2)
+        val digest = RssDigestRanker.buildDailyDigest(articles, emptyList(), nowMs = now, maxItems = 10, maxPerFeed = 2, daySeed = 3L)
+
+        assertEquals(6, digest.size)
+    }
+
+    @Test
+    fun sameLinkNeverAppearsTwice() {
+        val articles =
+            listOf(
+                article("raw", 1, "HN raw", "Story", "Text", link = "http://www.example.com/post/?utm_source=x"),
+                article("best", 2, "HN best", "Story", "Text", link = "https://example.com/post", commentCount = 5),
+                article("other", 3, "Other", "Different", "Text"),
+            )
+        val digest = RssDigestRanker.buildDailyDigest(articles, emptyList(), nowMs = now, daySeed = 3L)
+
+        assertEquals(2, digest.size)
+        assertEquals(1, digest.count { it.article.id == "best" || it.article.id == "raw" })
+    }
+
+    @Test
+    fun depthReasonsExplainWhyAPickWasMade() {
+        val hn =
+            article(
+                "hn", 1, "HN best", "Story", "Text", hoursAgo = 30,
+                commentsUrl = "https://news.ycombinator.com/item?id=42", commentCount = 344, score = 1057,
+            )
+        assertEquals(
+            "Well discussed \u00b7 344 comments on Hacker News",
+            soleReason(hn, FeedDepthProfile(isCuratedDiscussion = true)),
+        )
+
+        val essay = article("essay", 2, "Noema", "Essay", "Text", wordCount = 5000)
+        assertEquals("Long read \u00b7 23 min \u00b7 Noema", soleReason(essay, FeedDepthProfile(isLongForm = true)))
+
+        val dek = article("dek", 3, "Aeon", "Essay", "Text")
+        assertEquals("Long-form \u00b7 Aeon", soleReason(dek, FeedDepthProfile(isLongForm = true)))
+
+        val lobsters = article("lob", 4, "Lobsters", "Story", "Text", commentsUrl = "https://lobste.rs/s/abc123")
+        assertEquals("Top this week on Lobsters", soleReason(lobsters, FeedDepthProfile(isCuratedDiscussion = true)))
+
+        val hnUnknown = article("hn2", 5, "HN best", "Story", "Text", commentsUrl = "https://news.ycombinator.com/item?id=43")
+        assertEquals("Best of Hacker News", soleReason(hnUnknown, FeedDepthProfile(isCuratedDiscussion = true)))
+    }
+
+    @Test
+    fun pronounsAndFillerWordsAreNeverInterests() {
+        val tokens =
+            RssDigestRanker.tokenizeArticle(
+                article("p", 1L, "Feed", "Lutnick Meddled So Much That His Deputies Went to FBI", "She said her team got these"),
+            ).keys
+        listOf("his", "her", "she", "said", "got", "these", "much").forEach { assertFalse(it, it in tokens) }
+        assertTrue("lutnick" in tokens)
+        assertTrue("deputies" in tokens)
+    }
+
+    @Test
+    fun aWordFromOneReadArticleIsNotNamedAsAnInterest() {
+        val articles =
+            listOf(
+                article("read_1", 1, "Hacker News", "So all software is free now?", "Someone asked about the last decade", hoursAgo = 10, isRead = true),
+                article("cand", 2, "Other Feed", "Ask HN: what did you learn last year?", "I asked around", hoursAgo = 2),
+            )
+        val signals = listOf(RssArticleSignal("read_1", RssSignalType.READ_DEEPLY, now - 1000))
+        val digest = RssDigestRanker.buildDailyDigest(articles = articles, signals = signals, nowMs = now, maxItems = 5, daySeed = 1L)
+        val reason = digest.first { it.article.id == "cand" }.reason
+        assertFalse("one shared word is not an interest: $reason", reason.startsWith("Matches your interest"))
     }
 }

@@ -78,6 +78,7 @@ internal fun EntryProviderScope<NavKey>.rssEntryBuilder(
             descriptionHtml = args.descriptionHtml,
             fallbackHtml = args.fallbackHtml,
             descriptionTitle = args.title,
+            onOpenDiscussion = { navigate(it) },
             onBack = onBack,
         )
     }

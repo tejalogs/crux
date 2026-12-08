@@ -114,7 +114,11 @@ internal data class ExtractedSocialPost(
     val sourceUrl: String,
     val platformId: String,
     val mediaUrls: List<String>,
+    val contentHtml: String? = null,
 )
+
+/** Saved article HTML above this size is dropped; only the plain text is kept. */
+internal const val MAX_SAVED_HTML_CHARS = 400_000
 
 internal fun LiveWebSite.bookmarkPlatformId(): String =
     when (this) {
@@ -679,6 +683,7 @@ internal fun SaveToBookmarkFolderSheet(
     post: ExtractedSocialPost,
     onDismiss: () -> Unit,
     onSmartReply: (() -> Unit)? = null,
+    onSaved: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val repository by koinInject<ReadingListRepository>()
@@ -1025,6 +1030,7 @@ internal fun SaveToBookmarkFolderSheet(
                                     authorHandle = post.authorHandle,
                                     authorAvatarUrl = post.authorAvatarUrl,
                                     contentText = post.contentText,
+                                    contentHtml = post.contentHtml?.takeIf { it.length <= MAX_SAVED_HTML_CHARS },
                                     sourceUrl = post.sourceUrl,
                                     platformId = post.platformId,
                                     savedAtTimestamp = System.currentTimeMillis(),
@@ -1040,6 +1046,7 @@ internal fun SaveToBookmarkFolderSheet(
                                     Toast.makeText(context, message, Toast.LENGTH_LONG).show()
                                     return@launch
                                 }
+                                onSaved?.invoke()
                                 prefetcher.prefetchItem(item)
                                 Toast
                                     .makeText(

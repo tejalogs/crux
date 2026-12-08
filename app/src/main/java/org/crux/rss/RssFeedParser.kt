@@ -70,7 +70,7 @@ internal object RssFeedParser {
                 val rawTitle = obj["title"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
                 val resolvedTitle = rawTitle.ifEmpty { summarizeText(summary ?: text ?: html, 90) }.ifEmpty { link }
                 val summaryHtml = html ?: summary ?: text?.let { "<p>${escapeHtml(it)}</p>" }
-                val snippet = summarizeText(summary ?: text ?: html, 260)
+                val snippet = firstSnippet(summary, text, html)
                 val author =
                     obj["authors"]?.jsonArray?.firstOrNull()?.let { it as? JsonObject }?.get("name")?.jsonPrimitive?.contentOrNull
                         ?: (obj["author"] as? JsonObject)?.get("name")?.jsonPrimitive?.contentOrNull
@@ -90,6 +90,7 @@ internal object RssFeedParser {
                     snippet = snippet,
                     imageUrl = imageUrl,
                     publishedAt = publishedAt,
+                    wordCount = ArticleTextMetrics.countWordsInHtml(summaryHtml),
                 )
             }
         return ParsedFeed(title = title, siteUrl = siteUrl, iconUrl = iconUrl, articles = articles)
@@ -146,6 +147,8 @@ internal object RssFeedParser {
         var itemContentEncoded: String? = null
         var itemImage: String? = null
         var itemDate: String? = null
+        var itemCommentsUrl: String? = null
+        var itemCommentCount: Int? = null
 
         var event = parser.eventType
         while (event != XmlPullParser.END_DOCUMENT) {
@@ -165,6 +168,8 @@ internal object RssFeedParser {
                                 itemContentEncoded = null
                                 itemImage = null
                                 itemDate = null
+                                itemCommentsUrl = null
+                                itemCommentCount = null
                             }
 
                             "image" -> inImage = true
@@ -200,6 +205,15 @@ internal object RssFeedParser {
                             local == "guid" || local == "id" -> {
                                 val g = safeNextText(parser).trim()
                                 if (g.isNotEmpty()) itemGuid = g
+                            }
+
+                            local == "comments" -> {
+                                val text = safeNextText(parser).trim()
+                                if (prefix == "slash") {
+                                    itemCommentCount = text.toIntOrNull()?.takeIf { it >= 0 } ?: itemCommentCount
+                                } else if (itemCommentsUrl == null && text.isNotEmpty()) {
+                                    itemCommentsUrl = httpUrlOrNull(resolveUrl(siteUrl ?: feedUrl, text))
+                                }
                             }
 
                             local == "encoded" || (prefix == "content" && local == "encoded") -> {
@@ -258,13 +272,14 @@ internal object RssFeedParser {
                             itemLink.takeIf { it.isNotEmpty() }?.let { resolveUrl(base, it) }
                                 ?: itemGuid.takeIf { it.startsWith("http://", true) || it.startsWith("https://", true) }
                         if (!resolvedLink.isNullOrBlank()) {
+                            val description = itemDescription.takeUnless { isBoilerplateBody(it) }
                             val bestHtml =
                                 when {
                                     !itemContentEncoded.isNullOrBlank() &&
-                                        itemContentEncoded.length >= (itemDescription?.length ?: 0) -> itemContentEncoded
-                                    else -> itemDescription ?: itemContentEncoded
+                                        itemContentEncoded.length >= (description?.length ?: 0) -> itemContentEncoded
+                                    else -> description ?: itemContentEncoded
                                 }
-                            val snippet = summarizeText(itemDescription ?: itemContentEncoded, 260)
+                            val snippet = firstSnippet(description, itemContentEncoded)
                             val title = cleanTitle(itemTitle.ifEmpty { summarizeText(bestHtml, 90) }.ifEmpty { resolvedLink })
                             val resolvedImg =
                                 itemImage?.let { resolveUrl(resolvedLink, it) } ?: extractFirstImage(bestHtml, resolvedLink)
@@ -279,6 +294,9 @@ internal object RssFeedParser {
                                     snippet = snippet,
                                     imageUrl = resolvedImg,
                                     publishedAt = parseFeedDate(itemDate) ?: nowMillis,
+                                    commentsUrl = itemCommentsUrl,
+                                    commentCount = itemCommentCount,
+                                    wordCount = ArticleTextMetrics.countWordsInHtml(bestHtml),
                                 )
                         }
                     }
@@ -316,6 +334,8 @@ internal object RssFeedParser {
         var entryContent: String? = null
         var entryImage: String? = null
         var entryDate: String? = null
+        var entryCommentsUrl: String? = null
+        var entryCommentCount: Int? = null
 
         var event = parser.eventType
         while (event != XmlPullParser.END_DOCUMENT) {
@@ -336,6 +356,8 @@ internal object RssFeedParser {
                                 entryContent = null
                                 entryImage = null
                                 entryDate = null
+                                entryCommentsUrl = null
+                                entryCommentCount = null
                             }
 
                             "title" -> if (feedTitle.isEmpty()) feedTitle = safeNextText(parser).trim()
@@ -372,7 +394,13 @@ internal object RssFeedParser {
                                 val rel = parser.getAttributeValue(null, "rel").orEmpty()
                                 val type = parser.getAttributeValue(null, "type").orEmpty()
                                 val href = parser.getAttributeValue(null, "href").orEmpty().trim()
-                                if (href.isNotEmpty()) {
+                                if (rel.equals("replies", true) && (type.isEmpty() || type.equals("text/html", true))) {
+                                    if (entryCommentsUrl == null && href.isNotEmpty()) {
+                                        entryCommentsUrl = httpUrlOrNull(resolveUrl(siteUrl ?: feedUrl, href))
+                                    }
+                                    entryCommentCount = attributeByLocalName(parser, "count")?.toIntOrNull()?.takeIf { it >= 0 }
+                                        ?: entryCommentCount
+                                } else if (href.isNotEmpty()) {
                                     if (rel.equals("enclosure", true) && type.startsWith("image/", true) && entryImage == null) {
                                         entryImage = href
                                     } else if (entryLink.isEmpty() && (rel.isEmpty() || rel.equals("alternate", true))) {
@@ -425,13 +453,14 @@ internal object RssFeedParser {
                             entryLink.takeIf { it.isNotEmpty() }?.let { resolveUrl(base, it) }
                                 ?: entryId.takeIf { it.startsWith("http://", true) || it.startsWith("https://", true) }
                         if (!resolvedLink.isNullOrBlank()) {
+                            val summary = entrySummary.takeUnless { isBoilerplateBody(it) }
                             val bestHtml =
                                 when {
                                     !entryContent.isNullOrBlank() &&
-                                        entryContent.length >= (entrySummary?.length ?: 0) -> entryContent
-                                    else -> entrySummary ?: entryContent
+                                        entryContent.length >= (summary?.length ?: 0) -> entryContent
+                                    else -> summary ?: entryContent
                                 }
-                            val snippet = summarizeText(entrySummary ?: entryContent, 260)
+                            val snippet = firstSnippet(summary, entryContent)
                             val title = cleanTitle(entryTitle.ifEmpty { summarizeText(bestHtml, 90) }.ifEmpty { resolvedLink })
                             val resolvedImg =
                                 entryImage?.let { resolveUrl(resolvedLink, it) } ?: extractFirstImage(bestHtml, resolvedLink)
@@ -446,6 +475,9 @@ internal object RssFeedParser {
                                     snippet = snippet,
                                     imageUrl = resolvedImg,
                                     publishedAt = parseFeedDate(entryDate) ?: nowMillis,
+                                    commentsUrl = entryCommentsUrl,
+                                    commentCount = entryCommentCount,
+                                    wordCount = ArticleTextMetrics.countWordsInHtml(bestHtml),
                                 )
                         }
                     }
@@ -461,6 +493,24 @@ internal object RssFeedParser {
             iconUrl = iconUrl,
             articles = articles,
         )
+    }
+
+    /** True when [body] is only the "Comments" placeholder that HN and Lobsters feeds put in the description. */
+    private fun isBoilerplateBody(body: String?): Boolean =
+        !body.isNullOrBlank() && ArticleTextMetrics.isCommentsBoilerplate(summarizeText(body, 40))
+
+    private fun httpUrlOrNull(url: String): String? =
+        url.takeIf { it.startsWith("http://", true) || it.startsWith("https://", true) }
+
+    /** Namespace-agnostic attribute lookup (for example `thr:count`). */
+    private fun attributeByLocalName(
+        parser: XmlPullParser,
+        name: String,
+    ): String? {
+        for (i in 0 until parser.attributeCount) {
+            if (parser.getAttributeName(i).equals(name, ignoreCase = true)) return parser.getAttributeValue(i)
+        }
+        return null
     }
 
     /** Reads text (and XHTML inline children if present) without crashing on nested markup. */
@@ -522,12 +572,16 @@ internal object RssFeedParser {
                 Ksoup.parse(htmlOrText).apply { select("script,style,noscript").remove() }.text()
             } else {
                 htmlOrText
-            }.replace(WHITESPACE_REGEX, " ").trim()
+            }.replace(BOILERPLATE_REGEX, " ").replace(WHITESPACE_REGEX, " ").trim()
         if (plain.length <= maxChars) return plain
         val cut = plain.take(maxChars)
         val lastSpace = cut.lastIndexOf(' ')
         return (if (lastSpace > maxChars / 2) cut.substring(0, lastSpace) else cut).trimEnd() + "…"
     }
+
+    /** The first source that still has text once boilerplate is gone, so a footer-only summary falls back to the body. */
+    private fun firstSnippet(vararg sources: String?): String =
+        sources.firstNotNullOfOrNull { source -> summarizeText(source, 260).takeIf { it.isNotEmpty() } }.orEmpty()
 
     internal fun cleanTitle(raw: String): String =
         if (raw.contains('&') || raw.contains('<')) {
@@ -593,6 +647,9 @@ internal object RssFeedParser {
 
     private val INVALID_XML_CHARS = Regex("[\\x00-\\x08\\x0B\\x0C\\x0E-\\x1F]")
     private val WHITESPACE_REGEX = Regex("\\s+")
+
+    /** WordPress's feed footer: "The post <title> appeared first on <site>." */
+    private val BOILERPLATE_REGEX = Regex("(?i)\\bThe post .{1,300}? appeared first on [^.]{1,120}\\.?")
     private val EMAIL_WITH_NAME = Regex("""\(([^)]+)\)""")
     private val TRACKER_PIXEL_HINTS = listOf("feedburner.com/~r/", "pixel.", "/pixel", "1x1", "spacer.gif", "feedsportal.com")
     private val FALLBACK_DATE_PATTERNS =

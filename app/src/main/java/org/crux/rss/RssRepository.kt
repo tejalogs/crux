@@ -19,6 +19,7 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
+import org.crux.R
 import java.util.concurrent.atomic.AtomicInteger
 
 /** Outcome of [RssRepository.updateFeed]. */
@@ -89,6 +90,7 @@ internal class RssRepository private constructor(
             RssDigestRanker.buildDailyDigest(
                 articles = loadedArticles,
                 signals = loadedSignals,
+                feedProfiles = depthProfilesFor(_feeds.value),
             )
     }
 
@@ -199,6 +201,15 @@ internal class RssRepository private constructor(
         force: Boolean,
     ): Boolean =
         try {
+            if (ReaderPolicy.shouldSkipSync(
+                    profile = BestReadsDirectory.profileFor(feed.url),
+                    lastSyncedAt = feed.lastSyncedAt,
+                    lastError = feed.lastError,
+                    nowMs = System.currentTimeMillis(),
+                )
+            ) {
+                return true
+            }
             val result =
                 network.fetchFeed(
                     url = feed.url,
@@ -385,6 +396,7 @@ internal class RssRepository private constructor(
                     articles = _articles.value,
                     signals = _signals.value,
                     daySeed = RssDigestRanker.currentDaySeed() + seedOffset,
+                    feedProfiles = depthProfilesFor(_feeds.value),
                 )
         }
     }
@@ -422,9 +434,10 @@ internal class RssRepository private constructor(
     }
 
     /**
-     * Loads an article for the Paged Reader: returns cached offline full-article HTML immediately
-     * when available (unless [forceRefresh] is true), otherwise fetches + extracts via Readability
-     * and caches the result for offline re-reading.
+     * Loads an article for the Paged Reader. In order: a Hacker News or Lobsters thread is fetched as
+     * a Discussion page; then cached offline full-article HTML (unless [forceRefresh]); then a feed
+     * body that is already the whole article (no page request); then a Readability extraction,
+     * cached with its word count for offline re-reading.
      */
     suspend fun loadArticleDocument(
         url: String,
@@ -441,24 +454,29 @@ internal class RssRepository private constructor(
         if (descriptionHtml != null) {
             return network.extractArticle(url = url, descriptionHtml = descriptionHtml, title = title)
         }
+        if (discussionSiteOf(url) != null) return loadDiscussion(url)
         val cachedHtml = cached?.cachedFullHtml
         if (!forceRefresh && !cachedHtml.isNullOrBlank()) {
-            val html = cachedHtml
-            val text =
-                withContext(Dispatchers.Default) {
-                    com.fleeksoft.ksoup.Ksoup
-                        .parse(html)
-                        .apply { select("script,style,template").remove() }
-                        .text()
-                }
             return RssDocument(
                 title = title?.takeIf { it.isNotBlank() } ?: cached.title,
-                contentHtml = html,
-                textContent = text,
+                contentHtml = cachedHtml,
+                textContent = htmlToText(cachedHtml),
                 byline = cached.cachedByline ?: cached.author,
                 siteName = cached.cachedSiteName ?: cached.feedTitle,
                 publishedAt = cached.publishedAt.takeIf { it > 0L },
                 source = RssDocumentSource.OfflineCache,
+            )
+        }
+        val fullBody = ReaderPolicy.fullFeedBody(fallbackHtml, cached?.summaryHtml)
+        if (fullBody != null) {
+            return RssDocument(
+                title = title?.takeIf { it.isNotBlank() } ?: cached?.title.orEmpty(),
+                contentHtml = fullBody,
+                textContent = htmlToText(fullBody),
+                byline = cached?.author,
+                siteName = cached?.cachedSiteName ?: cached?.feedTitle,
+                publishedAt = cached?.publishedAt?.takeIf { it > 0L },
+                source = RssDocumentSource.FeedFull,
             )
         }
         val effectiveFallback = fallbackHtml?.takeIf { it.isNotBlank() } ?: cached?.summaryHtml
@@ -470,17 +488,95 @@ internal class RssRepository private constructor(
                 fallbackHtml = effectiveFallback,
             )
         if (doc.source == RssDocumentSource.Full && doc.contentHtml.isNotBlank()) {
-            withContext(Dispatchers.IO) {
-                db.cacheFullArticle(
-                    link = url,
-                    fullHtml = doc.contentHtml,
-                    byline = doc.byline,
-                    siteName = doc.siteName,
-                )
-            }
+            cacheExtractedArticle(url, cached?.id, doc)
         }
         return doc
     }
+
+    private suspend fun htmlToText(html: String): String =
+        withContext(Dispatchers.Default) {
+            com.fleeksoft.ksoup.Ksoup
+                .parse(html)
+                .apply { select("script,style,template").remove() }
+                .text()
+        }
+
+    private suspend fun cacheExtractedArticle(
+        url: String,
+        articleId: String?,
+        doc: RssDocument,
+    ) {
+        val words = withContext(Dispatchers.Default) { countWordsInHtml(doc.contentHtml) }
+        withContext(Dispatchers.IO) {
+            db.cacheFullArticle(
+                link = url,
+                fullHtml = doc.contentHtml,
+                byline = doc.byline,
+                siteName = doc.siteName,
+                wordCount = words,
+            )
+        }
+        if (articleId != null && words != null) {
+            _articles.value = _articles.value.map { if (it.id == articleId) it.copy(wordCount = words) else it }
+        }
+    }
+
+    /** Fetches a Hacker News or Lobsters thread and records its comment count and score on the card. */
+    private suspend fun loadDiscussion(url: String): RssDocument {
+        val result = network.fetchDiscussion(url, discussionLabels(), System.currentTimeMillis())
+        withContext(Dispatchers.IO) { db.updateDiscussionMeta(url, result.commentCount, result.score) }
+        applyDiscussionMeta(url, result.commentCount, result.score)
+        return result.document
+    }
+
+    private fun applyDiscussionMeta(
+        commentsUrl: String,
+        commentCount: Int?,
+        score: Int?,
+    ) {
+        _dailyDigest.value =
+            _dailyDigest.value.map { e ->
+                if (e.article.commentsUrl != commentsUrl) {
+                    e
+                } else {
+                    e.copy(
+                        article =
+                            e.article.copy(
+                                commentCount = commentCount ?: e.article.commentCount,
+                                score = score ?: e.article.score,
+                            ),
+                    )
+                }
+            }
+        _articles.value =
+            _articles.value.map { article ->
+                if (article.commentsUrl != commentsUrl) {
+                    article
+                } else {
+                    article.copy(
+                        commentCount = commentCount ?: article.commentCount,
+                        score = score ?: article.score,
+                    )
+                }
+            }
+    }
+
+    private fun discussionLabels(): DiscussionLabels {
+        val resources = appContext.resources
+        return DiscussionLabels(
+            siteLine = { site -> appContext.getString(R.string.rss_discussion_site_line, site) },
+            points = { n -> resources.getQuantityString(R.plurals.rss_points_count, n, n) },
+            empty = appContext.getString(R.string.rss_discussion_empty),
+            truncated = { n -> appContext.getString(R.string.rss_discussion_truncated, n) },
+            continueOn = { site -> appContext.getString(R.string.rss_discussion_continue, site) },
+            readArticle = appContext.getString(R.string.rss_discussion_read_article),
+        )
+    }
+
+    private fun depthProfilesFor(feeds: List<RssFeed>): Map<Long, FeedDepthProfile> =
+        feeds
+            .mapNotNull { feed -> BestReadsDirectory.profileFor(feed.url)?.let { feed.id to it } }
+            .toMap()
 
     suspend fun clearArticleCache() {
         ensureLoaded()

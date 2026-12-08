@@ -56,13 +56,18 @@ internal class RssDatabase(
                 cached_full_html TEXT,
                 cached_byline TEXT,
                 cached_site_name TEXT,
-                fetched_at INTEGER NOT NULL
+                fetched_at INTEGER NOT NULL,
+                comments_url TEXT,
+                comment_count INTEGER,
+                score INTEGER,
+                word_count INTEGER
             )
             """.trimIndent(),
         )
         db.execSQL("CREATE INDEX IF NOT EXISTS idx_rss_articles_published ON rss_articles(published_at DESC)")
         db.execSQL("CREATE INDEX IF NOT EXISTS idx_rss_articles_feed_pub ON rss_articles(feed_id, published_at DESC)")
         db.execSQL("CREATE INDEX IF NOT EXISTS idx_rss_articles_link ON rss_articles(link)")
+        db.execSQL(CREATE_COMMENTS_INDEX)
         createSignalsTable(db)
     }
 
@@ -74,6 +79,30 @@ internal class RssDatabase(
         if (oldVersion < 2) {
             createSignalsTable(db)
         }
+        if (oldVersion < 3) {
+            addColumnIfMissing(db, "rss_articles", "comments_url", "TEXT")
+            addColumnIfMissing(db, "rss_articles", "comment_count", "INTEGER")
+            addColumnIfMissing(db, "rss_articles", "score", "INTEGER")
+            addColumnIfMissing(db, "rss_articles", "word_count", "INTEGER")
+            db.execSQL(CREATE_COMMENTS_INDEX)
+        }
+    }
+
+    /** Adds [column] unless it already exists, so a repeated upgrade is a no-op. */
+    private fun addColumnIfMissing(
+        db: SQLiteDatabase,
+        table: String,
+        column: String,
+        type: String,
+    ) {
+        val exists =
+            db.rawQuery("PRAGMA table_info($table)", null).use { c ->
+                val nameIndex = c.getColumnIndex("name")
+                var found = false
+                while (!found && c.moveToNext()) found = c.getString(nameIndex).equals(column, ignoreCase = true)
+                found
+            }
+        if (!exists) db.execSQL("ALTER TABLE $table ADD COLUMN $column $type")
     }
 
     private fun createSignalsTable(db: SQLiteDatabase) {
@@ -220,8 +249,9 @@ internal class RssDatabase(
             val sql =
                 """
                 INSERT INTO rss_articles (
-                    id, feed_id, title, link, author, summary_html, snippet, image_url, published_at, fetched_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    id, feed_id, title, link, author, summary_html, snippet, image_url, published_at, fetched_at,
+                    comments_url, comment_count, score, word_count
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(id) DO UPDATE SET
                     title = excluded.title,
                     link = excluded.link,
@@ -230,7 +260,12 @@ internal class RssDatabase(
                     snippet = CASE WHEN length(excluded.snippet) > 0 THEN excluded.snippet ELSE rss_articles.snippet END,
                     image_url = COALESCE(excluded.image_url, rss_articles.image_url),
                     published_at = CASE WHEN excluded.published_at > 0 THEN excluded.published_at ELSE rss_articles.published_at END,
-                    fetched_at = excluded.fetched_at
+                    fetched_at = excluded.fetched_at,
+                    comments_url = COALESCE(excluded.comments_url, rss_articles.comments_url),
+                    comment_count = COALESCE(excluded.comment_count, rss_articles.comment_count),
+                    score = COALESCE(excluded.score, rss_articles.score),
+                    word_count = CASE WHEN rss_articles.cached_full_html IS NOT NULL THEN rss_articles.word_count
+                        ELSE COALESCE(excluded.word_count, rss_articles.word_count) END
                 """.trimIndent()
             val stmt = db.compileStatement(sql)
             for (article in articles) {
@@ -245,6 +280,10 @@ internal class RssDatabase(
                 if (article.imageUrl != null) stmt.bindString(8, article.imageUrl) else stmt.bindNull(8)
                 stmt.bindLong(9, article.publishedAt)
                 stmt.bindLong(10, fetchedAt)
+                if (article.commentsUrl != null) stmt.bindString(11, article.commentsUrl) else stmt.bindNull(11)
+                if (article.commentCount != null) stmt.bindLong(12, article.commentCount.toLong()) else stmt.bindNull(12)
+                if (article.score != null) stmt.bindLong(13, article.score.toLong()) else stmt.bindNull(13)
+                if (article.wordCount != null) stmt.bindLong(14, article.wordCount.toLong()) else stmt.bindNull(14)
                 stmt.execute()
             }
             // Keep the newest MAX_ARTICLES_PER_FEED per feed so the database stays fast indefinitely.
@@ -274,10 +313,7 @@ internal class RssDatabase(
         val args = if (feedId != null) arrayOf(feedId.toString(), limit.toString()) else arrayOf(limit.toString())
         val sql =
             """
-            SELECT a.id, a.feed_id, f.title, f.icon_url, f.display_mode,
-                   a.title, a.link, a.author, a.summary_html, a.snippet,
-                   a.image_url, a.published_at, a.is_read,
-                   a.cached_full_html, a.cached_byline, a.cached_site_name
+            SELECT $ARTICLE_SELECT_COLUMNS
             FROM rss_articles a
             INNER JOIN rss_feeds f ON f.id = a.feed_id
             $where
@@ -285,27 +321,7 @@ internal class RssDatabase(
             LIMIT ?
             """.trimIndent()
         db.rawQuery(sql, args).use { c ->
-            while (c.moveToNext()) {
-                out +=
-                    RssArticle(
-                        id = c.getString(0),
-                        feedId = c.getLong(1),
-                        feedTitle = c.getString(2),
-                        feedIconUrl = c.getString(3),
-                        feedDisplayMode = RssFeedDisplayMode.fromStored(c.getString(4)),
-                        title = c.getString(5),
-                        link = c.getString(6),
-                        author = c.getString(7),
-                        summaryHtml = c.getString(8),
-                        snippet = c.getString(9),
-                        imageUrl = c.getString(10),
-                        publishedAt = c.getLong(11),
-                        isRead = c.getInt(12) != 0,
-                        cachedFullHtml = c.getString(13),
-                        cachedByline = c.getString(14),
-                        cachedSiteName = c.getString(15),
-                    )
-            }
+            while (c.moveToNext()) out += c.toRssArticle()
         }
         return out
     }
@@ -314,35 +330,14 @@ internal class RssDatabase(
         val db = readableDatabase
         val sql =
             """
-            SELECT a.id, a.feed_id, f.title, f.icon_url, f.display_mode,
-                   a.title, a.link, a.author, a.summary_html, a.snippet,
-                   a.image_url, a.published_at, a.is_read,
-                   a.cached_full_html, a.cached_byline, a.cached_site_name
+            SELECT $ARTICLE_SELECT_COLUMNS
             FROM rss_articles a
             INNER JOIN rss_feeds f ON f.id = a.feed_id
             WHERE a.link = ?
             LIMIT 1
             """.trimIndent()
         db.rawQuery(sql, arrayOf(link)).use { c ->
-            if (!c.moveToNext()) return null
-            return RssArticle(
-                id = c.getString(0),
-                feedId = c.getLong(1),
-                feedTitle = c.getString(2),
-                feedIconUrl = c.getString(3),
-                feedDisplayMode = RssFeedDisplayMode.fromStored(c.getString(4)),
-                title = c.getString(5),
-                link = c.getString(6),
-                author = c.getString(7),
-                summaryHtml = c.getString(8),
-                snippet = c.getString(9),
-                imageUrl = c.getString(10),
-                publishedAt = c.getLong(11),
-                isRead = c.getInt(12) != 0,
-                cachedFullHtml = c.getString(13),
-                cachedByline = c.getString(14),
-                cachedSiteName = c.getString(15),
-            )
+            return if (c.moveToNext()) c.toRssArticle() else null
         }
     }
 
@@ -401,14 +396,43 @@ internal class RssDatabase(
         fullHtml: String,
         byline: String?,
         siteName: String?,
+        wordCount: Int? = null,
     ) {
         val cv =
             ContentValues().apply {
                 put("cached_full_html", fullHtml)
+                if (wordCount != null) put("word_count", wordCount)
                 if (!byline.isNullOrBlank()) put("cached_byline", byline)
                 if (!siteName.isNullOrBlank()) put("cached_site_name", siteName)
             }
         writableDatabase.update("rss_articles", cv, "link = ?", arrayOf(link))
+    }
+
+    /**
+     * Writes discussion counts learned from a Discussion fetch onto every article whose
+     * `comments_url` equals [commentsUrl]. A null value keeps the stored one. Returns rows updated.
+     */
+    fun updateDiscussionMeta(
+        commentsUrl: String,
+        commentCount: Int?,
+        score: Int?,
+    ): Int {
+        val db = writableDatabase
+        val stmt =
+            db.compileStatement(
+                "UPDATE rss_articles SET comment_count = COALESCE(?, comment_count), score = COALESCE(?, score) WHERE comments_url = ?",
+            )
+        stmt.bindLongOrNull(1, commentCount?.toLong())
+        stmt.bindLongOrNull(2, score?.toLong())
+        stmt.bindString(3, commentsUrl)
+        return stmt.executeUpdateDelete()
+    }
+
+    private fun android.database.sqlite.SQLiteStatement.bindLongOrNull(
+        index: Int,
+        value: Long?,
+    ) {
+        if (value != null) bindLong(index, value) else bindNull(index)
     }
 
     /**
@@ -421,11 +445,12 @@ internal class RssDatabase(
                 putNull("cached_full_html")
                 putNull("cached_byline")
                 putNull("cached_site_name")
+                putNull("word_count")
             }
         writableDatabase.update(
             "rss_articles",
             cv,
-            "cached_full_html IS NOT NULL OR cached_byline IS NOT NULL OR cached_site_name IS NOT NULL",
+            "cached_full_html IS NOT NULL OR cached_byline IS NOT NULL OR cached_site_name IS NOT NULL OR word_count IS NOT NULL",
             null,
         )
     }
@@ -511,7 +536,9 @@ internal class RssDatabase(
 
     companion object {
         internal const val DB_NAME = "crux_rss.db"
-        private const val DB_VERSION = 2
+        private const val DB_VERSION = 3
+        private const val CREATE_COMMENTS_INDEX =
+            "CREATE INDEX IF NOT EXISTS idx_rss_articles_comments ON rss_articles(comments_url)"
         private const val MAX_ARTICLES_PER_FEED = 150
     }
 }

@@ -316,9 +316,14 @@ internal fun RssSourceEditSheet(
                 discoveredFeeds.forEachIndexed { index, candidate ->
                     val checked = candidate in selectedDiscovered
                     SegmentedListItem(
-                        selected = checked,
-                        onClick = {
-                            if (checked) selectedDiscovered.remove(candidate) else selectedDiscovered.add(candidate)
+                        // The toggle overload reports a checkbox; the selected overload said radio button.
+                        checked = checked,
+                        onCheckedChange = { on ->
+                            if (on) {
+                                if (candidate !in selectedDiscovered) selectedDiscovered.add(candidate)
+                            } else {
+                                selectedDiscovered.remove(candidate)
+                            }
                         },
                         shapes = ListItemDefaults.segmentedShapes2(index, discoveredFeeds.size),
                         leadingContent = {
@@ -327,16 +332,7 @@ internal fun RssSourceEditSheet(
                         content = { Text(candidate.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                         supportingContent = { Text(candidate.url, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                         trailingContent = {
-                            Checkbox(
-                                checked = checked,
-                                onCheckedChange = { on ->
-                                    if (on && candidate !in selectedDiscovered) {
-                                        selectedDiscovered.add(candidate)
-                                    } else if (!on) {
-                                        selectedDiscovered.remove(candidate)
-                                    }
-                                },
-                            )
+                            Checkbox(checked = checked, onCheckedChange = null)
                         },
                     )
                 }

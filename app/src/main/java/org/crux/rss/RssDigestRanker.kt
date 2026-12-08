@@ -53,12 +53,14 @@ internal data class RssDigestEntry(
 internal object RssDigestRanker {
     private const val DEFAULT_DIGEST_SIZE = 12
     private const val MAX_PER_FEED = 2
-    private const val RECENT_WINDOW_MS = 72L * 60 * 60 * 1000L
+    private const val MIN_DIGEST_FLOOR = 6
+    private const val DEPTH_REASON_THRESHOLD = 0.10
     private const val FRESH_WINDOW_MS = 24L * 60 * 60 * 1000L
     private const val MAX_VOCAB_SIZE = 2000
     private const val EPOCHS = 40
     private const val LEARNING_RATE = 0.35
     private const val L2_LAMBDA = 0.01
+    private const val MIN_REASON_SUPPORT = 2
 
     private val STOPWORDS =
         setOf(
@@ -70,6 +72,11 @@ internal object RssDigestRanker {
             "but", "out", "new", "one", "two", "also", "its", "our", "you", "has", "had", "did", "does",
             "may", "might", "use", "using", "used", "via", "http", "https", "www", "com", "org", "net",
             "rss", "feed", "post", "article", "read", "blog", "news",
+            // Pronouns and filler: they made reasons like "Matches your interest in his".
+            "his", "her", "hers", "him", "she", "himself", "herself", "itself", "ours", "yours", "mine",
+            "these", "those", "being", "because", "while", "still", "even", "much", "many", "yet", "get",
+            "gets", "got", "say", "says", "said", "make", "makes", "made", "like", "way", "off", "let",
+            "really", "back", "down", "again", "ever", "never", "every", "per", "upon", "within", "without",
         )
 
     private val TOKEN_REGEX = Regex("[\\p{L}\\p{N}]+")
@@ -130,6 +137,8 @@ internal object RssDigestRanker {
         val idf: Map<String, Double>,
         val positiveCount: Int,
         val negativeCount: Int,
+        /** Terms in at least [MIN_REASON_SUPPORT] liked or read articles: the only ones a reason names. */
+        val reasonTerms: Set<String> = emptySet(),
     )
 
     internal fun buildTfIdfVectors(articles: List<RssArticle>): Pair<Map<String, Map<String, Double>>, Map<String, Double>> {
@@ -193,11 +202,22 @@ internal object RssDigestRanker {
             }
         val posCount = samples.count { it.second > 0.5 }
         val negCount = samples.count { it.second <= 0.5 }
+        // One read article shares plenty of everyday words with others; naming them reads as nonsense
+        // ("Matches your interest in last, asked"). A term must recur across liked articles first.
+        val reasonTerms =
+            samples
+                .filter { it.second > 0.5 }
+                .flatMap { it.first.keys }
+                .filter { !it.startsWith("__feed:") }
+                .groupingBy { it }
+                .eachCount()
+                .filterValues { it >= MIN_REASON_SUPPORT }
+                .keys
         val weights = HashMap<String, Double>()
         var bias = 0.0
 
         if (samples.isEmpty()) {
-            return TrainedModel(weights, bias, idf, posCount, negCount)
+            return TrainedModel(weights, bias, idf, posCount, negCount, reasonTerms)
         }
 
         if (posCount > 0 && negCount > 0) {
@@ -244,7 +264,7 @@ internal object RssDigestRanker {
                 }
             }
         }
-        return TrainedModel(weights, bias, idf, posCount, negCount)
+        return TrainedModel(weights, bias, idf, posCount, negCount, reasonTerms)
     }
 
     /**
@@ -252,6 +272,9 @@ internal object RssDigestRanker {
      *
      * @param daySeed Deterministic seed for the day (defaults to YYYYMMDD) so the digest stays
      *   stable throughout the day and refreshes cleanly each morning.
+     * @param feedProfiles Depth hints per feed id (long-form, curated discussion). Feeds without an
+     *   entry get a profile inferred from their known word counts; with no depth data at all the
+     *   ranking reduces to taste plus recency.
      */
     internal fun buildDailyDigest(
         articles: List<RssArticle>,
@@ -260,6 +283,7 @@ internal object RssDigestRanker {
         maxItems: Int = DEFAULT_DIGEST_SIZE,
         maxPerFeed: Int = MAX_PER_FEED,
         daySeed: Long = currentDaySeed(nowMs),
+        feedProfiles: Map<Long, FeedDepthProfile> = emptyMap(),
     ): List<RssDigestEntry> {
         if (articles.isEmpty() || maxItems <= 0) return emptyList()
 
@@ -267,20 +291,24 @@ internal object RssDigestRanker {
         val model = trainModel(vectors, idf, signals)
         val signalMap = signals.groupBy { it.articleId }
 
-        // Exclude articles explicitly marked "Less like this" from today's digest.
-        val nonDismissed =
-            articles.filter { article ->
-                val sigs = signalMap[article.id].orEmpty()
-                sigs.none { it.type == RssSignalType.LESS_LIKE_THIS }
-            }
+        // "Less like this" on any copy of a story drops every copy; remaining copies merge into one.
+        val dismissedIds =
+            signalMap.filterValues { sigs -> sigs.any { it.type == RssSignalType.LESS_LIKE_THIS } }.keys
+        val nonDismissed = DigestDepthScoring.dedupeByLink(articles, dismissedIds)
         if (nonDismissed.isEmpty()) return emptyList()
 
-        // Prefer unread articles from the last 72h; widen gracefully when few unread exist.
+        val inferredLongForm = DigestDepthScoring.inferLongFormFeeds(articles)
+        fun profileOf(article: RssArticle): FeedDepthProfile =
+            feedProfiles[article.feedId] ?: FeedDepthProfile(isLongForm = article.feedId in inferredLongForm)
+
+        // Prefer unread articles inside their feed's window (72h, or 168h for slow feeds); widen gracefully.
         val recentUnread =
-            nonDismissed.filter { !it.isRead && (nowMs - it.publishedAt) <= RECENT_WINDOW_MS }
+            nonDismissed.filter {
+                !it.isRead && (nowMs - it.publishedAt) <= DigestDepthScoring.poolWindowMs(profileOf(it).isSlow)
+            }
         val pool =
             when {
-                recentUnread.size >= min(maxItems, 6) -> recentUnread
+                recentUnread.size >= min(maxItems, MIN_DIGEST_FLOOR) -> recentUnread
                 nonDismissed.count { !it.isRead } >= 3 -> nonDismissed.filter { !it.isRead }
                 else -> nonDismissed
             }
@@ -296,12 +324,18 @@ internal object RssDigestRanker {
                     } else {
                         sigmoid(rawLogit)
                     }
+                val profile = profileOf(article)
                 val ageHours = ((nowMs - article.publishedAt).coerceAtLeast(0L)).toDouble() / 3_600_000.0
-                val recencyBoost = exp(-ageHours / 36.0) * 0.22
+                val depth = depthSignalsOf(article, profile)
                 // Mild deterministic daily jitter so the digest doesn't lock onto one narrow groove.
-                val jitter = (rng.nextDouble() - 0.5) * 0.08
-                val finalScore = (modelProb * 0.78 + recencyBoost + jitter).coerceIn(0.0, 1.0)
-                val reason = explainPick(article, vec, model, nowMs)
+                val jitter = (rng.nextDouble() - 0.5) * DigestDepthScoring.JITTER_RANGE
+                val finalScore =
+                    (
+                        modelProb * DigestDepthScoring.MODEL_WEIGHT +
+                            DigestDepthScoring.recencyBoost(ageHours, profile.isSlow) +
+                            depth.prior + jitter
+                    ).coerceIn(0.0, 1.0)
+                val reason = explainPick(article, vec, model, nowMs, depth)
                 ScoredCandidate(article = article, score = finalScore, modelProb = modelProb, reason = reason)
             }.sortedByDescending { it.score }
 
@@ -346,14 +380,20 @@ internal object RssDigestRanker {
                         isExplore = true,
                     )
                 selectedIds += exploreCandidate.article.id
+                feedCounts[exploreCandidate.article.feedId] = (feedCounts[exploreCandidate.article.feedId] ?: 0) + 1
             }
         }
 
-        // If feed caps left room and pool still has items, fill remaining slots cleanly.
-        if (selected.size < maxItems) {
+        // Fill pass: remaining slots still respect the per-feed cap.
+        fun fillRemaining(
+            capped: Boolean,
+            limit: Int,
+        ) {
             for (candidate in scored) {
-                if (selected.size >= maxItems) break
+                if (selected.size >= limit) break
                 if (candidate.article.id in selectedIds) continue
+                val count = feedCounts[candidate.article.feedId] ?: 0
+                if (capped && count >= maxPerFeed) continue
                 selected +=
                     RssDigestEntry(
                         article = candidate.article,
@@ -362,8 +402,12 @@ internal object RssDigestRanker {
                         isExplore = false,
                     )
                 selectedIds += candidate.article.id
+                feedCounts[candidate.article.feedId] = count + 1
             }
         }
+        fillRemaining(capped = true, limit = maxItems)
+        // Overflow pass ignores the cap only when the digest would otherwise be thinner than the floor.
+        fillRemaining(capped = false, limit = min(maxItems, MIN_DIGEST_FLOOR))
 
         return selected
     }
@@ -373,11 +417,12 @@ internal object RssDigestRanker {
         vec: Map<String, Double>,
         model: TrainedModel,
         nowMs: Long,
+        depth: DepthSignals,
     ): String {
         if (model.weights.isNotEmpty()) {
             val contributions =
                 vec.entries
-                    .filter { !it.key.startsWith("__feed:") }
+                    .filter { !it.key.startsWith("__feed:") && it.key in model.reasonTerms }
                     .mapNotNull { (term, tfidf) ->
                         val w = model.weights[term] ?: return@mapNotNull null
                         val contrib = w * tfidf
@@ -399,10 +444,54 @@ internal object RssDigestRanker {
                 return "Because you read ${article.feedTitle}"
             }
         }
+        depthReason(article, depth)?.let { return it }
         return if (nowMs - article.publishedAt <= FRESH_WINDOW_MS) {
             "Fresh today · ${article.feedTitle}"
         } else {
             "Balanced pick · ${article.feedTitle}"
+        }
+    }
+
+    private fun depthSignalsOf(
+        article: RssArticle,
+        profile: FeedDepthProfile,
+    ): DepthSignals {
+        val length = DigestDepthScoring.lengthScore(article.wordCount, profile.isLongForm)
+        val discussion =
+            DigestDepthScoring.discussionScore(
+                article.commentsUrl,
+                article.commentCount,
+                article.score,
+                profile.isCuratedDiscussion,
+            )
+        return DepthSignals(length, discussion, DigestDepthScoring.depthPrior(length, discussion), profile)
+    }
+
+    private fun depthReason(
+        article: RssArticle,
+        depth: DepthSignals,
+    ): String? {
+        if (depth.prior < DEPTH_REASON_THRESHOLD) return null
+        val site = discussionSiteOf(article.commentsUrl)
+        val countsKnown = article.commentCount != null || article.score != null
+        return if (depth.discussion >= depth.length) {
+            when {
+                site != null && countsKnown -> {
+                    val figure =
+                        article.commentCount?.let { "$it comments" } ?: "${article.score} points"
+                    "Well discussed · $figure on ${site.displayName}"
+                }
+                depth.profile.isCuratedDiscussion && site == DiscussionSite.LOBSTERS -> "Top this week on Lobsters"
+                depth.profile.isCuratedDiscussion -> "Best of Hacker News"
+                else -> null
+            }
+        } else {
+            val words = article.wordCount
+            when {
+                words != null -> "Long read · ${ArticleTextMetrics.readingMinutes(words)} min · ${article.feedTitle}"
+                depth.profile.isLongForm -> "Long-form · ${article.feedTitle}"
+                else -> null
+            }
         }
     }
 
@@ -424,6 +513,13 @@ internal object RssDigestRanker {
     }
 
     private fun sigmoid(x: Double): Double = 1.0 / (1.0 + exp(-x.coerceIn(-20.0, 20.0)))
+
+    private data class DepthSignals(
+        val length: Double,
+        val discussion: Double,
+        val prior: Double,
+        val profile: FeedDepthProfile,
+    )
 
     private data class ScoredCandidate(
         val article: RssArticle,

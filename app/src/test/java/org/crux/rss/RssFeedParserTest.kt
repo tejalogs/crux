@@ -149,4 +149,43 @@ class RssFeedParserTest {
         assertNotNull(RssFeedParser.parseFeedDate("2026-11-24T10:30:00+05:30"))
         assertNull(RssFeedParser.parseFeedDate("not-a-date"))
     }
+
+    @Test
+    fun wordPressBoilerplateIsDroppedFromTheSnippet() {
+        assertEquals(
+            "",
+            RssFeedParser.summarizeText(
+                "<p>The post <a href=\"https://www.noemamag.com/x\">A Wikipedia Of Alternative Facts?</a> appeared first on " +
+                    "<a href=\"https://www.noemamag.com\">NOEMA</a>.</p>",
+                260,
+            ),
+        )
+        assertEquals(
+            "A short teaser.",
+            RssFeedParser.summarizeText("A short teaser. The post Some Title appeared first on Example Blog.", 260),
+        )
+    }
+
+    @Test
+    fun aBoilerplateOnlyDescriptionFallsBackToTheArticleText() {
+        val xml =
+            """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/">
+              <channel>
+                <title>Noema</title>
+                <link>https://www.noemamag.com</link>
+                <item>
+                  <guid>n-1</guid>
+                  <title>A Wikipedia Of Alternative Facts?</title>
+                  <link>https://www.noemamag.com/a-wikipedia-of-alternative-facts</link>
+                  <description><![CDATA[The post A Wikipedia Of Alternative Facts? appeared first on NOEMA.]]></description>
+                  <content:encoded><![CDATA[<p>Last November, shortly after the launch, a question came up.</p>]]></content:encoded>
+                </item>
+              </channel>
+            </rss>
+            """.trimIndent()
+        val article = RssFeedParser.parse(xml, "https://www.noemamag.com/feed/").articles.single()
+        assertEquals("Last November, shortly after the launch, a question came up.", article.snippet)
+    }
 }

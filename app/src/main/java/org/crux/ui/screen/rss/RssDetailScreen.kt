@@ -66,6 +66,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.isSpecified
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isShiftPressed
@@ -80,8 +81,11 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.pageDown
 import androidx.compose.ui.semantics.pageUp
 import androidx.compose.ui.semantics.scrollBy
@@ -91,6 +95,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.intl.Locale
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.eygraber.compose.placeholder.PlaceholderHighlight
+import com.eygraber.compose.placeholder.fade
 import compose.icons.FontAwesomeIcons
 import compose.icons.fontawesomeicons.Solid
 import compose.icons.fontawesomeicons.solid.ArrowRight
@@ -131,6 +137,7 @@ import org.crux.ui.model.onLoading
 import org.crux.ui.model.onSuccess
 import org.crux.ui.render.parseHtml
 import org.crux.ui.route.DeeplinkRoute
+import org.crux.ui.route.Route
 import org.crux.ui.route.toUri
 import org.crux.ui.screen.home.ExtractedSocialPost
 import org.crux.ui.screen.home.SaveToBookmarkFolderSheet
@@ -170,6 +177,7 @@ internal fun RssDetailScreen(
     descriptionHtml: String? = null,
     descriptionTitle: String? = null,
     fallbackHtml: String? = null,
+    onOpenDiscussion: (Route.Rss.Detail) -> Unit = {},
 ) {
     val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior()
     val uriHandler = LocalUriHandler.current
@@ -185,8 +193,11 @@ internal fun RssDetailScreen(
 
     var reloadKey by remember(url) { mutableIntStateOf(0) }
     var docState by remember(url) { mutableStateOf<UiState<RssDocument>>(UiState.Loading()) }
+    var showingSavedCopy by remember(url) { mutableStateOf(false) }
+    val commentsUrl = rememberArticleCommentsUrl(rssRepo, url)
     var showTldr by remember(url) { mutableStateOf(false) }
     var tldrRefreshKey by remember(url) { mutableIntStateOf(0) }
+    val retryLabel = stringResource(R.string.rss_detail_retry)
     var tldrState by remember(url) { mutableStateOf<UiState<String>?>(null) }
 
     LaunchedEffect(url) {
@@ -196,6 +207,7 @@ internal fun RssDetailScreen(
 
     LaunchedEffect(url, descriptionHtml, descriptionTitle, fallbackHtml, reloadKey) {
         docState = UiState.Loading()
+        showingSavedCopy = false
         docState =
             try {
                 val doc =
@@ -210,7 +222,9 @@ internal fun RssDetailScreen(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                UiState.Error(e)
+                val saved = savedCopyDocument(readingListRepo.getItem(url))
+                showingSavedCopy = saved != null
+                if (saved != null) UiState.Success(saved) else UiState.Error(e)
             }
     }
 
@@ -333,6 +347,7 @@ internal fun RssDetailScreen(
         SaveToBookmarkFolderSheet(
             post = postToSave,
             onDismiss = { pendingBookmarkPost = null },
+            onSaved = { scope.launch { rssRepo.recordSignalByLink(url, org.crux.rss.RssSignalType.SAVED) } },
         )
     }
     val readerBar: @Composable () -> Unit = {
@@ -366,7 +381,6 @@ internal fun RssDetailScreen(
                             doc?.byline?.takeIf { it.isNotBlank() }
                                 ?: doc?.siteName?.takeIf { it.isNotBlank() }
                                 ?: runCatching { URI(url).host }.getOrNull().orEmpty()
-                        scope.launch { rssRepo.recordSignalByLink(url, org.crux.rss.RssSignalType.SAVED) }
                         pendingBookmarkPost =
                             ExtractedSocialPost(
                                 id = url,
@@ -378,6 +392,7 @@ internal fun RssDetailScreen(
                                 sourceUrl = url,
                                 platformId = "rss",
                                 mediaUrls = emptyList(),
+                                contentHtml = doc?.contentHtml?.takeIf { it.isNotBlank() },
                             )
                     },
                 ) {
@@ -433,6 +448,10 @@ internal fun RssDetailScreen(
                                     )
                                 },
                             )
+                        }
+                        RssDiscussionMenuItem(commentsUrl, url) { target ->
+                            showMoreMenu = false
+                            onOpenDiscussion(Route.Rss.Detail(url = target, title = descriptionTitle ?: loadedDoc?.title))
                         }
                         DropdownMenuItem(
                             text = { Text(stringResource(R.string.rss_detail_share)) },
@@ -589,7 +608,7 @@ internal fun RssDetailScreen(
                                             ),
                                     )
                                 }
-                                if (documentData.siteName != null || documentData.byline != null || documentData.publishedAt != null) {
+                                run {
                                     Column(
                                         modifier = Modifier.fillMaxWidth(),
                                         verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -641,6 +660,7 @@ internal fun RssDetailScreen(
                                         }
                                     }
                                 }
+                                if (showingSavedCopy) RssSavedCopyBanner()
                                 if (documentData.source == RssDocumentSource.FeedSummary) {
                                     FeedSummaryBanner(
                                         onTryFullArticle = { reloadKey++ },
@@ -684,11 +704,17 @@ internal fun RssDetailScreen(
                                                     .listCard()
                                                     .background(MaterialTheme.colorScheme.surface)
                                                     .padding(8.dp)
-                                                    .clickable {
-                                                        currentTldr.onError {
-                                                            tldrRefreshKey++
-                                                        }
-                                                    },
+                                                    // Read the summary (or the failure) aloud when it replaces the loading bar.
+                                                    .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }
+                                                    // Only a failed summary can be retried, so only then is there a tap action
+                                                    // (a disabled clickable would make TalkBack say "disabled" after every summary).
+                                                    .then(
+                                                        if (currentTldr is UiState.Error) {
+                                                            Modifier.clickable(onClickLabel = retryLabel) { tldrRefreshKey++ }
+                                                        } else {
+                                                            Modifier
+                                                        },
+                                                    ),
                                             verticalArrangement = Arrangement.spacedBy(4.dp),
                                             horizontalAlignment = Alignment.CenterHorizontally,
                                         ) {
@@ -705,13 +731,14 @@ internal fun RssDetailScreen(
                                                                     ),
                                                         )
                                                     }.onLoading {
+                                                        val summarizingLabel = stringResource(R.string.rss_detail_tldr_loading)
                                                         LinearWavyProgressIndicator(
                                                             modifier =
                                                                 Modifier
                                                                     .padding(
                                                                         horizontal = screenHorizontalPadding,
                                                                         vertical = 8.dp,
-                                                                    ),
+                                                                    ).semantics { contentDescription = summarizingLabel },
                                                         )
                                                     }.onError {
                                                         Text(
@@ -991,9 +1018,16 @@ private fun LoadingArticleBody(
             )
         }
     } else {
+        // Drawn in the reader's own text colour, so it suits a sepia or light page, not only the app theme.
+        val ink = textStyle.color.takeIf { it.isSpecified } ?: LocalContentColor.current
         Text(
             LOADING_PLACEHOLDER_TEXT,
-            modifier = Modifier.placeholder(true),
+            modifier =
+                Modifier.placeholder(
+                    visible = true,
+                    color = ink.copy(alpha = 0.08f),
+                    highlight = PlaceholderHighlight.fade(ink.copy(alpha = 0.04f)),
+                ),
         )
     }
 }

@@ -58,6 +58,10 @@ internal data class RssArticle(
     val cachedFullHtml: String? = null,
     val cachedByline: String? = null,
     val cachedSiteName: String? = null,
+    val commentsUrl: String? = null,
+    val commentCount: Int? = null,
+    val score: Int? = null,
+    val wordCount: Int? = null,
 )
 
 internal data class ParsedArticle(
@@ -69,6 +73,10 @@ internal data class ParsedArticle(
     val snippet: String,
     val imageUrl: String?,
     val publishedAt: Long,
+    val commentsUrl: String? = null,
+    val commentCount: Int? = null,
+    val score: Int? = null,
+    val wordCount: Int? = null,
 )
 
 internal data class ParsedFeed(
@@ -108,6 +116,17 @@ internal enum class RssDocumentSource {
     FeedSummary,
     FeedText,
     OfflineCache,
+    FeedFull,
+    Discussion,
+}
+
+/** How a feed's items should be ranked and synced; supplied by [BestReadsDirectory] or inferred. */
+internal data class FeedDepthProfile(
+    val isLongForm: Boolean = false,
+    val isCuratedDiscussion: Boolean = false,
+    val minRefreshMs: Long = 0L,
+) {
+    val isSlow: Boolean get() = isLongForm || isCuratedDiscussion
 }
 
 @Immutable
@@ -147,6 +166,7 @@ internal object CuratedRssDirectory {
 
     val categories: List<Category> =
         listOf(
+            BestReadsDirectory.category,
             Category(
                 name = "AI & Frontier Research",
                 description = "LLMs, reasoning systems, autonomous agents, and AI safety",
@@ -246,7 +266,7 @@ internal object CuratedRssDirectory {
                         ),
                         CuratedFeed(
                             title = "Privacy Guides",
-                            url = "https://www.privacyguides.org/en/feed_rss_created.xml",
+                            url = "https://www.privacyguides.org/articles/feed_rss_created.xml",
                             description = "Practical privacy recommendations and open-source tools",
                             category = "Privacy & Security",
                         ),
@@ -282,12 +302,6 @@ internal object CuratedRssDirectory {
                             category = "Creative & Strategy",
                         ),
                         CuratedFeed(
-                            title = "Paul Graham Essays",
-                            url = "https://paulgraham.com/rss.html",
-                            description = "Essays on startups, software, and independent thinking",
-                            category = "Creative & Strategy",
-                        ),
-                        CuratedFeed(
                             title = "Benedict Evans",
                             url = "https://www.ben-evans.com/benedictevans?format=rss",
                             description = "Macro tech industry analysis and mobile computing",
@@ -297,12 +311,6 @@ internal object CuratedRssDirectory {
                             title = "Seth Godin's Blog",
                             url = "https://seths.blog/feed/",
                             description = "Daily notes on creative work and shipping ideas",
-                            category = "Creative & Strategy",
-                        ),
-                        CuratedFeed(
-                            title = "First Round Review",
-                            url = "https://review.firstround.com/feed.xml",
-                            description = "Playbooks from founders and product builders",
                             category = "Creative & Strategy",
                         ),
                     ),

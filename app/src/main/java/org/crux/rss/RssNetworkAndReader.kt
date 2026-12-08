@@ -84,6 +84,17 @@ internal class RssNetworkClient(
         url: String,
         etag: String? = null,
         lastModified: String? = null,
+    ): FeedFetchResult {
+        if (HackerNewsBestSource.handles(url)) {
+            return FeedFetchResult.Updated(hackerNewsBest.fetch(System.currentTimeMillis()), null, null)
+        }
+        return fetchHttpFeed(url, etag, lastModified)
+    }
+
+    private suspend fun fetchHttpFeed(
+        url: String,
+        etag: String?,
+        lastModified: String?,
     ): FeedFetchResult =
         withTimeoutOrNull(FEED_TIMEOUT_MS) {
             val response =
@@ -115,6 +126,9 @@ internal class RssNetworkClient(
     suspend fun discoverFeeds(rawInput: String): List<DiscoveredFeed> =
         withTimeoutOrNull(FEED_TIMEOUT_MS) {
             val candidateUrl = normalizeWebUrl(rawInput)
+            if (HackerNewsBestSource.handles(candidateUrl)) {
+                return@withTimeoutOrNull listOf(hackerNewsBestFeed())
+            }
             val response =
                 httpClient.getPublic(candidateUrl) {
                     header(HttpHeaders.Accept, "$FEED_ACCEPT_HEADER, text/html;q=0.8")
@@ -179,6 +193,42 @@ internal class RssNetworkClient(
             filterPublicFeeds(candidates, isSafeUrl)
         } ?: throw RssArticleTimeoutException()
 
+    /**
+     * Fetches one Hacker News or Lobsters discussion from the site itself and renders it as reader
+     * HTML. Throws [RssArticleExtractionException] for any other URL.
+     */
+    suspend fun fetchDiscussion(
+        url: String,
+        labels: DiscussionLabels,
+        nowMs: Long = System.currentTimeMillis(),
+    ): DiscussionDocument =
+        DiscussionFetcher { fetchText(it, MAX_DISCUSSION_BYTES, DISCUSSION_TIMEOUT_MS) }.fetch(url, labels, nowMs)
+
+    private val hackerNewsBest by lazy { HackerNewsBestSource({ fetchText(it, MAX_HN_API_BYTES, FEED_TIMEOUT_MS) }) }
+
+    private fun hackerNewsBestFeed(): DiscoveredFeed =
+        DiscoveredFeed(
+            url = HackerNewsBestSource.FEED_URL,
+            title = HackerNewsBestSource.FEED_TITLE,
+            siteUrl = HackerNewsBestSource.SITE_URL,
+            iconUrl = HackerNewsBestSource.ICON_URL,
+        )
+
+    /** One guarded GET (SSRF checks, privacy plugin, traffic log) returning the decoded body. */
+    private suspend fun fetchText(
+        url: String,
+        maxBytes: Int,
+        timeoutMs: Long,
+    ): String =
+        withTimeoutOrNull(timeoutMs) {
+            val response =
+                httpClient.getPublic(url) {
+                    header(HttpHeaders.Accept, TEXT_ACCEPT_HEADER)
+                }
+            if (!response.status.isSuccess()) throw ResponseException(response, "HTTP ${response.status.value}")
+            decodeBody(response, maxBytes = maxBytes)
+        } ?: throw RssArticleTimeoutException()
+
     suspend fun extractArticle(
         url: String,
         descriptionHtml: String? = null,
@@ -229,6 +279,10 @@ internal class RssNetworkClient(
         private const val ARTICLE_TIMEOUT_MS = 15_000L
         private const val MAX_FEED_BYTES = 5 * 1024 * 1024
         private const val MAX_ARTICLE_BYTES = 8 * 1024 * 1024
+        private const val MAX_DISCUSSION_BYTES = 4 * 1024 * 1024
+        private const val MAX_HN_API_BYTES = 256 * 1024
+        private const val DISCUSSION_TIMEOUT_MS = 20_000L
+        private const val TEXT_ACCEPT_HEADER = "application/json, text/html;q=0.9"
         private const val FEED_ACCEPT_HEADER =
             "application/rss+xml, application/atom+xml, application/feed+json, application/xml;q=0.9, text/xml;q=0.8"
 

@@ -185,6 +185,7 @@ internal fun NativeRssFeedList(
     var searchOpen by rememberSaveable(feedId, feedUrl) { mutableStateOf(false) }
     var searchQuery by rememberSaveable(feedId, feedUrl) { mutableStateOf("") }
     var pendingBookmark by remember { mutableStateOf<ExtractedSocialPost?>(null) }
+    var pendingBookmarkArticleId by remember { mutableStateOf<String?>(null) }
     var confirmMarkRead by remember { mutableStateOf(false) }
 
     val activeReactions =
@@ -312,9 +313,11 @@ internal fun NativeRssFeedList(
     }
 
     pendingBookmark?.let { post ->
+        val savedArticleId = pendingBookmarkArticleId
         SaveToBookmarkFolderSheet(
             post = post,
             onDismiss = { pendingBookmark = null },
+            onSaved = { savedArticleId?.let { id -> scope.launch { repo.recordSignal(id, RssSignalType.SAVED) } } },
         )
     }
 
@@ -669,8 +672,12 @@ internal fun NativeRssFeedList(
                             onLessLikeThis = {
                                 scope.launch { repo.toggleReaction(article.id, RssSignalType.LESS_LIKE_THIS) }
                             },
+                            onOpenDiscussion = { discussionUrl ->
+                                onOpenArticle(Route.Rss.Detail(url = discussionUrl, title = article.title))
+                                scope.launch { repo.recordSignal(article.id, RssSignalType.OPENED) }
+                            },
                             onBookmark = {
-                                scope.launch { repo.recordSignal(article.id, RssSignalType.SAVED) }
+                                pendingBookmarkArticleId = article.id
                                 pendingBookmark =
                                     ExtractedSocialPost(
                                         id = article.link,
@@ -682,6 +689,7 @@ internal fun NativeRssFeedList(
                                         sourceUrl = article.link,
                                         platformId = "rss",
                                         mediaUrls = listOfNotNull(article.imageUrl),
+                                        contentHtml = savedHtmlFor(article),
                                     )
                             },
                         )
@@ -753,6 +761,7 @@ private fun RssArticleCard(
     onMoreLikeThis: () -> Unit,
     onLessLikeThis: () -> Unit,
     onBookmark: () -> Unit,
+    onOpenDiscussion: (String) -> Unit,
     modifier: Modifier = Modifier,
     digestReason: String? = null,
     isExplorePick: Boolean = false,
@@ -762,6 +771,7 @@ private fun RssArticleCard(
     val savedStateDescription = stringResource(R.string.omni_scribe_saved)
     val readStateDescription = stringResource(R.string.rss_article_state_read)
     val unreadStateDescription = stringResource(R.string.rss_article_state_unread)
+    val depthMeta = remember(article) { cardDepthMeta(article) }
     val containerColor =
         if (article.isRead) {
             MaterialTheme.colorScheme.surfaceContainerLowest
@@ -824,6 +834,11 @@ private fun RssArticleCard(
                     )
                 }
             }
+
+            RssArticleDepthLine(
+                meta = depthMeta,
+                onOpenDiscussion = { depthMeta.discussionUrl?.let(onOpenDiscussion) },
+            )
 
             if (!digestReason.isNullOrBlank()) {
                 Surface(
@@ -902,6 +917,9 @@ private fun RssArticleCard(
                 horizontalArrangement = Arrangement.End,
             ) {
                 val inactiveTint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f)
+                depthMeta.discussionUrl?.let { discussionUrl ->
+                    RssDiscussionAction(articleTitle = article.title, onClick = { onOpenDiscussion(discussionUrl) })
+                }
                 RssCardAction(
                     icon = FontAwesomeIcons.Solid.ThumbsUp,
                     label = "More like this",

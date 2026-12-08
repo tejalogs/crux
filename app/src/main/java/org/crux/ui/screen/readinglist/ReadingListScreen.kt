@@ -332,7 +332,7 @@ internal fun ReadingListScreen(
             },
             onOpenSource = {
                 selectedItemForDetailId = null
-                openBookmarkSource(context, detailItem.sourceUrl, detailItem.platformId, onNavigate)
+                openBookmarkSource(context, detailItem.sourceUrl, detailItem.platformId, onNavigate, detailItem.title)
             },
         )
     }
@@ -774,7 +774,7 @@ internal fun ReadingListScreen(
                             folder = folder,
                             allFolders = folders,
                             onClick = { selectedItemForDetailId = item.id },
-                            onOpenSource = { openBookmarkSource(context, item.sourceUrl, item.platformId, onNavigate) },
+                            onOpenSource = { openBookmarkSource(context, item.sourceUrl, item.platformId, onNavigate, item.title) },
                             onMoveFolder = { targetFolderId ->
                                 scope.launch { repository.moveToFolder(item.id, targetFolderId) }
                             },
@@ -793,8 +793,13 @@ private fun openBookmarkSource(
     url: String,
     platformId: String,
     onNavigate: (Route) -> Unit,
+    title: String? = null,
 ) {
     if (url.isBlank()) return
+    rssReaderRouteFor(platformId, url, title)?.let { route ->
+        onNavigate(route)
+        return
+    }
     val cleaned = cleanOutgoingLink(url.trim())
     val host = runCatching { URI(cleaned).host?.lowercase() }.getOrNull()
     val normPlatform = platformId.lowercase().trim()
