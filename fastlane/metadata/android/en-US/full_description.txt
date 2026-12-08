@@ -13,14 +13,17 @@ Crux does not reimplement these services. Each site runs in its own isolated Web
 Important: the tweaks on logged-in sites are display-only. They change what you see on the page; they do not stop the site itself from seeing your activity. The sites you use are still proprietary services and still know who you are when you are signed in.
 
 <b>RSS reader</b>
-* Add feeds or import OPML, with bookmarks and a paged reader that remembers your position.
+* Add feeds by URL or from the curated list, or import and export OPML.
+* Best reads: Aeon, Quanta Magazine, Noema, Hacker News Best and Lobsters, one tap away.
+* A daily Digest ranked on your device that favours long reads and big discussions.
+* A paged reader that remembers your position. Saved articles keep a copy and open offline.
 * Share a feed link or OPML file from another app into Crux.
 
 <b>Writing help &amp; Summaries</b>
 * Smart replies, drafts, and article summaries run entirely on your device. No AI API keys or accounts required.
 * The AI model is downloaded from Hugging Face only when you choose to; Hugging Face sees that download. Your text never leaves the phone.
 
-No ads, no analytics, no crash reporting, no Crux server.
+No ads of its own, no analytics, no crash reporting, no Crux server.
 
 Crux is free and open-source software under the AGPL-3.0, built on Flare by DimensionDev. It is Android only.
 

@@ -27,4 +27,4 @@ Create `signing.properties` in the project root (`storeFile`, `storePassword`, `
 
 ## F-Droid
 
-`docs/fdroid/org.crux.social.yml` is a draft of the fdroiddata metadata file. Store listing text lives in `fastlane/metadata/android/en-US/`. Phone screenshots (`images/phoneScreenshots/`) still need to be captured on a device.
+`docs/fdroid/org.crux.social.yml` is a draft of the fdroiddata metadata file. Store listing text lives in `fastlane/metadata/android/en-US/`. Phone screenshots (`images/phoneScreenshots/`) are built from real captures by `docs/brand/store-shots/` (see its README).

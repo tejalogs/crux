@@ -28,7 +28,7 @@ Updated 28 Nov 2026. App ID `org.crux.social`, version 1.0.16 (versionCode 17), 
 - [x] Tagged and released **v1.0.0** with attached release APK
 - [x] Verified feed scrolling performance on phone (1.39% jank, 120 FPS)
 - [x] Verified Onboarding and Privacy counter screens on device
-- [x] 6 high-res phone screenshots captured in `fastlane/metadata/android/en-US/images/phoneScreenshots/`
+- [x] 8 phone screenshots (1080×1920, captioned) in `fastlane/metadata/android/en-US/images/phoneScreenshots/`, built by `docs/brand/store-shots/`
 - [x] All unit test suites passed
 - [x] Forked `fdroid/fdroiddata` to `tejalogs/fdroiddata`
 - [x] Created branch `org.crux.social` with `metadata/org.crux.social.yml`
@@ -58,7 +58,7 @@ Updated 28 Nov 2026. App ID `org.crux.social`, version 1.0.16 (versionCode 17), 
 4. Run a secret scan before pushing. Keep `signing.properties`, `local.properties` and keystores out of git.
 
 ### Step 2: Capture store screenshots (Claude, phone connected)
-- Take 4 to 6 PNGs at 1080×2340, saved as `fastlane/metadata/android/en-US/images/phoneScreenshots/1.png`, `2.png`, and so on.
+- Capture 1080×2340 PNGs into `docs/brand/store-shots/raw/`, then run `make.py` and `export.py` there. They write `phoneScreenshots/1.png` to `8.png` and the website images.
 - Suggested set:
   1. Home dock with the X tab
   2. Reddit tab

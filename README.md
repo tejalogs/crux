@@ -1,17 +1,16 @@
 <p align="center">
-  <img src="fastlane/metadata/android/en-US/images/icon.png" width="96" height="96" alt="Crux Logo" />
+  <img src="fastlane/metadata/android/en-US/images/icon.png" width="96" height="96" alt="Crux app icon" />
 </p>
 
-<h1 align="center">Crux</h1>
+<h1 align="center">Crux: private social tabs and an RSS reader for Android</h1>
 
 <p align="center">
-  <strong>Every feed you follow. One calm place.</strong><br>
-  A private Android app for Instagram, X (Twitter), Reddit, LinkedIn and Mastodon, each in its own sandboxed tab, plus a native RSS reader.<br>
-  Hide Reels, trends and promoted posts. No account, no ads, no Crux telemetry.
+  <strong>Crux is a free, open-source Android app that runs Instagram, X (Twitter), Reddit, LinkedIn and Mastodon in separate private tabs, with an RSS reader built in.</strong><br>
+  Hide Reels, trends and promoted posts. Strip tracking from links. No account, no ads of its own, no Crux telemetry.
 </p>
 
 <p align="center">
-  <a href="https://github.com/tejalogs/crux/releases/latest/download/app-release.apk"><img src="https://img.shields.io/badge/Download-APK-brightgreen?logo=android&logoColor=white" alt="Download the latest APK" /></a>
+  <a href="https://github.com/tejalogs/crux/releases/latest/download/app-release.apk"><img src="https://img.shields.io/badge/Download-APK-brightgreen?logo=android&logoColor=white" alt="Download the latest Crux APK" /></a>
   <a href="https://github.com/tejalogs/crux/releases/latest"><img src="https://img.shields.io/github/v/release/tejalogs/crux?color=7952b3&logo=github&logoColor=white&label=Release" alt="Latest release" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-AGPL%20v3-blue.svg" alt="License: AGPL v3" /></a>
   <img src="https://img.shields.io/badge/Platform-Android%208.0+-3DDC84?logo=android&logoColor=white" alt="Android 8.0+" />
@@ -19,59 +18,99 @@
 </p>
 
 <p align="center">
-  <a href="https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/tejalogs/crux"><img src="docs/brand/badge_obtainium.png" height="54" alt="Get it on Obtainium" /></a>
+  <a href="https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/tejalogs/crux"><img src="docs/brand/badge_obtainium.png" height="54" alt="Get Crux on Obtainium" /></a>
 </p>
 
 <p align="center"><sub>Crux is an independent project. It is not affiliated with or endorsed by Meta, X Corp., Reddit, LinkedIn or Mastodon.</sub></p>
 
----
-
-## 📱 Screenshots
-
-| Private Web Tabs | RSS Timeline | Distraction-Free Reader |
-|:---:|:---:|:---:|
-| <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/1.png" width="240" alt="Private Web Tabs" /> | <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/2.png" width="240" alt="Feeds and Timeline" /> | <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/3.png" width="240" alt="Paged Reader" /> |
-| **Privacy & Tweaks** | **On-Device AI** | **Customizable Interface** |
-| <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/4.png" width="240" alt="Privacy & Tweaks" /> | <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/5.png" width="240" alt="Smart Replies" /> | <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/6.png" width="240" alt="Navigation Drawer" /> |
-
----
-
-## ✨ Features
-
-- **🛡️ Separate Web Profiles**
-  Instagram, X, LinkedIn, Reddit and mastodon.social each get their own WebView profile when the device's WebView supports profiles, so one site's cookies, sessions, local storage and cache are not visible to another. On a WebView without profile support the sites fall back to one shared cookie jar inside Crux. Either way, every site sees the same IP address and device fingerprint, so sites and ad networks can still link your visits. You log in directly on each service's official website.
-- **🧘 Privacy & Focus Tweaks**
-  Page tweaks built into each tab. Most only hide things on screen; on Reddit they also remove the `inert`, `aria-hidden` and NSFW-blur attributes that lock the page. The injected scripts run in the page, so the site's own JavaScript can see them:
-  - Hide distracting feeds (Instagram Reels/Explore, X "Who to follow" & Trends, Reddit app-install banners, LinkedIn sponsored ads).
-  - Tap-to-play video, available in every tab and on by default for X, Reddit and LinkedIn.
-  - Per-site data purge button to wipe cookies and storage for any individual platform instantly.
-  - Optional Global Privacy Control (GPC) signal, off by default and only on sites set to Strict. It is the `navigator.globalPrivacyControl` JavaScript property, not a `Sec-GPC` request header.
-  - Automatic tracking parameter stripping (`utm_*`, `fbclid`, etc.) on links that leave a tab.
-  - Privacy Checkup: one tap opens the privacy settings each site offers (for example ad personalisation, off-site activity, AI training on X and LinkedIn, and download your data) in that site's tab. You change them on the site; Crux never acts inside your account.
-  - Optional Screenshot Protection (prevents capture and Android task switcher previews).
-- **📰 Native RSS & Paged Article Reader**
-  Full RSS/Atom reader built right alongside your social feeds:
-  - Add feeds individually or bulk import/export OPML collections.
-  - Chronological reading timeline with bookmarking support.
-  - Distraction-free, paged reader that remembers your exact reading spot across articles.
-- **🔒 On-Device AI**
-  Draft replies, rephrase thoughts, and summarize long posts with no API keys or cloud AI. Prompts run on your device and are not sent to an AI server. Downloading a model fetches it from Hugging Face, which sees your IP address and which model you chose. An old cloud AI setting from an earlier version is switched to on-device when Crux reads its settings, and its server address and key are never used.
-- **🚫 No Crux Telemetry & No Crux Server**
-  Crux has no accounts, telemetry, analytics, ad networks, or crash reporters of its own. Nothing is sent to the Crux developer. Crux asks the GitHub releases API whether a new version exists only if you turn update checks on, at setup or in Settings > About. Android Auto-Backup and device-to-device transfers are disabled, so web cookies and login tokens are not copied off the device by Android backup. The sites you open still run their own analytics inside their pages.
+<p align="center">
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/1.png" width="190" alt="All your feeds in one calm app: the Crux menu with Feeds, X, Instagram, LinkedIn, Reddit and Mastodon" />
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/2.png" width="190" alt="No promoted posts, no trends: Crux switches for X that hide promoted posts, Who to follow and trends" />
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/3.png" width="190" alt="Trackers blocked and links cleaned: the Crux privacy screen counting blocked trackers and removed link parameters" />
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/4.png" width="190" alt="Just the article, no ads or pop-ups: an EFF article in the Crux paged reader" />
+</p>
+<p align="center">
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/5.png" width="190" alt="Writing worth your time: the Best reads directory with Aeon Essays and Quanta Magazine" />
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/6.png" width="190" alt="Scroll less on purpose: Crux grayscale and paper tint settings" />
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/7.png" width="190" alt="AI that stays on your phone: the Crux on-device model settings" />
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/8.png" width="190" alt="No account, no ads, no telemetry: Crux is free and open source under AGPL-3.0" />
+</p>
 
 ---
 
-## 📥 Installation
+## What is Crux?
 
-Crux supports **Android 8.0 (API 26)** and newer.
+Crux puts the social sites you still use and the blogs and news you follow into one Android app. Each site opens its own mobile web page inside Crux, so you sign in on the real site and never hand Crux a password. Crux then adds what the sites leave out: switches to hide the distracting parts, a separate profile per site, cleaner links and a calm RSS reader.
 
-### Official Downloads
-Directly download the signed APK:
-👉 **[Download the latest Crux APK](https://github.com/tejalogs/crux/releases/latest/download/app-release.apk)** ([all releases](https://github.com/tejalogs/crux/releases))
+- **Sites:** Instagram, X (Twitter), Reddit, LinkedIn and Mastodon (mastodon.social).
+- **Reading:** RSS and Atom feeds, OPML import and export, a paged reader, offline saved articles, a Best reads directory and a Digest ranked on your phone.
+- **Privacy:** a separate WebView profile per site, tracking parameters stripped from links, known tracker hosts blocked in Strict mode, optional app lock and screenshot protection.
+- **Writing help:** optional AI that runs on the phone, with no account and no API key.
 
-To get updates automatically, add Crux to [Obtainium](https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/tejalogs/crux) (it watches this repo's GitHub releases). Crux can also check GitHub for new versions itself. That is off until you turn it on, at setup or in Settings > About.
+## What can Crux hide?
 
-Verify a download: every release ships a `SHA256SUMS` file and a GitHub build-provenance attestation, and the APK is signed with this certificate:
+Every switch is per site, and you can turn each one on or off.
+
+| Site | What you can hide |
+|---|---|
+| Instagram | Reels tab and suggested reels, ads and sponsored posts, the Explore grid, suggested posts and people, Stories tray, Meta AI prompts, "use the app" prompts, video posts in the feed |
+| X (Twitter) | Promoted posts, "Who to follow", trends and "What's happening", Grok and Premium upsells, Spaces bar, "Discover more" under posts, the "For you" tab, video posts, "use the app" prompts |
+| Reddit | Promoted posts, app and login nags, recommended posts, Reddit Answers and AI summaries, "Trending Today" |
+| LinkedIn | Promoted posts, suggested and celebration posts, Premium upsells, LinkedIn News, AI assistants, Games and job promos, "use the app" prompts |
+| Mastodon | Trending hashtags and news |
+
+Across all sites you can also hide like, repost and reply counts where the page allows it, and set video to play only when you tap it.
+
+These switches hide things on your screen. Set a site to **Strict** and Crux also refuses requests to known tracker and ad hosts; Reddit and Mastodon start in Strict. The site still serves its page and can see that the switches ran.
+
+## How does Crux keep each site separate?
+
+On a current Android System WebView, Instagram, X, Reddit, LinkedIn and Mastodon each get their own WebView profile. One site's cookies, sessions, local storage and cache are not visible to another site, or to the RSS reader. A per-site button wipes one site's data without touching the others.
+
+Links you open out of a tab lose tracking parameters such as `utm_*` and `fbclid`. Android backup is turned off, so cookies and login tokens are not copied off the phone. An optional app lock asks for your fingerprint, face or screen lock.
+
+## What Crux cannot do
+
+- **Signed-in sites still see you.** While you are signed in, a site sees your IP address, your device and everything you do on it. Crux cannot stop a site's own tracking or the ads it counts.
+- **Older WebViews share cookies.** If your phone's WebView does not support profiles, all sites share one cookie store inside Crux. Crux tells you at setup. Updating Android System WebView fixes it.
+- **The tweaks are visible to the site.** They are scripts injected into the page, so the site's own JavaScript can see them.
+- **Mastodon means mastodon.social.** Other Mastodon servers are not supported yet.
+
+Read the details in [docs/PRIVACY.md](docs/PRIVACY.md).
+
+## How does the RSS reader work?
+
+- Add a feed by URL, pick from the curated list, or import an OPML file. Export your feeds as OPML at any time.
+- **Best reads** is a ready-made list of long-form sources: Aeon, Quanta Magazine, Noema, Hacker News Best (150+ points, filtered on your phone), Lobsters top of the week and more.
+- **The Digest** picks a handful of articles each day. It is ranked on your phone, favours long reads and big discussions, and learns from your thumbs up and down. Nothing about what you read leaves the device.
+- **The paged reader** turns pages like a book, remembers your place, and has a sepia paper mode. For Hacker News and Lobsters posts, "Discussion" opens the comments in the same reader.
+- **Saved articles** keep a copy, so they open offline.
+
+## Does the AI send my text anywhere?
+
+No. Smart replies and summaries run on your phone with an open-weights model (LiteRT). There are no AI accounts or API keys, and prompts are not sent to an AI server. When you download a model, it comes from Hugging Face, which sees your IP address and which model you chose. Crux has no translation feature and no cloud AI.
+
+## What does Crux send over the network?
+
+Only what you ask for: the sites and feeds you open, straight from your phone. Crux has no server, no account system, no analytics, no ad networks and no crash reporter, and nothing is sent to its developer. Two things are opt-in: update checks against GitHub releases, and model downloads from Hugging Face.
+
+## Is Crux a Nora alternative?
+
+They overlap. [Nora](https://github.com/nonbili/Nora) covers more networks (including Facebook and Threads) and is on Google Play and F-Droid. Crux covers five sites and adds a full RSS reader, a separate profile per site and on-device AI. Pick Crux if you want your social sites and your reading in one app; pick Nora if you need more networks or an app-store install.
+
+## How do I install Crux on Android?
+
+Crux runs on **Android 8.0 (API 26)** and newer. The APK is about 19 MB.
+
+1. **[Download the latest Crux APK](https://github.com/tejalogs/crux/releases/latest/download/app-release.apk)** from GitHub ([all releases](https://github.com/tejalogs/crux/releases)).
+2. Allow your browser or files app to install it when Android asks.
+3. Pick your sites at setup and sign in on each site's own page.
+
+**Automatic updates:** add Crux to [Obtainium](https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/tejalogs/crux), which watches this repo's releases. Crux can also check GitHub for new versions itself. That is off until you turn it on, at setup or in Settings > About.
+
+Crux is not on Google Play or F-Droid yet. An F-Droid request is planned for February 2027, when the project meets F-Droid's three-month rule.
+
+**Verify a download:** every release ships a `SHA256SUMS` file and a GitHub build-provenance attestation, and the APK is signed with this certificate:
 `SHA-256 57:2E:CC:66:D3:0C:C3:56:F7:AF:0A:BE:5B:9B:D9:18:3E:F4:17:B4:1E:D1:9B:18:AF:7D:E6:9F:4D:98:1C:7C`
 
 ```bash
@@ -79,55 +118,60 @@ apksigner verify --print-certs app-release.apk
 gh attestation verify app-release.apk -R tejalogs/crux
 ```
 
-You can also visit the web showcase at **[tejalogs.github.io/crux](https://tejalogs.github.io/crux/)**.
+The website is at **[tejalogs.github.io/crux](https://tejalogs.github.io/crux/)**.
 
----
+## Frequently asked questions
 
-## 🔒 Privacy & Architecture
+### Is Crux an official Instagram, X or Reddit app?
+No. Crux shows each site's own mobile web page in a private tab. It is independent and not affiliated with or endorsed by Meta, X Corp., Reddit, LinkedIn or Mastodon.
 
-For full details, read [docs/PRIVACY.md](docs/PRIVACY.md). Key architecture guarantees:
+### Can Crux hide Reels on Instagram?
+Yes. Turn on "Hide Reels tab, links and Suggested reels" in Instagram's switches. You can also hide video and Reel posts in the feed and the Explore grid.
 
-1. **No Password Storage**: Crux never requests or intercepts your credentials. You log in on the real web page of each service.
-2. **Profile Isolation**: Uses Android WebView multi-profile APIs, where the device's WebView supports them, to keep each site's cookies and cache separate. Without that support the sites share one cookie jar inside Crux. Shared IP address and device fingerprint can still link visits across sites.
-3. **No Central Server**: Crux operates purely client-side; there is no backend server collecting user profiles or analytics. The app contacts GitHub only if you turn on update checks, and Hugging Face only when you download an AI model, as described in [docs/PRIVACY.md](docs/PRIVACY.md).
-4. **Local AI**: Smart replies and summaries run on the device. Crux has no translation feature and no cloud AI.
-5. **Limits**: inside a signed-in site, Crux cannot stop the site's own tracking of what you view, tap and search, or the ads it serves and counts. See "What Crux cannot protect" in [docs/PRIVACY.md](docs/PRIVACY.md).
+### Does Crux make Instagram or X ad-free?
+Not completely. Crux hides promoted and sponsored posts on screen, and Crux itself shows no ads. Signed in, the site still serves and counts its ads and sees what you do.
 
----
+### Does Crux store my password?
+No. You sign in on each site's real login page inside its own tab. Crux never asks for or reads your password.
 
-## 🛠️ Building from Source
+### Can I use Crux without signing in?
+Yes. Every site opens signed out, and the RSS reader needs no account at all.
 
-### Prerequisites
-- JDK 17+
-- Android SDK (API 34+)
+### Can I import my feeds from another RSS reader?
+Yes. Export OPML from your old reader and import it in Crux. You can export your Crux feeds as OPML too.
 
-### Commands
+### Is Crux on Google Play or F-Droid?
+Not yet. Install the APK from GitHub Releases or through Obtainium.
+
+### Does Crux work on degoogled phones?
+It needs a WebView (Android System WebView or a fork of it) and no Google account or Play Services. The optional AI model downloads from Hugging Face.
+
+### Was Crux built with AI?
+Yes. Crux was built with a lot of help from Claude, and many commits say so. The maintainer reviews and maintains the code, and every release is built and signed in GitHub Actions.
+
+## Building from source
+
+Prerequisites: JDK 17+ and the Android SDK (API 34+).
 
 ```bash
-# Assemble debug APK
+# Debug APK, the one to install for testing
 ./gradlew :app:assembleDebug
 
-# Assemble release APK
+# Release APK (unsigned unless signing.properties is set up)
 ./gradlew :app:assembleRelease
 
-# Run all unit tests
+# Unit tests
 ./gradlew :app:testDebugUnitTest
 ```
 
-Binary outputs:
-- Release APK: `app/build/outputs/apk/release/app-release.apk` (`app-release-unsigned.apk`, which will not install, unless `signing.properties` is set up)
-- Debug APK: `app/build/outputs/apk/debug/app-debug.apk`, the one to install for testing
+Outputs: `app/build/outputs/apk/debug/app-debug.apk` and `app/build/outputs/apk/release/app-release.apk` (`app-release-unsigned.apk` without signing set up, which will not install).
 
----
+## Contributing
 
-## 🤝 Contributing
+Contributions are welcome. Please read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request, and [SECURITY.md](SECURITY.md) to report a vulnerability privately.
 
-Contributions are welcome! Please review [CONTRIBUTING.md](CONTRIBUTING.md) for code style, branch guidelines, and testing requirements before opening a PR.
+## License and acknowledgments
 
----
+Crux is free and open-source software under the **[GNU Affero General Public License v3.0](LICENSE)**.
 
-## 📜 License & Acknowledgments
-
-Crux is free and open-source software licensed under the **[GNU Affero General Public License v3.0](LICENSE)**.
-
-Crux is built upon [Flare](https://github.com/DimensionDev/Flare) by DimensionDev, also licensed under AGPL-3.0. We are deeply grateful to DimensionDev and the open-source community for their foundational work.
+Crux is built on [Flare](https://github.com/DimensionDev/Flare) by DimensionDev, also licensed under AGPL-3.0. Thank you to DimensionDev and the open-source community for that foundation.

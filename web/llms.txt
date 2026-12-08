@@ -1,0 +1,24 @@
+# Crux
+
+> Crux is a free, open-source (AGPL-3.0) Android app that runs Instagram, X (Twitter), Reddit, LinkedIn and Mastodon (mastodon.social) in separate private WebView tabs, with a native RSS reader built in. It hides Reels, trends and promoted posts, strips tracking parameters from links, and has no account, no Crux server and no Crux telemetry.
+
+## Key facts
+
+- Platform: Android 8.0 (API 26) or later. APK about 18.7 MB.
+- Install: GitHub Releases (https://github.com/tejalogs/crux/releases/latest) or Obtainium. Not on Google Play or F-Droid yet.
+- License: GNU AGPL-3.0. Built on Flare by DimensionDev. Built with AI help (Claude); maintained by tejalogs.
+- Separate profiles: each site gets its own WebView profile (cookies, storage, cache) on current Android System WebView. On older WebViews all sites share one cookie store inside Crux.
+- Hiding: per-site switches hide Reels, Explore, Stories, ads and sponsored posts (Instagram); promoted posts, Who to follow, trends, Grok and Premium upsells, the For you tab (X); promoted and recommended posts, app nags, Reddit Answers (Reddit); promoted and suggested posts, Premium upsells, News, Games (LinkedIn); trending hashtags and news (Mastodon). Like and repost counts can be hidden too.
+- Tracking: utm_*, fbclid and similar parameters are removed from links. In Strict mode (default for Reddit and Mastodon) requests to known tracker and ad hosts are refused.
+- RSS: RSS and Atom, OPML import and export, paged reader, offline saved articles, Best reads directory (Aeon, Quanta Magazine, Noema, Hacker News Best, Lobsters), and a daily Digest ranked on the phone.
+- AI: optional on-device models (LiteRT) for reply drafts and summaries. No AI account or API key. Model downloads come from Hugging Face.
+- Network: only the sites and feeds you open. Update checks against GitHub are opt-in. No analytics, ad networks or crash reporters.
+- Limits: signed-in sites still see your IP address and activity; Crux cannot make a site ad-free or stop its own tracking. The page tweaks are scripts the site can detect.
+- Not affiliated with or endorsed by Meta, X Corp., Reddit, LinkedIn or Mastodon.
+
+## Links
+
+- Source and README: https://github.com/tejalogs/crux
+- Privacy notes: https://github.com/tejalogs/crux/blob/main/docs/PRIVACY.md
+- Releases and checksums: https://github.com/tejalogs/crux/releases
+- Website: https://tejalogs.github.io/crux/

@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Crux: Private Social Media and RSS Reader for Android</title>
-  <meta name="description" content="Crux puts X, Instagram, LinkedIn, Reddit and Mastodon in separate private tabs, next to a real RSS reader. Hide Reels and promoted posts. Free, open source, no tracking.">
+  <meta name="description" content="Free, open-source Android app: Instagram, X, Reddit, LinkedIn and Mastodon in separate private tabs, plus an RSS reader. Hide Reels and promoted posts.">
   <link rel="canonical" href="https://tejalogs.github.io/crux/">
   <meta name="robots" content="index, follow, max-image-preview:large">
   <meta name="theme-color" content="#0f1115" media="(prefers-color-scheme: dark)">
@@ -16,54 +16,78 @@
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Crux">
   <meta property="og:title" content="Crux: every feed you follow, one calm place">
-  <meta property="og:description" content="Private, separate tabs for X, Instagram, LinkedIn, Reddit and Mastodon, plus a real RSS reader. Free and open source for Android.">
+  <meta property="og:description" content="Instagram, X, Reddit, LinkedIn and Mastodon in separate private tabs, plus an RSS reader. Hide Reels and promoted posts. Free and open source for Android.">
   <meta property="og:url" content="https://tejalogs.github.io/crux/">
   <meta property="og:image" content="https://tejalogs.github.io/crux/images/og-card.jpg">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
-  <meta property="og:image:alt" content="Crux on an Android phone, showing an X feed and the paged article reader">
+  <meta property="og:image:alt" content="Crux for Android: the menu of sites and the paged article reader, with the line All your feeds. One calm app.">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="Crux: every feed you follow, one calm place">
-  <meta name="twitter:description" content="Private, separate tabs for X, Instagram, LinkedIn, Reddit and Mastodon, plus a real RSS reader. Free and open source for Android.">
+  <meta name="twitter:description" content="Instagram, X, Reddit, LinkedIn and Mastodon in separate private tabs, plus an RSS reader. Hide Reels and promoted posts. Free and open source for Android.">
   <meta name="twitter:image" content="https://tejalogs.github.io/crux/images/og-card.jpg">
 
-  <link rel="preload" as="image" href="images/shot-1.webp" type="image/webp" fetchpriority="high">
+  <link rel="preload" as="image" href="images/screen-drawer.webp" type="image/webp" fetchpriority="high">
 
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
     "@graph": [
       {
+        "@type": "WebSite",
+        "@id": "https://tejalogs.github.io/crux/#site",
+        "name": "Crux",
+        "url": "https://tejalogs.github.io/crux/",
+        "inLanguage": "en"
+      },
+      {
         "@type": "SoftwareApplication",
         "@id": "https://tejalogs.github.io/crux/#app",
         "name": "Crux",
-        "description": "Private, separate web tabs for X, Instagram, LinkedIn, Reddit and Mastodon, plus a native RSS reader with a paged reader and optional on-device AI. No accounts, no Crux servers, no tracking.",
+        "alternateName": "Crux for Android",
+        "description": "Crux is a free, open-source Android app that runs Instagram, X, Reddit, LinkedIn and Mastodon in separate private WebView tabs, with a native RSS reader, Best reads, an on-device Digest and optional on-device AI. No account, no Crux servers, no Crux telemetry.",
         "applicationCategory": "SocialNetworkingApplication",
-        "applicationSubCategory": "RSS reader",
         "operatingSystem": "Android 8.0 or later",
         "softwareVersion": "2.0.15",
-        "fileSize": "19 MB",
+        "fileSize": "18.7 MB",
         "downloadUrl": "https://github.com/tejalogs/crux/releases/latest/download/app-release.apk",
         "installUrl": "https://github.com/tejalogs/crux/releases/latest",
         "url": "https://tejalogs.github.io/crux/",
         "image": "https://tejalogs.github.io/crux/images/icon.png",
         "screenshot": [
-          "https://tejalogs.github.io/crux/images/shot-1.webp",
-          "https://tejalogs.github.io/crux/images/shot-4.webp",
-          "https://tejalogs.github.io/crux/images/shot-5.webp"
+          "https://tejalogs.github.io/crux/images/story-1.webp",
+          "https://tejalogs.github.io/crux/images/story-2.webp",
+          "https://tejalogs.github.io/crux/images/story-3.webp",
+          "https://tejalogs.github.io/crux/images/story-4.webp"
         ],
         "license": "https://www.gnu.org/licenses/agpl-3.0.html",
         "isAccessibleForFree": true,
-        "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
-        "author": { "@type": "Person", "name": "tejalogs", "url": "https://github.com/tejalogs" },
+        "offers": {
+          "@type": "Offer",
+          "price": "0",
+          "priceCurrency": "USD"
+        },
+        "author": {
+          "@type": "Person",
+          "name": "tejalogs",
+          "url": "https://github.com/tejalogs"
+        },
         "codeRepository": "https://github.com/tejalogs/crux",
+        "sameAs": [
+          "https://github.com/tejalogs/crux"
+        ],
+        "isBasedOn": "https://github.com/DimensionDev/Flare",
+        "keywords": "private social media app, hide Reels, Instagram without the app, X Twitter in a private tab, RSS reader Android, OPML, open source, on-device AI",
         "featureList": [
-          "Separate private tabs for X, Instagram, LinkedIn, Reddit and Mastodon",
-          "Hide Reels, promoted posts, suggestions and app prompts",
-          "Native RSS reader with OPML import and a paged reader",
-          "Unread counts on each site's tab, with no notifications",
+          "Separate private WebView tabs for Instagram, X, Reddit, LinkedIn and Mastodon",
+          "Hide Reels, promoted and sponsored posts, trends, suggestions and app prompts",
+          "Tracking parameters such as utm and fbclid stripped from links; tracker hosts blocked in Strict mode",
+          "Native RSS and Atom reader with OPML import and export and a paged reader",
+          "Best reads directory: Aeon, Quanta, Noema, Hacker News Best and Lobsters",
+          "Daily Digest ranked on the phone, favouring long reads",
+          "Saved articles open offline",
           "Optional on-device AI for reply drafts and summaries",
-          "No accounts, no Crux servers, no analytics"
+          "No account, no Crux servers, no analytics"
         ]
       },
       {
@@ -73,37 +97,98 @@
           {
             "@type": "Question",
             "name": "Is Crux free?",
-            "acceptedAnswer": { "@type": "Answer", "text": "Yes. Crux is free and open source under the GNU AGPL-3.0. It has no ads, no paid tier and no account." }
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Yes. Crux is free and open source under the GNU AGPL-3.0. It has no ads of its own, no paid tier and no account."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Can Crux hide Reels on Instagram?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Yes. Instagram's switches hide the Reels tab, Reel links and suggested reels, and can also hide video and Reel posts in the feed and the Explore grid. They hide things on your screen; Instagram still sees what you do while you are signed in."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Does Crux make Instagram or X ad-free?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Not completely. Crux hides promoted and sponsored posts on screen, and Crux itself shows no ads. Signed in, the site still serves and counts its ads and sees what you do."
+            }
           },
           {
             "@type": "Question",
             "name": "Does Crux see or store my passwords?",
-            "acceptedAnswer": { "@type": "Answer", "text": "No. You sign in on each site's own page inside its tab. Crux never stores your password. The site's sign-in session stays in that tab's storage on your phone." }
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "No. You sign in on each site's own page inside its tab. Crux never stores your password. The site's sign-in session stays in that tab's storage on your phone."
+            }
           },
           {
             "@type": "Question",
             "name": "Are the sites really kept apart?",
-            "acceptedAnswer": { "@type": "Answer", "text": "Each site gets its own WebView profile, with its own cookies and storage, on phones whose Android System WebView supports profiles (current versions do). On an older WebView, all sites share one Crux cookie jar, which is still separate from your browser." }
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Each site gets its own WebView profile, with its own cookies and storage, on phones whose Android System WebView supports profiles (current versions do). On an older WebView, all sites share one Crux cookie jar, which is still separate from your browser."
+            }
           },
           {
             "@type": "Question",
             "name": "Will Crux post, like or follow for me?",
-            "acceptedAnswer": { "@type": "Answer", "text": "No. Crux shows each site's own mobile web page and only hides things on your screen. It never likes, follows, posts or scrapes on its own. Every action is your tap." }
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "No. Crux shows each site's own mobile web page and only hides things on your screen. It never likes, follows, posts or scrapes on its own. Every action is your tap."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Can I import my feeds from another RSS reader?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Yes. Import an OPML file from your old reader, add feeds by URL, or pick from the curated list, including Best reads. You can export your Crux feeds as OPML at any time."
+            }
           },
           {
             "@type": "Question",
             "name": "What does Crux send over the network?",
-            "acceptedAnswer": { "@type": "Answer", "text": "Only what you ask for: the sites you open and the feeds you follow. It checks GitHub for app updates only if you turn that on, and downloads an AI model from Hugging Face only if you choose one. There are no Crux servers and no analytics." }
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Only what you ask for: the sites you open and the feeds you follow. It checks GitHub for app updates only if you turn that on, and downloads an AI model from Hugging Face only if you choose one. There are no Crux servers and no analytics."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Is Crux a Nora alternative?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "They overlap. Nora covers more networks, including Facebook and Threads, and is on Google Play and F-Droid. Crux covers five sites and adds a full RSS reader, a separate profile per site and on-device AI."
+            }
           },
           {
             "@type": "Question",
             "name": "Is Crux on Google Play or F-Droid?",
-            "acceptedAnswer": { "@type": "Answer", "text": "Not yet. Crux is published on GitHub Releases. You can let the app check GitHub for new versions and install them for you, or add it to Obtainium to get updates from the same releases." }
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Not yet. Crux is published on GitHub Releases. You can let the app check GitHub for new versions and install them for you, or add it to Obtainium to get updates from the same releases."
+            }
           },
           {
             "@type": "Question",
             "name": "How do I check that the APK is genuine?",
-            "acceptedAnswer": { "@type": "Answer", "text": "Every release has a SHA256SUMS file. The APK is signed with the Crux key, whose certificate SHA-256 is 572ecc66d30cc356f7af0abe5b9bd9183ef417b41ed19b18af7de69f4d981c7c. Check it with apksigner verify --print-certs app-release.apk." }
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Every release has a SHA256SUMS file. The APK is signed with the Crux key, whose certificate SHA-256 is 572ecc66d30cc356f7af0abe5b9bd9183ef417b41ed19b18af7de69f4d981c7c. Check it with apksigner verify --print-certs app-release.apk."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Was Crux built with AI?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Yes. Crux was built with a lot of help from Claude, and many commits say so. The maintainer reviews and maintains the code, and every release is built and signed in GitHub Actions."
+            }
           }
         ]
       }
@@ -266,7 +351,7 @@
       margin-top: 8px; scrollbar-width: thin;
     }
     .gallery figure { margin: 0; scroll-snap-align: start; }
-    .gallery img { border-radius: 22px; border: 1px solid var(--line); aspect-ratio: 720 / 1504; object-fit: cover; background: var(--surface); }
+    .gallery img { border-radius: 22px; border: 1px solid var(--line); aspect-ratio: 720 / 1280; object-fit: cover; background: var(--surface); }
     .gallery figcaption { font-size: 0.92rem; color: var(--muted); margin-top: 12px; padding-left: 4px; }
 
     /* Install */
@@ -384,7 +469,7 @@
       <div class="wrap">
         <div>
           <h1 id="hero-title" class="rise">Every feed you follow. <span>One calm place.</span></h1>
-          <p class="lede rise rise-2">Separate private tabs for X, Instagram, LinkedIn, Reddit and Mastodon, plus a real RSS reader. Free and open source.</p>
+          <p class="lede rise rise-2">Crux is a free, open-source Android app that runs Instagram, X, Reddit, LinkedIn and Mastodon in separate private tabs, with an RSS reader built in. Hide Reels and promoted posts, and strip tracking from links.</p>
           <div class="cta rise rise-3">
             <a class="btn btn-primary" href="https://github.com/tejalogs/crux/releases/latest/download/app-release.apk">Download APK</a>
             <a class="btn btn-ghost" href="https://github.com/tejalogs/crux">Source code</a>
@@ -392,10 +477,10 @@
         </div>
         <div class="stage">
           <div class="phone phone-back">
-            <img src="images/shot-4.webp" width="720" height="1504" alt="The Crux paged reader showing an article about Commodore designer Ira Velinsky">
+            <img src="images/screen-reader.webp" width="720" height="1504" alt="The Crux paged reader in sepia, showing an Electronic Frontier Foundation article">
           </div>
           <div class="phone phone-front">
-            <img src="images/shot-1.webp" width="720" height="1504" fetchpriority="high" alt="The X tab inside Crux, with the Crux dock of sites along the bottom">
+            <img src="images/screen-drawer.webp" width="720" height="1504" fetchpriority="high" alt="The Crux menu listing Feeds, X, Instagram, LinkedIn, Reddit and Mastodon">
           </div>
         </div>
       </div>
@@ -409,21 +494,21 @@
         <div class="bento">
           <article class="tile t-tweak reveal">
             <h3>Hide what pulls you in</h3>
-            <p>Turn off Reels, the For you tab, promoted posts, "Who to follow" and "use the app" prompts, site by site. Hide like and repost counts too.</p>
-            <div class="crop"><img src="images/shot-5.webp" width="720" height="1504" loading="lazy" decoding="async" alt="Crux site protection settings for X, with switches to hide promoted posts, Who to follow, trends and Premium upsells"></div>
+            <p>Turn off Reels, the For you tab, promoted and sponsored posts, trends, "Who to follow" and "use the app" prompts, site by site. Hide like and repost counts too.</p>
+            <div class="crop"><img src="images/screen-x-tweaks.webp" width="720" height="1504" loading="lazy" decoding="async" alt="Crux switches for X that hide promoted posts, Who to follow, trends, Grok and Premium upsells"></div>
           </article>
 
           <article class="tile t-read reveal">
             <div class="copy">
-              <h3>A reader that pages like a book</h3>
-              <p>Follow blogs and news by RSS, import OPML, and read full articles one page at a time. Crux remembers where you stopped.</p>
+              <h3>Writing worth your time</h3>
+              <p>Follow blogs and news by RSS, import OPML, or start from Best reads: Aeon, Quanta, Noema, Hacker News Best and Lobsters. The Digest picks long reads on your phone, and the reader pages like a book.</p>
             </div>
-            <div class="crop"><img src="images/shot-3.webp" width="720" height="1504" loading="lazy" decoding="async" alt="The Crux feeds list with Hacker News and Austin Kleon posts, newest first"></div>
+            <div class="crop"><img src="images/screen-bestreads.webp" width="720" height="1504" loading="lazy" decoding="async" style="object-position: 0 58%" alt="The Crux Best reads directory listing Aeon Essays, Quanta Magazine and Hacker News Best"></div>
           </article>
 
           <article class="tile t-apart reveal">
             <h3>Each site in its own box</h3>
-            <p>Every site keeps its own cookies and storage, so one can't follow you into another. Your logins stay on this phone.</p>
+            <p>Every site keeps its own cookies and storage, so one can't follow you into another. Links you open lose their tracking tags, and your logins stay on this phone.</p>
             <div class="sites" aria-label="Supported sites">
               <span>X</span><span>Instagram</span><span>LinkedIn</span><span>Reddit</span><span>Mastodon</span><span>RSS</span>
             </div>
@@ -436,7 +521,7 @@
 
           <article class="tile t-ai reveal">
             <h3>AI that never leaves your phone</h3>
-            <p>Optional reply drafts, rewrites and article summaries run on your phone with a model you download once. Nothing you write is sent anywhere.</p>
+            <p>Optional reply drafts, rewrites and article summaries run on your phone with a model you download once. No AI account or API key, and nothing you write is sent anywhere.</p>
           </article>
         </div>
       </div>
@@ -456,7 +541,7 @@
             <ul>
               <li><strong>No account.</strong> There is nothing to sign up for.</li>
               <li><strong>No Crux servers.</strong> Nothing passes through us.</li>
-              <li><strong>No ads or analytics.</strong> No crash reporters either.</li>
+              <li><strong>No ads or analytics of its own.</strong> No crash reporters either.</li>
               <li><strong>No passwords stored.</strong> You sign in on each site's own page.</li>
               <li><strong>No acting for you.</strong> Crux never likes, follows or posts.</li>
               <li><strong>No cloud backup.</strong> Android backup is off, so sessions stay on the phone.</li>
@@ -476,16 +561,18 @@
 
     <section aria-labelledby="gallery-title">
       <div class="wrap gallery-head">
-        <h2 id="gallery-title" class="reveal">See it on a phone</h2>
-        <p class="sub reveal">Real screenshots from an Android phone.</p>
+        <h2 id="gallery-title" class="reveal">What you get, in eight screens</h2>
+        <p class="sub reveal">Real screens from Crux 2.0.15 on an Android phone.</p>
       </div>
       <div class="gallery" tabindex="0" aria-label="Screenshots, scroll sideways">
-        <figure><img src="images/shot-1.webp" width="720" height="1504" loading="lazy" decoding="async" alt="X feed inside Crux"><figcaption>X, in its own tab</figcaption></figure>
-        <figure><img src="images/shot-2.webp" width="720" height="1504" loading="lazy" decoding="async" alt="Reddit feed inside Crux, signed out"><figcaption>Reddit, without the app nags</figcaption></figure>
-        <figure><img src="images/shot-3.webp" width="720" height="1504" loading="lazy" decoding="async" alt="RSS feed list in Crux"><figcaption>Your feeds, newest first</figcaption></figure>
-        <figure><img src="images/shot-4.webp" width="720" height="1504" loading="lazy" decoding="async" alt="Paged article reader in Crux"><figcaption>The paged reader</figcaption></figure>
-        <figure><img src="images/shot-5.webp" width="720" height="1504" loading="lazy" decoding="async" alt="Per-site protection and focus settings in Crux"><figcaption>Per-site focus settings</figcaption></figure>
-        <figure><img src="images/shot-6.webp" width="720" height="1504" loading="lazy" decoding="async" alt="Crux welcome screen where you pick your sites"><figcaption>Pick your sites at setup</figcaption></figure>
+        <figure><img src="images/story-1.webp" width="720" height="1280" loading="lazy" decoding="async" alt="All your feeds in one calm app: the Crux menu with Feeds, X, Instagram, LinkedIn, Reddit and Mastodon"><figcaption>All your feeds. One calm app.</figcaption></figure>
+        <figure><img src="images/story-2.webp" width="720" height="1280" loading="lazy" decoding="async" alt="Crux switches for X that hide promoted posts, Who to follow and trends"><figcaption>No promoted posts. No trends.</figcaption></figure>
+        <figure><img src="images/story-3.webp" width="720" height="1280" loading="lazy" decoding="async" alt="The Crux privacy screen counting blocked trackers and removed link parameters"><figcaption>Trackers blocked. Links cleaned.</figcaption></figure>
+        <figure><img src="images/story-4.webp" width="720" height="1280" loading="lazy" decoding="async" alt="An EFF article in the Crux paged reader"><figcaption>Just the article. No ads, no pop-ups.</figcaption></figure>
+        <figure><img src="images/story-5.webp" width="720" height="1280" loading="lazy" decoding="async" alt="The Best reads directory with Aeon Essays and Quanta Magazine"><figcaption>Writing worth your time.</figcaption></figure>
+        <figure><img src="images/story-6.webp" width="720" height="1280" loading="lazy" decoding="async" alt="Crux grayscale and paper tint settings"><figcaption>Scroll less, on purpose.</figcaption></figure>
+        <figure><img src="images/story-7.webp" width="720" height="1280" loading="lazy" decoding="async" alt="The Crux on-device AI model settings"><figcaption>AI that stays on your phone.</figcaption></figure>
+        <figure><img src="images/story-8.webp" width="720" height="1280" loading="lazy" decoding="async" alt="Crux is free and open source under AGPL-3.0, with no account, no servers and no telemetry"><figcaption>No account. No ads. No telemetry.</figcaption></figure>
       </div>
     </section>
 
@@ -521,7 +608,15 @@
         <h2 id="faq-title" class="reveal">Questions</h2>
         <details>
           <summary>Is Crux free?</summary>
-          <p>Yes. Crux is free and open source under the GNU AGPL-3.0. It has no ads, no paid tier and no account.</p>
+          <p>Yes. Crux is free and open source under the GNU AGPL-3.0. It has no ads of its own, no paid tier and no account.</p>
+        </details>
+        <details>
+          <summary>Can Crux hide Reels on Instagram?</summary>
+          <p>Yes. Instagram's switches hide the Reels tab, Reel links and suggested reels, and can also hide video and Reel posts in the feed and the Explore grid. They hide things on your screen; Instagram still sees what you do while you are signed in.</p>
+        </details>
+        <details>
+          <summary>Does Crux make Instagram or X ad-free?</summary>
+          <p>Not completely. Crux hides promoted and sponsored posts on screen, and Crux itself shows no ads. Signed in, the site still serves and counts its ads and sees what you do.</p>
         </details>
         <details>
           <summary>Does Crux see or store my passwords?</summary>
@@ -536,8 +631,16 @@
           <p>No. Crux shows each site's own mobile web page and only hides things on your screen. It never likes, follows, posts or scrapes on its own. Every action is your tap.</p>
         </details>
         <details>
+          <summary>Can I import my feeds from another RSS reader?</summary>
+          <p>Yes. Import an OPML file from your old reader, add feeds by URL, or pick from the curated list, including Best reads. You can export your Crux feeds as OPML at any time.</p>
+        </details>
+        <details>
           <summary>What does Crux send over the network?</summary>
           <p>Only what you ask for: the sites you open and the feeds you follow. It checks GitHub for app updates only if you turn that on, and downloads an AI model from Hugging Face only if you choose one. There are no Crux servers and no analytics.</p>
+        </details>
+        <details>
+          <summary>Is Crux a Nora alternative?</summary>
+          <p>They overlap. Nora covers more networks, including Facebook and Threads, and is on Google Play and F-Droid. Crux covers five sites and adds a full RSS reader, a separate profile per site and on-device AI.</p>
         </details>
         <details>
           <summary>Is Crux on Google Play or F-Droid?</summary>
@@ -546,6 +649,10 @@
         <details>
           <summary>How do I check that the APK is genuine?</summary>
           <p>Every release has a SHA256SUMS file. The APK is signed with the Crux key, whose certificate SHA-256 is <code>572ecc66d30cc356f7af0abe5b9bd9183ef417b41ed19b18af7de69f4d981c7c</code>. Check it with <code>apksigner verify --print-certs app-release.apk</code>.</p>
+        </details>
+        <details>
+          <summary>Was Crux built with AI?</summary>
+          <p>Yes. Crux was built with a lot of help from Claude, and many commits say so. The maintainer reviews and maintains the code, and every release is built and signed in GitHub Actions.</p>
         </details>
       </div>
     </section>
