@@ -56,6 +56,7 @@ import org.crux.ui.screen.home.LiveWebPrivacyCounters
 import org.crux.ui.screen.home.LiveWebPrivacyStore
 import org.crux.ui.screen.home.LiveWebSite
 import org.crux.ui.screen.home.ProtectionLevel
+import org.crux.ui.screen.home.SiteRuleHealth
 import org.crux.ui.screen.home.SiteTweak
 import org.crux.ui.screen.home.WebPrivacySettings
 import org.crux.ui.theme.screenHorizontalPadding
@@ -94,6 +95,7 @@ private fun SiteTweak.labelRes(): Int =
         SiteTweak.XDiscoverMore -> R.string.web_tweak_x_discover_more
         SiteTweak.XHideVideos -> R.string.web_tweak_x_hide_videos
         SiteTweak.InstagramHideVideos -> R.string.web_tweak_instagram_hide_videos
+        SiteTweak.XFilterAdData -> R.string.web_tweak_x_filter_ad_data
     }
 
 @StringRes
@@ -104,6 +106,7 @@ private fun SiteTweak.descriptionRes(): Int? =
         SiteTweak.XDiscoverMore -> R.string.web_tweak_x_discover_more_description
         SiteTweak.XHideVideos -> R.string.web_tweak_x_hide_videos_description
         SiteTweak.InstagramHideVideos -> R.string.web_tweak_instagram_hide_videos_description
+        SiteTweak.XFilterAdData -> R.string.web_tweak_x_filter_ad_data_description
         SiteTweak.RedditUnblurNsfw -> R.string.web_tweak_reddit_unblur_nsfw_description
         else -> null
     }
@@ -147,6 +150,7 @@ internal fun PrivacyTweaksScreen(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             MovedNote(onOpenRoute = onOpenRoute)
+            PausedNotes()
             CruxPlatform.entries
                 .mapNotNull { platform -> platform.site?.let { platform to it } }
                 .forEach { (platform, site) ->
@@ -350,6 +354,35 @@ private fun ToggleRow(
         // Passive: the row owns the tap and the state; keep the row height.
         Switch(checked = checked, onCheckedChange = null, modifier = Modifier.minimumInteractiveComponentSize())
     }
+}
+
+/** One note per site whose page changed under some switches, so they were paused this session. */
+@Composable
+private fun PausedNotes() {
+    val pausedBySite by SiteRuleHealth.paused.collectAsState()
+    CruxPlatform.entries
+        .mapNotNull { platform -> platform.site?.let { site -> pausedBySite[site]?.takeIf { it.isNotEmpty() }?.let { platform to it } } }
+        .forEach { (platform, tweaks) ->
+            val names = tweaks.sortedBy { it.ordinal }.map { stringResource(it.labelRes()) }.joinToString(", ")
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.errorContainer,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        text = stringResource(R.string.web_tweaks_paused_title),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onErrorContainer,
+                    )
+                    Text(
+                        text = stringResource(R.string.web_tweaks_paused_body, platform.displayName, names),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onErrorContainer,
+                    )
+                }
+            }
+        }
 }
 
 @Composable

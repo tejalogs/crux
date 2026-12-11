@@ -120,35 +120,85 @@ internal fun unreadObserverScript(
             var sels=[$selectors];
             var dbg=console.debug,con=console,setT=window.setTimeout,Obs=window.MutationObserver;
             if(!Obs)return;
-            var labelRx=/(\d{1,3})\+?\s+(unread|new)/i,leafRx=/^\d{1,3}\+?$/;
+            var labelRx=/(\d{1,3})\+?\s+(unread|new|notifications?|messages?)/i,altLabelRx=/^(?:notifications?|messages?|messaging|direct|inbox|chat)\b[^0-9]{1,14}(\d{1,3})\+?(?:\s|$|\))/i,leafRx=/^\d{1,3}\+?$/;
+            var notifPathRx=/^\/(?:i\/)?notifications$/i,msgPathRx=/^\/(?:messages|messaging|direct|direct\/inbox|message\/inbox|message\/unread|i\/chat)$/i;
+            var notifAriaRx=/^\s*(?:notifications?)(?:\b|[,:(])/i,msgAriaRx=/^\s*(?:messages?|messaging|direct(?:\s+messages?)?|inbox|chat)(?:\b|[,:(])/i;
             var composerRx=/\/(compose|submit|share|intent)(\/|${'$'})|\/i\/flow\/|\/direct\/t\/|\/messaging\/thread\/|shareActive=/;
             var last=-1,timer=0;
+            var cleanNavPath=function(href){
+              if(!href)return '';
+              return String(href).replace(/^https?:\/\/[^\/]+/i,'').replace(/[?#].*$/,'').replace(/\/+$/,'');
+            };
+            var parseAriaCount=function(a){
+              if(!a)return 0;
+              var m=labelRx.exec(a)||altLabelRx.exec(a);
+              return m?parseInt(m[1],10):0;
+            };
             var countIn=function(el){
-              var n=0,m=el.getAttribute&&labelRx.exec(el.getAttribute('aria-label')||'');
-              if(m)return parseInt(m[1],10);
+              var n=parseAriaCount(el.getAttribute&&el.getAttribute('aria-label'));
+              if(n>0)return n;
               var all=el.querySelectorAll('*');
               for(var i=0;i<all.length;i++){
-                var c=all[i],a=c.getAttribute('aria-label'),t=(c.children.length===0&&c.textContent||'').trim();
-                m=a&&labelRx.exec(a);
-                if(m){n=Math.max(n,parseInt(m[1],10));continue}
+                var c=all[i],ac=parseAriaCount(c.getAttribute('aria-label')),t=(c.children.length===0&&c.textContent||'').trim();
+                if(ac>0){n=Math.max(n,ac);continue}
                 if(leafRx.test(t))n=Math.max(n,parseInt(t,10));
               }
               return n;
             };
+            var kindOfNav=function(el){
+              var p=cleanNavPath(el.getAttribute&&el.getAttribute('href'));
+              if(p){
+                if(notifPathRx.test(p))return 'n';
+                if(msgPathRx.test(p))return 'm';
+              }
+              var a=(el.getAttribute&&el.getAttribute('aria-label'))||'';
+              if(a&&!/settings|preferences|filter/i.test(a)){
+                if(notifAriaRx.test(a))return 'n';
+                if(msgAriaRx.test(a))return 'm';
+              }
+              return '';
+            };
+            var inNavChrome=function(el){
+              if(!el||!el.closest)return false;
+              if(el.closest('main,article,shreddit-post,form,[contenteditable],[role="dialog"],[role="article"],[role="feed"]'))return false;
+              if(el.closest('nav,header,[role="navigation"],[role="banner"],[role="tablist"]'))return true;
+              for(var u=el;u&&u!==document.body&&u!==document.documentElement;u=u.parentElement){
+                try{
+                  var pos=getComputedStyle(u).position;
+                  if(pos==='fixed'||pos==='sticky')return (u.clientHeight||0)<=140;
+                }catch(e){break}
+              }
+              return false;
+            };
             var scan=function(){
               timer=0;
               if(composerRx.test(location.pathname+location.search))return;
-              var found=false,sum=0;
+              var found=false,notifBest=0,msgBest=0,otherSum=0;
               for(var s=0;s<sels.length;s++){
-                var els=document.querySelectorAll(sels[s]),best=0;
+                var els=document.querySelectorAll(sels[s]),best=0,kind='';
                 if(els.length)found=true;
                 for(var i=0;i<els.length;i++){
                   var el=els[i];
                   if(el.closest&&el.closest('form,[contenteditable],[role="dialog"]'))continue;
+                  if(!kind)kind=kindOfNav(el);
                   best=Math.max(best,countIn(el));
                 }
-                sum+=best;
+                if(kind==='n')notifBest=Math.max(notifBest,best);
+                else if(kind==='m')msgBest=Math.max(msgBest,best);
+                else otherSum+=best;
               }
+              var navItems=document.querySelectorAll('nav a[href],nav button[aria-label],nav [role="button"][aria-label],nav [role="link"][aria-label],nav [role="tab"][aria-label],[role="navigation"] a[href],[role="navigation"] button[aria-label],[role="navigation"] [role="button"][aria-label],[role="navigation"] [role="link"][aria-label],[role="tablist"] a[href],[role="tablist"] [role="tab"][aria-label],header a[href],header button[aria-label],a[href*="notification"],a[href*="message"],a[href*="messaging"],a[href*="direct"]');
+              for(var j=0;j<navItems.length;j++){
+                var ni=navItems[j];
+                if(!inNavChrome(ni))continue;
+                var nk=kindOfNav(ni);
+                if(!nk)continue;
+                found=true;
+                var nc=countIn(ni);
+                if(nk==='n')notifBest=Math.max(notifBest,nc);
+                else if(nk==='m')msgBest=Math.max(msgBest,nc);
+              }
+              var sum=notifBest+msgBest+otherSum;
               if(!found||sum===last)return;
               last=sum;
               try{dbg.call(con,$post+sum)}catch(e){}

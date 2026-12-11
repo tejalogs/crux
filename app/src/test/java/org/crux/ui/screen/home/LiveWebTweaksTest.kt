@@ -39,6 +39,7 @@ class LiveWebTweaksTest {
                 SiteTweak.RedditUnblurNsfw,
                 SiteTweak.XHideVideos,
                 SiteTweak.InstagramHideVideos,
+                SiteTweak.XFilterAdData,
             ),
             off,
         )
@@ -172,8 +173,9 @@ class LiveWebTweaksTest {
 
     @Test
     fun siteScriptsOnlyHideAndNeverTouchRequestsOrClick() {
+        // Every switch but the opt-in ad data filter, which wraps the network functions by design.
         LiveWebSite.entries.forEach { site ->
-            val js = script(site, SiteTweak.forSite(site).toSet())
+            val js = script(site, SiteTweak.forSite(site).toSet() - SiteTweak.XFilterAdData)
             listOf(
                 "fetch(",
                 "XMLHttpRequest",
@@ -504,7 +506,7 @@ class LiveWebTweaksTest {
     fun noSiteScriptRewritesBrowserFunctions() {
         // Rewriting page APIs on a signed-in site is an automation tell; tweaks only hide things.
         LiveWebSite.entries.forEach { site ->
-            val script = buildSiteScript(site, SiteTweak.forSite(site).toSet()).orEmpty()
+            val script = buildSiteScript(site, SiteTweak.forSite(site).toSet() - SiteTweak.XFilterAdData).orEmpty()
             assertTrue("${site.name} patches a prototype", ".prototype." !in script)
             assertTrue("${site.name} fakes storage access", "requestStorageAccess" !in script)
             assertTrue("${site.name} fakes permissions", "permissions.query" !in script)

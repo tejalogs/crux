@@ -92,7 +92,7 @@ No. Smart replies and summaries run on your phone with an open-weights model (Li
 
 ## What does Crux send over the network?
 
-Only what you ask for: the sites and feeds you open, straight from your phone. Crux has no server, no account system, no analytics, no ad networks and no crash reporter, and nothing is sent to its developer. Two things are opt-in: update checks against GitHub releases, and model downloads from Hugging Face.
+Only what you ask for: the sites and feeds you open, straight from your phone. Crux has no server, no account system, no analytics, no ad networks and no crash reporter, and nothing is sent to its developer. Three things are opt-in: update checks against GitHub releases, "Get site fixes" (hide-rule fixes from GitHub and public block lists from uBlock Origin, EasyList and AdGuard), and model downloads from Hugging Face.
 
 ## Is Crux a Nora alternative?
 

@@ -354,6 +354,7 @@ internal class LiveWebPage(
     private val ptrDisableBridgeMsg = bridgePtrMessage(allow = false, bridgeToken = bridgeToken)
     private val ptrEnableBridgeMsg = bridgePtrMessage(allow = true, bridgeToken = bridgeToken)
     private val nsfwNoteBridgeMsg = bridgeRedditNsfwNoteMessage(bridgeToken)
+    private val staleCodeBridgeMsg = bridgeStaleCodeMessage(bridgeToken)
     private var pendingRestoreScrollY = initialScrollY.coerceAtLeast(0)
 
     var canGoBack by mutableStateOf(false)
@@ -771,6 +772,13 @@ internal class LiveWebPage(
                             if (site.allows(host) && lastSessionState != false) setUnread(badge = badgeCount)
                             return true
                         }
+                        val pausedTweak = parseRulePausedMessage(consoleMessage?.message(), bridgeToken, site)
+                        if (pausedTweak != null) {
+                            // Page script can post this too, so it counts only from the site's own host.
+                            val host = this@LiveWebPage.webView.url?.let { runCatching { java.net.URI(it).host }.getOrNull() }
+                            if (site.allows(host)) SiteRuleHealth.reportPaused(pausedTweak)
+                            return true
+                        }
                         when (consoleMessage?.message()) {
                             bookmarkBridgeMsg -> {
                                 // Page script can post this too: never open native UI under the App Lock.
@@ -789,6 +797,13 @@ internal class LiveWebPage(
                             ptrEnableBridgeMsg -> {
                                 ptrBridgeHeard = true
                                 canPullToRefresh = true
+                                return true
+                            }
+
+                            staleCodeBridgeMsg -> {
+                                // Page script can post this too; the worst it can do is one reload per gap.
+                                val host = this@LiveWebPage.webView.url?.let { runCatching { java.net.URI(it).host }.getOrNull() }
+                                if (site.allows(host)) this@LiveWebPage.webView.post { this@LiveWebPage.webView.reloadAfterCodeLoadFailure() }
                                 return true
                             }
 
@@ -1270,8 +1285,13 @@ internal fun LiveWebTab(
     val homeUrl = site.homeUrl
     val store = remember(context) { LiveWebPrivacyStore.get(context) }
     val allSettings by store.settings.collectAsState()
-    // A changed setting gives a new config, which makes the pages holder build a fresh page.
-    val config = remember(allSettings, site) { allSettings.configFor(site) }
+    val rulesOverlay by SiteRulesStore.overlay.collectAsState()
+    val communityRules by CommunityRulesStore.rules.collectAsState()
+    // A changed setting or rule fix gives a new config, which makes the pages holder build a fresh page.
+    val config =
+        remember(allSettings, rulesOverlay, communityRules, site) {
+            allSettings.configFor(site, rulesOverlay, communityRules[site] ?: CommunityRules.Empty)
+        }
     val sharedStoreSeen by remember(context) { SharedStoreNotice.seen(context) }.collectAsState()
     var crashGeneration by remember(site) { mutableIntStateOf(0) }
     val page = remember(site, pages, homeUrl, config, crashGeneration) { pages.page(site, context, config) }

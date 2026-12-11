@@ -178,7 +178,10 @@ class LiveWebPageMarkersTest {
                 js.contains("if(document.readyState!=='loading'){try{Object.defineProperty(window,guard,{value:true})}catch(e){}}"),
             )
             assertEquals("$site defines exactly one window property", 1, Regex("defineProperty\\(window").findAll(js).count())
-            assertFalse("$site sets no named window property", Regex("window\\[['\"]|window\\.[a-z]+=[^=]").containsMatchIn(js))
+            // The one exception is the data filter's fetch wrapper (X's ad switch): it replaces a
+            // function the page already has and leaves no state of its own on window.
+            val withoutFetchWrapper = js.replace("window.fetch=function(input){", "")
+            assertFalse("$site sets no named window property", Regex("window\\[['\"]|window\\.[a-z]+=[^=]").containsMatchIn(withoutFetchWrapper))
             assertEquals("$site reads console.debug only once, at start", 1, Regex("console\\.debug").findAll(js).count())
             val capture = js.indexOf("var nDebug=console.debug")
             assertTrue(capture in 0 until js.indexOf("var css="))

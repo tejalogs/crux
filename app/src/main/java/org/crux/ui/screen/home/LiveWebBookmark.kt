@@ -143,7 +143,13 @@ internal val EXTRACT_BOOKMARK_POST_SCRIPT =
         var mid = window.innerHeight / 2;
         var liCard = 'div[role="listitem"][componentkey^="update-card"]';
         var sel = 'article[data-testid="tweet"],shreddit-post,' + liCard + ',div.feed-shared-update-v2,div[data-id*="activity"],article,[role="article"]';
-        var candidates = document.querySelectorAll(sel);
+        var candidates = [].slice.call(document.querySelectorAll(sel));
+        if (!candidates.length || !candidates.some(onScreen)) {
+          var uFound = discoverUniversalPosts();
+          for (var uf = 0; uf < uFound.length; uf++) {
+            if (candidates.indexOf(uFound[uf]) === -1) candidates.push(uFound[uf]);
+          }
+        }
         var best = null, bestDist = 1e9;
         // The page engine keeps the post tapped last (within a few seconds) in its own closure and
         // hands it over through this event; nothing about the tap is written into the page. Only a
@@ -154,6 +160,9 @@ internal val EXTRACT_BOOKMARK_POST_SCRIPT =
         try {
           if (tapped && tapped.nodeType === 1 && tapped.isConnected && tapped.matches && tapped.matches(sel)) best = tapped;
         } catch (e) {}
+        if (!best && tapped && tapped.nodeType === 1 && tapped.isConnected) {
+          best = uClimbToCard(tapped) || (isUniversalCard(tapped) ? tapped : null);
+        }
         // On a post's own page, the post that was opened rather than the reply at mid-screen.
         if (!best) best = focalPost(candidates);
         if (!best) {
@@ -166,14 +175,15 @@ internal val EXTRACT_BOOKMARK_POST_SCRIPT =
           }
         }
         // LinkedIn's signed-in mobile feed: the whole update card is the post, not a part inside it.
-        if (best && best.closest && host.indexOf('linkedin.com') !== -1) best = best.closest(liCard) || best;
-        var root = best || document.querySelector('main') || document.body;
+        if (best && best.closest && host.indexOf('linkedin.com') !== -1) best = best.closest(liCard) || uClimbToCard(best) || best;
+        var root = best || document.querySelector('main,[role="main"]') || document.body;
         var title = '';
         var authorName = '';
         var authorHandle = '';
         var avatar = '';
         var text = '';
         var link = location.href;
+        var linkFound = false;
         var media = [];
 
         var shPost = (best && best.tagName && best.tagName.toLowerCase() === 'shreddit-post')
@@ -183,10 +193,10 @@ internal val EXTRACT_BOOKMARK_POST_SCRIPT =
           title = (shPost.getAttribute('post-title') || '').trim();
           var sub = (shPost.getAttribute('subreddit-prefixed-name') || '').trim();
           var auth = (shPost.getAttribute('author') || '').trim();
-          authorName = sub || (auth ? 'u/' + auth : 'Reddit');
+          authorName = sub || (auth ? 'u/' + auth : '');
           authorHandle = auth ? ('u/' + auth) : sub;
           var pl = shPost.getAttribute('permalink') || shPost.getAttribute('content-href') || '';
-          if (pl) link = new URL(pl, location.origin).href;
+          if (pl) { link = new URL(pl, location.origin).href; linkFound = true; }
           var bodyEl = shPost.querySelector('[slot="text-body"], [id$="-post-rtjson-content"], shreddit-post-text-body, p');
           var bodyTxt = bodyEl ? (bodyEl.innerText || '').trim() : '';
           text = bodyTxt || title;
@@ -203,10 +213,10 @@ internal val EXTRACT_BOOKMARK_POST_SCRIPT =
           var sl = null;
           var sls = root.querySelectorAll('a[href*="/status/"]');
           for (var si = 0; si < sls.length && !sl; si++) {
-            if (sls[si].querySelector('time') && !xQuoteOf(sls[si], root)) sl = sls[si];
+            if (sls[si].querySelector('time') && !xQuoteOf(sls[si], root) && !uSubCardOf(sls[si], root)) sl = sls[si];
           }
           if (!sl) sl = sls.length ? sls[0] : null;
-          if (sl && sl.href) link = sl.href.split('?')[0];
+          if (sl && sl.href) { link = sl.href.split('?')[0]; linkFound = true; }
           var avImg = root.querySelector('[data-testid*="UserAvatar"] img, img[src*="profile_images"]');
           if (avImg && avImg.src) avatar = avImg.src;
         } else if (host.indexOf('instagram.com') !== -1) {
@@ -224,6 +234,7 @@ internal val EXTRACT_BOOKMARK_POST_SCRIPT =
           var onIgDetail = /^\/(?:p|reels?)\/|^\/[^\/]+\/(?:p|reel)\//i.test(igPath);
           if (onIgDetail) {
             link = location.href.split('?')[0];
+            linkFound = true;
           } else {
             // The post's time link first: the likes and comments links point under the post too.
             var igLinks = root.querySelectorAll('a[href*="/p/"], a[href*="/reel/"]');
@@ -232,24 +243,24 @@ internal val EXTRACT_BOOKMARK_POST_SCRIPT =
               if (igLinks[il].querySelector('time')) igLink = igLinks[il];
             }
             if (!igLink) igLink = igLinks.length ? igLinks[0] : null;
-            if (igLink && igLink.href) link = igLink.href.split('?')[0];
+            if (igLink && igLink.href) { link = igLink.href.split('?')[0]; linkFound = true; }
           }
           var igAv = root.querySelector('header img');
           if (igAv && igAv.src) avatar = igAv.src;
           text = igCaption(root, authorName);
-        } else if (host.indexOf('mastodon.social') !== -1) {
+        } else if (host.indexOf('mastodon.social') !== -1 || host.indexOf('mastodon') !== -1) {
           var mName = root.querySelector('.display-name__html, .display-name strong');
           if (mName) authorName = (mName.innerText || '').trim();
           var mAcct = root.querySelector('.display-name__account');
           if (mAcct) authorHandle = (mAcct.innerText || '').trim();
           text = mastodonBody(root);
           var mLink = root.querySelector('a.status__relative-time, a.detailed-status__datetime');
-          if (mLink && mLink.href) link = mLink.href.split('?')[0];
+          if (mLink && mLink.href) { link = mLink.href.split('?')[0]; linkFound = true; }
           var mAv = root.querySelector('.account__avatar img, .status__avatar img');
           if (mAv && mAv.src) avatar = mAv.src;
         } else if (host.indexOf('linkedin.com') !== -1) {
           var liStrip = function(t){ return (t || '').replace(/^\s*Feed post\b\s*/i, '').trim().split('\n')[0].trim(); };
-          var isCard = !!(best && best.matches && best.matches(liCard));
+          var isCard = !!(best && ((best.matches && best.matches(liCard)) || isUniversalCard(best)));
           var actName = root.querySelector('.update-components-actor__title span[ aria-hidden="true" ], .update-components-actor__name, .feed-shared-actor__name, [data-tracking-control-name*="actor"]');
           if (actName) authorName = (actName.innerText || '').trim().split('\n')[0];
           if (!authorName && isCard) {
@@ -272,7 +283,6 @@ internal val EXTRACT_BOOKMARK_POST_SCRIPT =
               var htx = liStrip(heads[hd].innerText || heads[hd].textContent);
               if (htx && htx.length <= 80 && !/^(Promoted|Follow|Following)$/i.test(htx) && !liSocial.test(htx) && !liInSocialLine(heads[hd], htx)) authorName = htx;
             }
-            if (!authorName) authorName = liStrip(root.innerText);
           }
           var actSub = root.querySelector('.update-components-actor__description span[aria-hidden="true"], .update-components-actor__description, .feed-shared-actor__description');
           if (actSub) authorHandle = (actSub.innerText || '').trim().split('\n')[0];
@@ -284,22 +294,35 @@ internal val EXTRACT_BOOKMARK_POST_SCRIPT =
             var liMoreText = liMore ? (liMore.innerText || '').trim() : '';
             if (liMoreText && text.slice(-liMoreText.length) === liMoreText) text = text.slice(0, -liMoreText.length).trim();
           }
-          if (!text && isCard) text = (root.innerText || '').replace(/^\s*Feed post\b\s*/i, '').replace(/\s+/g, ' ').trim();
           var urn = best ? (best.getAttribute('data-urn') || best.getAttribute('data-id') || '') : '';
           if (urn && urn.indexOf('urn:li:') === 0) {
             link = 'https://www.linkedin.com/feed/update/' + urn + '/';
+            linkFound = true;
           } else {
             var liLink = root.querySelector('a[href*="/feed/update/"]') || root.querySelector('a[href*="/posts/"]');
-            if (liLink && liLink.href) link = liLink.href.split('?')[0];
+            if (liLink && liLink.href) { link = liLink.href.split('?')[0]; linkFound = true; }
           }
           var liAv = root.querySelector('.update-components-actor__avatar img, .feed-shared-actor__avatar img');
           if (!liAv && isCard) liAv = root.querySelector('a[href*="/in/"] img, a[href*="/company/"] img');
           if (liAv && liAv.src) avatar = liAv.src;
         }
 
+        // Universal structural fallback fills any field left blank when a site changes its markup,
+        // before falling back to raw innerText.
+        var hasMastoChrome = host.indexOf('mastodon') !== -1 && !!(root.querySelector && root.querySelector('.display-name,.status__info,.status__action-bar'));
+        if ((!text && !hasMastoChrome) || !authorName || !authorHandle || !avatar || !linkFound) {
+          var uni = universalPostParts(root);
+          if (!title && uni.title && (!hasMastoChrome || text)) title = uni.title;
+          if (!authorName && uni.name) authorName = uni.name;
+          if (!authorHandle && uni.handle) authorHandle = uni.handle;
+          if (!avatar && uni.avatar) avatar = uni.avatar;
+          if (!text && !hasMastoChrome && uni.text) text = uni.text;
+          if (!linkFound && uni.url) { link = uni.url; linkFound = true; }
+        }
+
         // Mastodon never falls back to the whole post: that is names, times and button labels.
         if (!text && best && host.indexOf('mastodon.social') === -1) {
-          text = (best.innerText || '').replace(/\s+/g, ' ').trim();
+          text = (best.innerText || '').replace(/^\s*Feed post\b\s*/i, '').replace(/\s+/g, ' ').trim();
         }
         if (!text) {
           text = (document.title || location.href).trim();

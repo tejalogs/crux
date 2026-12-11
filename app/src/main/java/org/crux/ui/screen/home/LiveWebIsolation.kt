@@ -78,6 +78,7 @@ internal fun WebView.suspendWebSession() {
     runCatching {
         // Pause & mute HTML5 media BEFORE onPause() so JS executes immediately rather than deferring until resume.
         evaluateJavascript(FREEZE_MEDIA_SCRIPT, null)
+        markHidden()
         onPause()
         // Each site keeps its cookies in its own profile, so flush that store, not the shared one.
         (if (isSupported) WebViewCompat.getProfile(this).cookieManager else CookieManager.getInstance()).flush()
@@ -94,6 +95,7 @@ internal fun WebView.resumeWebSession() {
         clearHistoryIfStartPageCommitted()
         onResume()
         resumeTimers()
+        reloadIfStaleOnShow()
         postInvalidateOnAnimation()
         evaluateJavascript(RESTORE_MEDIA_SCRIPT, null)
     }

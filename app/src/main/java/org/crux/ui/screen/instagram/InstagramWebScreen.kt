@@ -104,6 +104,8 @@ import org.crux.ui.screen.crux.CruxPlatform
 import org.crux.ui.screen.crux.LocalCruxConnections
 import org.crux.ui.screen.crux.PlatformBadge
 import org.crux.ui.screen.crux.isSignedIn
+import org.crux.ui.screen.home.CommunityRules
+import org.crux.ui.screen.home.CommunityRulesStore
 import org.crux.ui.screen.home.ExtractedSocialPost
 import org.crux.ui.screen.home.FullscreenCustomVideoOverlay
 import org.crux.ui.screen.home.LiveWebConfig
@@ -116,6 +118,11 @@ import org.crux.ui.screen.home.SaveToBookmarkFolderSheet
 import org.crux.ui.screen.home.WebSessionLifecycleSuspender
 import org.crux.ui.screen.home.attachSafeDownloadListener
 import org.crux.ui.screen.home.bridgeBookmarkMessage
+import org.crux.ui.screen.home.bridgeStaleCodeMessage
+import org.crux.ui.screen.home.parseRulePausedMessage
+import org.crux.ui.screen.home.reloadAfterCodeLoadFailure
+import org.crux.ui.screen.home.SiteRuleHealth
+import org.crux.ui.screen.home.SiteRulesStore
 import org.crux.ui.screen.home.buildFileChooserIntent
 import org.crux.ui.screen.home.clearSession
 import org.crux.ui.screen.home.computeWebViewCanGoBack
@@ -521,7 +528,16 @@ internal fun InstagramWebScreen(
     // use, and a change to the page's scripts, autoplay or cookie rule is written in and reloaded.
     val privacyStore = remember(context) { LiveWebPrivacyStore.get(context) }
     val allSettings by privacyStore.settings.collectAsState()
-    val config = remember(allSettings) { allSettings.configFor(LiveWebSite.Instagram) }
+    val rulesOverlay by SiteRulesStore.overlay.collectAsState()
+    val communityRules by CommunityRulesStore.rules.collectAsState()
+    val config =
+        remember(allSettings, rulesOverlay, communityRules) {
+            allSettings.configFor(
+                LiveWebSite.Instagram,
+                rulesOverlay,
+                communityRules[LiveWebSite.Instagram] ?: CommunityRules.Empty,
+            )
+        }
     val webConfig = remember { ScreenWebConfig(LiveWebSite.Instagram, bridgeToken, config) }
     LaunchedEffect(config) {
         if (webConfig.update(config)) {
@@ -993,6 +1009,18 @@ internal fun InstagramWebScreen(
                                         }
                                     }
                                 }
+                                return true
+                            }
+                            if (consoleMessage?.message() == bridgeStaleCodeMessage(bridgeToken)) {
+                                val host = webViewRef.value?.url?.let { runCatching { java.net.URI(it).host }.getOrNull() }
+                                if (LiveWebSite.Instagram.allows(host)) webViewRef.value?.let { wv -> wv.post { wv.reloadAfterCodeLoadFailure() } }
+                                return true
+                            }
+                            val pausedTweak = parseRulePausedMessage(consoleMessage?.message(), bridgeToken, LiveWebSite.Instagram)
+                            if (pausedTweak != null) {
+                                // Page script can post this too, so it counts only from Instagram's own host.
+                                val host = webViewRef.value?.url?.let { runCatching { java.net.URI(it).host }.getOrNull() }
+                                if (LiveWebSite.Instagram.allows(host)) SiteRuleHealth.reportPaused(pausedTweak)
                                 return true
                             }
                             // Page messages can carry URLs and data from a signed-in session: debug builds only.

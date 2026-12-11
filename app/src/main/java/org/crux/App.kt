@@ -71,6 +71,16 @@ class App :
                 repository.observe()
             }
         }
+        // Site rule fixes published after this release: the saved file loads first, then a check
+        // runs only if the person turned rule updates on (refresh skips otherwise).
+        // The saved file is at most 64 KiB, so it loads before any page builds its scripts.
+        org.crux.ui.screen.home.SiteRulesStore.load(this)
+        // The public block lists: only the saved lines for the five sites, a small read.
+        org.crux.ui.screen.home.CommunityRulesStore.load(this)
+        CoroutineScope(Dispatchers.IO).launch {
+            org.crux.ui.screen.home.SiteRulesUpdater.refresh(this@App)
+            org.crux.ui.screen.home.CommunityListsUpdater.refresh(this@App)
+        }
         koinApplication.koin.getOrNull<org.crux.data.cache.CacheEvictionManager>()?.let { evictionManager ->
             CoroutineScope(Dispatchers.IO).launch {
                 runCatching {

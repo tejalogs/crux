@@ -179,6 +179,7 @@ internal fun buildSettingsSearchIndex(
         add(entry("about", R.string.settings_about_title, emptyList(), Route.Settings.About, "version", "crux"))
         add(entry("check_updates", R.string.settings_check_for_updates, listOf(ab), Route.Settings.About, "update", "version"))
         add(entry("auto_check_updates", R.string.settings_auto_check_updates, listOf(ab), Route.Settings.About, "update"))
+        add(entry("site_fixes", R.string.settings_site_fixes, listOf(ab), Route.Settings.About, "rules", "fixes", "broken", "tweaks"))
         add(entry("replay_tour", R.string.crux_replay_welcome, listOf(ab), Route.Settings.About, "onboarding", "intro", "welcome"))
         add(entry("oss_licenses", R.string.settings_about_open_source_licenses, listOf(ab), Route.Settings.OpenSourceLicenses, "licenses", "libraries"))
         add(entry("report_issue", R.string.settings_about_report_issue, listOf(ab), Route.Settings.About, "bug", "feedback"))

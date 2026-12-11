@@ -942,6 +942,11 @@
     <string name="settings_check_for_updates">Check for updates</string>
     <string name="settings_auto_check_updates">Auto-check for updates</string>
     <string name="settings_auto_check_updates_description">Show a popup on launch when a new release is published</string>
+    <string name="settings_site_fixes">Get site fixes</string>
+    <string name="settings_site_fixes_description">Download hide-rule fixes from GitHub, and public block lists (uBlock Origin, EasyList, AdGuard) for the five sites. About 3 MB a week.</string>
+    <string name="settings_site_fixes_version">On. Using fixes %1$s</string>
+    <string name="web_tweaks_paused_title">Some switches are paused</string>
+    <string name="web_tweaks_paused_body">%1$s changed its page, so Crux paused these to keep the site working: %2$s. They are tried again next time you open Crux. With Get site fixes on in About, a repair arrives without an app update.</string>
     <string name="settings_checking_for_updates">Checking for updates…</string>
     <string name="settings_up_to_date">Crux is up to date (%1$s)</string>
     <string name="settings_update_available">Crux %1$s is available</string>
@@ -1138,6 +1143,8 @@
     <string name="web_tweak_x_discover_more_description">On a post\'s page, hides the posts from strangers X adds after the replies.</string>
     <string name="web_tweak_x_hide_videos">Hide video posts</string>
     <string name="web_tweak_x_hide_videos_description">Hides posts with a video or GIF, including ones that quote a video. A video you open from a link still shows.</string>
+    <string name="web_tweak_x_filter_ad_data">Remove ads from X\'s data (experimental)</string>
+    <string name="web_tweak_x_filter_ad_data_description">Takes promoted posts out of what X downloads, before they are drawn. To do this, Crux wraps X\'s own network calls, which X could notice on your account. Leave off if that worries you.</string>
     <string name="web_opening_link">Opening link…</string>
     <string name="web_close_screen">Close</string>
     <string name="live_web_show_dock">Show dock</string>

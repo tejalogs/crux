@@ -58,6 +58,9 @@ internal enum class SiteTweak(
     XHideVideos(LiveWebSite.X, defaultOn = false),
     // Opt-in: feed posts that hold a video or a Reel. Never on an opened post or a Reel page.
     InstagramHideVideos(LiveWebSite.Instagram, defaultOn = false),
+    // Opt-in and experimental: takes ads out of X's own data. The only switch that wraps a page's
+    // network functions, which X could notice on a signed-in account, so it is never on by itself.
+    XFilterAdData(LiveWebSite.X, defaultOn = false),
     ;
 
     companion object {
@@ -128,9 +131,16 @@ internal data class WebPrivacySettings(
         transform: (SiteWebSettings) -> SiteWebSettings,
     ): WebPrivacySettings = copy(sites = sites + (site to transform(site(site))))
 
-    fun configFor(site: LiveWebSite): LiveWebConfig {
+    fun configFor(
+        site: LiveWebSite,
+        rulesOverlay: SiteRulesOverlay = SiteRulesStore.overlay.value,
+        communityRules: CommunityRules = CommunityRulesStore.rules.value[site] ?: CommunityRules.Empty,
+    ): LiveWebConfig {
         val settings = site(site)
         return LiveWebConfig(
+            rulesOverlay = rulesOverlay,
+            // Turning every switch off for a site turns the public lists off there too.
+            communityRules = if (settings.tweaks.isEmpty()) CommunityRules.Empty else communityRules,
             protection = settings.protection,
             tweaks = settings.tweaks,
             blockAutoplay = settings.blockAutoplay,
@@ -165,6 +175,10 @@ internal data class LiveWebConfig(
     val hideEngagementCounts: Boolean = false,
     val sendGpc: Boolean,
     val allowPinchZoom: Boolean = false,
+    /** Published rule fixes; a new overlay gives a new config, so open pages are rebuilt with it. */
+    val rulesOverlay: SiteRulesOverlay = SiteRulesOverlay.Empty,
+    /** Hide rules from the public lists, when the person opted in. */
+    val communityRules: CommunityRules = CommunityRules.Empty,
 ) {
     fun blocks(
         site: LiveWebSite,
@@ -177,7 +191,7 @@ internal data class LiveWebConfig(
         bridgeToken: String = "",
     ): List<String> =
         listOfNotNull(
-            buildSiteScript(site, tweaks, hideEngagementCounts, bridgeToken),
+            buildSiteScript(site, tweaks, hideEngagementCounts, bridgeToken, rulesOverlay, communityRules),
             gpcScript().takeIf { protection == ProtectionLevel.Strict && sendGpc },
             pinchZoomViewportScript().takeIf { allowPinchZoom },
             tapToPlayScript().takeIf { blockAutoplay },

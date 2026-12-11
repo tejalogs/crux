@@ -118,9 +118,9 @@ internal object EngineMarks {
 }
 
 /**
- * What one tweak hides. Everything here is display-only: selectors become `display:none` rules
- * and text matches hide an element. Nothing blocks a request or rewrites fetch/XHR, because that
- * is what gets a signed-in account flagged.
+ * What one tweak hides. Selectors become `display:none` rules and text matches hide an element.
+ * [dataFilters] drop items from the site's own JSON answers before the page draws them; they never
+ * change, add or block a request, so the site sees the same traffic as without the tweak.
  */
 internal data class TweakRule(
     /** Selectors hidden with display:none, one rule each so one bad selector cannot drop the rest. */
@@ -142,6 +142,8 @@ internal data class TweakRule(
      */
     val buttonLabels: List<String> = emptyList(),
     val js: String = "",
+    /** Items dropped from the site's own data; see [DataFilter]. */
+    val dataFilters: List<DataFilter> = emptyList(),
 )
 
 /** How the generic engine finds posts and modules on one site. */
@@ -1006,6 +1008,53 @@ internal val X_PROMOTED_SPOTLIGHT_JS =
     """.trimIndent()
 
 /**
+ * X's current ad markers, which the generic label scan misses: the card line "Ad from amazon.in"
+ * (an organic card says "From itsfoss.com"; X writes it, a poster cannot), and an "Ad" that X puts
+ * where the time goes, in the author line. In that line only the profile links are skipped, so a
+ * person named "Ad" never matches, while an "Ad" link to X's ad page does. Never inside the post's
+ * text or a quoted post, and never on the post opened on its own page.
+ */
+internal val X_AD_MARKER_JS =
+    """
+    (function(){
+      var detail=postDetailId();
+      if(detail==='')return;
+      var lens=keep.xAdLens||(keep.xAdLens=new WeakMap());
+      var adFrom=/^Ad from [a-z0-9.-]+\.[a-z]{2,}${'$'}/i;
+      var profile=/^\/[A-Za-z0-9_]{1,15}\/?${'$'}/;
+      document.querySelectorAll('article[data-testid="tweet"]').forEach(function(p){
+        if(hiddenEls.has(p))return;
+        if(detail&&isOpenedPost(p,detail))return;
+        var len=(p.textContent||'').length;
+        if(lens.get(p)===len)return;
+        lens.set(p,len);
+        var name=p.querySelector('[data-testid="User-Name"]');
+        var found=false;
+        var leaves=p.querySelectorAll('span,div');
+        for(var i=0;i<leaves.length&&!found;i++){
+          var el=leaves[i];
+          if(el.children.length)continue;
+          var raw=el.textContent;
+          if(!raw||raw.length>60)continue;
+          var txt=clean(raw);
+          if(el.closest('[data-testid="tweetText"],[data-testid="cardPoll"]'))continue;
+          var quote=el.closest('div[role="link"]');
+          if(quote&&p.contains(quote)&&quote.querySelector('[data-testid="User-Name"]'))continue;
+          if(adFrom.test(txt)){found=true;break;}
+          if(txt==='Ad'&&name&&name.contains(el)){
+            var a=el.closest('a');
+            if(a&&profile.test(a.getAttribute('href')||''))continue;
+            found=true;
+          }
+        }
+        if(!found)return;
+        var cell=(cellSel&&p.closest(cellSel))||virtualUnitOf(p)||p;
+        if(hide(cell,true)){hiddenEls.add(cell);hiddenEls.add(p);}
+      });
+    })();
+    """.trimIndent()
+
+/**
  * Links to X Premium or verification outside the menus. Each goes only by itself, never inside a
  * post, never when its own words or its card mention a limit, payment, billing or subscription
  * ([ACCOUNT_NOTICE_PATTERN]), and never on X's settings, Premium or monetization pages, so a
@@ -1269,8 +1318,13 @@ internal val SiteTweak.rule: TweakRule
                 TweakRule(
                     css = listOf(X_PROMOTED_CELL),
                     postLabels = listOf("Ad", "Promoted"),
-                    js = X_PROMOTED_SPOTLIGHT_JS,
+                    js = X_PROMOTED_SPOTLIGHT_JS + "\n" + X_AD_MARKER_JS,
                 )
+            }
+
+            SiteTweak.XFilterAdData -> {
+                // Data only: no selector or script, so it hides nothing on its own. See DataFilter.
+                TweakRule(dataFilters = listOf(X_PROMOTED_DATA_FILTER))
             }
 
             SiteTweak.XWhoToFollow -> {
@@ -1903,6 +1957,22 @@ internal const val ENGINE_PTR_SETTLE_MS: Int = 150
  */
 internal const val ENGINE_PENDING_HIDES_MAX: Int = 32
 
+/** A switch whose script throws this many times on one page is paused for that page. */
+internal const val RULE_FAILS_MAX: Int = 3
+
+/** The over-match check runs at most this often, so a busy feed pays for it rarely. */
+internal const val RULE_GUARD_GAP_MS: Int = 8000
+
+/** Below this many posts on screen, a switch hiding most of them proves nothing. */
+internal const val RULE_GUARD_MIN_POSTS: Int = 6
+
+/**
+ * Switches whose job is to hide many posts (a whole feed, every video), so only the structural
+ * check applies to them: they are paused for hiding the page itself, never for hiding most posts.
+ */
+internal val RULE_GUARD_LENIENT: Set<SiteTweak> =
+    setOf(SiteTweak.XHideForYou, SiteTweak.XHideVideos, SiteTweak.InstagramHideVideos, SiteTweak.InstagramExplore)
+
 private val ENGINE_JS =
     """
     (function(){
@@ -1939,15 +2009,112 @@ private val ENGINE_JS =
       try{
     __INIT_JS__
       }catch(e){}
-      var css=__CSS__;
+      // Each switch's stylesheet is kept apart, so a switch can be paused without the others.
+      var baseCss=__CSS__,ruleCss=__RULECSS__,ruleSel=__RULESEL__,ruleIds=__RULEIDS__,ruleLenient=__RULELENIENT__;
+      // Shadow-root styles are held weakly, so a removed shadow tree is never kept alive by this list.
+      var paused={},ruleFails={},shadowStyleRefs=[],lastGuard=0;
+      __DATAFILTER_JS__
+      __PROCEDURAL_JS__
+      var NWeakRef=window.WeakRef;
+      var buildCss=function(){
+        var out=baseCss;
+        for(var ci=0;ci<ruleCss.length;ci++){if(!paused[ci]&&ruleCss[ci])out+=(out?' ':'')+ruleCss[ci];}
+        return out;
+      };
+      var css=buildCss();
       var postSel=__POSTSEL__,cellSel=__CELLSEL__,moduleSel=__MODULESEL__,excludeSel=__EXCLUDESEL__;
+      var hideMetrics=__HIDEMETRICS__;
       var rx=function(s){return s?new RegExp(s,'i'):null};
       var postLabels=rx(__POSTLABELS__),headingLabels=rx(__HEADINGLABELS__),tabLabels=rx(__TABLABELS__),prompts=rx(__PROMPTS__),buttons=rx(__BUTTONS__);
       var accountNotice=rx(__ACCOUNTNOTICE__);
       var styleEl=null;
-      // Only Reddit renders with shadow DOM; walking every element elsewhere is wasted work.
+      // The site's own code failed to load: it shipped new files and removed the ones this page
+      // still asks for, so taps that need them do nothing. Reported once; the app reloads the page.
+      try{
+        var codeRx=new RegExp(__CODEHOSTRX__,'i'),staleSent=false;
+        var reportStale=function(){if(staleSent||navigator.onLine===false)return;staleSent=true;nPost(__BRIDGE_STALE__);};
+        nListen.call(window,'error',function(ev){
+          try{var t=ev.target;if(t&&t.tagName==='SCRIPT'&&codeRx.test(t.src||''))reportStale();}catch(e){}
+        },true);
+        nListen.call(window,'unhandledrejection',function(ev){
+          try{
+            var r=ev.reason,m=r?((r.name||'')+' '+(r.message||'')):'';
+            if(/ChunkLoadError|Loading (CSS )?chunk \S+ failed|dynamically imported module|Importing a module script failed/i.test(m))reportStale();
+          }catch(e){}
+        },true);
+      }catch(e){}
+      // A site redesign must cost one switch, never the page: a switch whose script keeps throwing,
+      // or whose selectors start matching the page itself or most of the feed, is paused for this
+      // page and reported, and every other switch keeps working.
+      var pauseRule=function(i){
+        if(paused[i])return;
+        paused[i]=1;
+        css=buildCss();
+        try{if(styleEl)styleEl.textContent=css;}catch(e){}
+        shadowStyleRefs=shadowStyleRefs.filter(function(r){
+          var st=r.deref();
+          if(!st||!st.isConnected)return false;
+          try{st.textContent=css}catch(e){}
+          return true;
+        });
+        nPost(__BRIDGE_PAUSED__+':'+ruleIds[i]);
+      };
+      var ruleFail=function(i){
+        ruleFails[i]=(ruleFails[i]||0)+1;
+        if(ruleFails[i]>=$RULE_FAILS_MAX)pauseRule(i);
+      };
+      // The page itself, or a wrapper around its main content (an app root, say).
+      var isPageRoot=function(el){
+        if(el===document.body||el===document.documentElement||/^(MAIN|BODY|HTML)$/.test(el.tagName)||el.getAttribute('role')==='main')return true;
+        return !!(el.querySelector&&el.querySelector('main,[role="main"]'));
+      };
+      // What people wrote or typed. A public-list rule that would hide any of it is dropped.
+      var userTextSel='[data-testid="tweetText"],[data-testid="User-Name"],[data-testid="UserDescription"],[slot="title"],[slot="text-body"],shreddit-post-text-body,shreddit-comment,.update-components-text,.feed-shared-text,.comments-comment-item,.status__content,textarea,[contenteditable]';
+      var holdsMostOfMain=function(el){
+        var main=document.querySelector('main,[role="main"]');
+        if(!main||!main.contains(el))return false;
+        var all=(main.textContent||'').length;
+        return all>400&&(el.textContent||'').length>=all*0.8;
+      };
+      // A built-in selector is tested with the app; one from a public list is held to more.
+      var unsafeListMatch=function(found){
+        for(var k=0;k<found.length;k++){
+          if(found[k].closest(userTextSel)||holdsMostOfMain(found[k]))return true;
+        }
+        return false;
+      };
+      var overMatches=function(found,posts,lenient){
+        var withPosts=0;
+        for(var k=0;k<found.length;k++){
+          var el=found[k];
+          if(isPageRoot(el))return true;
+          if(lenient||!postSel)continue;
+          var inner=el.matches(postSel)?1:el.querySelectorAll(postSel).length;
+          if(posts>=4&&inner>=3&&inner*2>=posts)return true;
+          withPosts+=inner;
+        }
+        return !lenient&&posts>=$RULE_GUARD_MIN_POSTS&&withPosts*5>=posts*4;
+      };
+      // On full-screen and sign-in pages only the page-root half applies (there is no feed to count).
+      // Nothing is checked, and the gap is not used up, until the page has a body to look at.
+      var guardRules=function(structuralOnly){
+        var now=Date.now();
+        if(!ruleSel.length||!document.body||now-lastGuard<$RULE_GUARD_GAP_MS)return;
+        lastGuard=now;
+        var posts=postSel&&!structuralOnly?document.querySelectorAll(postSel).length:0;
+        for(var i=0;i<ruleSel.length;i++){
+          if(paused[i])continue;
+          for(var j=0;j<ruleSel[i].length;j++){
+            // A selector this browser cannot parse is skipped here, as the stylesheet skips it.
+            var found;
+            try{found=document.querySelectorAll(ruleSel[i][j])}catch(e){continue}
+            if(overMatches(found,posts,structuralOnly||!!ruleLenient[i])||(ruleIds[i]<0&&unsafeListMatch(found))){pauseRule(i);break}
+          }
+        }
+      };
       var hasShadowDom=/(^|\.)reddit\.com$/.test(location.hostname);
       var isVirtualized=/(^|\.)(x|twitter)\.com$/.test(location.hostname);
+      var seenVirtual=isVirtualized;
       // Full-screen video viewers (Reels, Stories, Shorts-style pages) and direct messages have no feed posts to filter,
       // and their DOM churns as each clip/message loads, so they only get the stylesheet and prompt checks.
       var isImmersive=function(){return /^\/(reels?|stories|direct|messages|messaging|chat|shorts)(\/|$)|^\/[^\/]+\/reel(\/|$)|^\/i\/(chat|messages)(\/|$)/i.test(location.pathname)};
@@ -2077,9 +2244,10 @@ private val ENGINE_JS =
               if(base&&n.matches&&n.matches('[role="dialog"],[aria-modal="true"],reddit-search-large'))base=false;
               if(isVScroller(n)){scrollers.push(n);if((n.scrollTop||0)>1)ptrRemember(n);}
             }
-            // A touch on a fixed bar or pill has no scroller on its path: on inner-scroll sites
-            // (LinkedIn) the scroller under the middle of the screen is looked up once if not yet known.
-            if(!scrollers.length&&!ptrKnown.length&&document.elementFromPoint&&/(^|\.)linkedin\.com$/.test(location.hostname)){
+            // A touch on a fixed bar or pill has no scroller on its path: look up any inner scroller
+            // under the middle of the screen once if not yet known (works on LinkedIn and any site
+            // that adopts an inner scroll container).
+            if(!scrollers.length&&!ptrKnown.length&&document.elementFromPoint){
               var mid=document.elementFromPoint((window.innerWidth||0)/2,(window.innerHeight||0)/2);
               while(mid&&!isDocScroller(mid)){
                 if(mid.nodeType===1&&isVScroller(mid))ptrRemember(mid);
@@ -2141,15 +2309,50 @@ private val ENGINE_JS =
         try{hasSel=!!(window.CSS&&CSS.supports&&CSS.supports('selector(:has(a))'));}catch(e){}
         var tapPostSel='article[data-testid="tweet"],shreddit-post,div.feed-shared-update-v2,div[data-id*="activity"],article,[role="article"],div[role="listitem"][componentkey^="update-card"]';
         var bmSel='[data-testid="bookmark"],button[aria-label="Save" i],button[aria-label="Bookmark" i],'+(hasSel?'div[role="button"]:has(svg[aria-label="Save" i]),':'')+'shreddit-post [slot*="save"]';
+        var uPermalinkPathRx=/\/status\/\d+(?:[\/?#]|$)|^\/(?:[A-Za-z0-9._]+\/)?(?:p|reels?|tv)\/(?!audio\/)[A-Za-z0-9_-]+\/?$|^\/feed\/update\/urn:li:[A-Za-z_]+:\d+|^\/posts\/[^\/?#]+|\/comments\/[a-z0-9]+|^\/@[A-Za-z0-9_.-]+(?:\/post)?\/[A-Za-z0-9]+\/?$|^\/users\/[^\/]+\/statuses\/\d+/i;
+        var uSaveLabelRx=/^(?:(?:\d[\d,.]*\s*[KMBkmb]?\s+bookmarks?[.,]?\s*)?(?:bookmark|save)(?:\s+(?:post|for later|to bookmarks))?)$/i;
+        var resolveTapCard=function(start){
+          var pick=null,vw=window.innerWidth||360,vh=window.innerHeight||800;
+          for(var u=start;u&&u.nodeType===1;u=u.parentElement){
+            var tag=u.tagName||'';
+            if(/^(MAIN|BODY|HTML|NAV|HEADER|FOOTER|FORM)$/i.test(tag))break;
+            var role=u.getAttribute&&u.getAttribute('role');
+            if(role==='main'||role==='feed'||role==='navigation'||role==='banner'||role==='dialog')break;
+            var times=u.querySelectorAll?u.querySelectorAll('time').length:0;
+            if(times>2)break;
+            var r=u.getBoundingClientRect();
+            if(r.width>=Math.min(180,vw*0.5)&&r.height>=44&&r.height<=Math.max(1600,vh*2.5)){
+              if(times>=1||role==='listitem'||role==='article'){pick=u;continue;}
+              var as=u.querySelectorAll?u.querySelectorAll('a[href]'):[];
+              for(var i=0;i<as.length;i++){
+                var hp=(as[i].getAttribute('href')||'').replace(/^https?:\/\/[^\/]+/i,'').replace(/[?#].*$/,'');
+                if(uPermalinkPathRx.test(hp)){pick=u;break;}
+              }
+            }
+          }
+          return pick;
+        };
+        var resolveSaveControl=function(start){
+          var btn=start.closest?start.closest('button,[role="button"],[role="menuitem"]'):null;
+          if(!btn||(btn.closest&&btn.closest('form')))return null;
+          var lbl=(btn.getAttribute&&btn.getAttribute('aria-label'))||(btn.getAttribute&&btn.getAttribute('title'))||'';
+          if(lbl&&uSaveLabelRx.test(lbl.trim()))return btn;
+          var svg=btn.querySelector&&btn.querySelector('svg[aria-label]');
+          if(svg&&uSaveLabelRx.test((svg.getAttribute('aria-label')||'').trim()))return btn;
+          if(btn.getAttribute&&btn.getAttribute('role')==='menuitem'){
+            var mt=(btn.textContent||'').replace(/\s+/g,' ').trim();
+            if(mt&&mt.length<=24&&uSaveLabelRx.test(mt))return btn;
+          }
+          return null;
+        };
         nListen.call(window,'click',function(ev){
           try{
             if(!ev.isTrusted)return;
             var t=ev.target;
             if(!t||!t.closest)return;
-            var p=t.closest(tapPostSel);
-            // The tapped post stays in the closure; the bookmark script asks for it with an event.
+            var p=t.closest(tapPostSel)||resolveTapCard(t);
             if(p){tapPost=p;tapAt=Date.now();}
-            var bm=t.closest(bmSel);
+            var bm=t.closest(bmSel)||resolveSaveControl(t);
             if(bm){nPost(__BRIDGE_BM_TAP__);}
           }catch(e){}
         },{capture:true,passive:true});
@@ -2216,11 +2419,46 @@ private val ENGINE_JS =
         var p=location.pathname||'';
         var a=el.querySelector('a[href*="/status/"]');
         if(a)return p+'|s:'+(a.getAttribute('href')||'');
+        var links=el.querySelectorAll('a[href]');
+        for(var li=0;li<links.length;li++){
+          var lh=(links[li].getAttribute('href')||'').replace(/^https?:\/\/[^\/]+/i,'').replace(/[?#].*$/,'');
+          if(uPermalinkPathRx.test(lh))return p+'|p:'+lh;
+        }
         var h=el.querySelector('h2,[role="heading"]');
         if(h&&!h.closest('article')){var t=clean(h.textContent);if(t&&t.length<=60)return p+'|h:'+t.toLowerCase();}
         var u=el.querySelector('a[href^="/"]');
         if(u&&!el.querySelector('article'))return p+'|l:'+(u.getAttribute('href')||'');
         return '';
+      };
+      // Universal virtualized-row detection by inline/computed positioning physics, so scroll-safe
+      // 1px collapse + in-viewport blanking works even if cellInnerDiv is renamed or another site
+      // adopts a virtualized feed list.
+      var isVirtualUnit=function(e){
+        if(!e||e.nodeType!==1)return false;
+        if(isVirtualized&&cellSel&&e.matches&&e.matches(cellSel))return true;
+        var st=e.style;
+        if(!st||(!st.transform&&!st.top&&st.position!=='absolute'))return false;
+        if(e.closest&&e.closest('[role=dialog],[role=alertdialog],[aria-modal="true"],dialog,nav,header,footer'))return false;
+        try{
+          var cs=getComputedStyle(e);
+          if(cs.position!=='absolute')return false;
+          if((e.clientWidth||0)<180)return false;
+          seenVirtual=true;
+          if(!collapsedKeys)collapsedKeys=new Set();
+          return true;
+        }catch(x){return false}
+      };
+      var virtualUnitOf=function(e){
+        if(!e||e.nodeType!==1)return null;
+        if(cellSel&&e.closest){var fast=e.closest(cellSel);if(fast)return fast;}
+        for(var u=e,d=0;u&&u.nodeType===1&&d<5;u=u.parentElement,d++){
+          if(/^(MAIN|BODY|HTML)$/i.test(u.tagName))break;
+          if(isVirtualUnit(u)){
+            if(postSel&&u.querySelectorAll&&u.querySelectorAll(postSel).length>1)return null;
+            return u;
+          }
+        }
+        return null;
       };
       // The next element out, crossing shadow roots.
       var upOf=function(n){return n.parentElement||(n.getRootNode&&n.getRootNode().host)||null;};
@@ -2269,7 +2507,7 @@ private val ENGINE_JS =
           var r=moved?e.getBoundingClientRect():null;
           if(r&&r.width>0&&r.height>0&&!inLayer(e)){
             var vh=window.innerHeight||document.documentElement.clientHeight||0;
-            if(isVirtualized&&cellSel){
+            if((isVirtualized&&cellSel)||seenVirtual){
               if(r.top<vh){blankBox(e);return;}
             }else if(r.bottom<=0&&blankedAbove.size<$ENGINE_PENDING_HIDES_MAX){
               blankBox(e);
@@ -2308,11 +2546,7 @@ private val ENGINE_JS =
       };
       var hide=function(e,allowPost){
         if(!canHide(e,allowPost))return false;
-        if(isVirtualized&&cellSel&&e.matches&&e.matches(cellSel)){
-          // Never shrink a virtualized cell that is already above or inside the viewport while
-          // scrolled down: changing height above or at the read position makes X's VirtualScroller
-          // shift every post below it upward. Blank it in-place instead so height stays unchanged
-          // and mark it hidden so scrolling back up never collapses it either.
+        var hideVirtual=function(){
           try{
             var cr=e.getBoundingClientRect();
             var vh=window.innerHeight||document.documentElement.clientHeight||0;
@@ -2330,7 +2564,11 @@ private val ENGINE_JS =
             }
           }
           return true;
+        };
+        if(isVirtualized&&cellSel&&e.matches&&e.matches(cellSel)){
+          return hideVirtual();
         }
+        if(isVirtualUnit(e))return hideVirtual();
         // Everything else, once the person has touched this page: queue it. The flush at the end of
         // the scan reads every queued position first and then hides the ones off screen, so a scan
         // never forces a layout per hide. One on screen keeps waiting and goes on a later scan, once
@@ -2370,12 +2608,17 @@ private val ENGINE_JS =
           return !!(d&&d.querySelector(noticeSel));
         }catch(e){return true}
       };
+      var uAppHrefRx=/^(?:intent|market|itms-apps):\/\/|play\.google\.com\/store\/apps|apps\.apple\.com\/|(?:^|\.)(?:onelink\.me|app\.link|adjust\.com|branch\.io)(?:\/|$)/i;
       var scanPromptsInRoot=function(root,host){
         if(!prompts)return;
         root.querySelectorAll('button,a,[role=button]').forEach(function(b){
           if(checkedPrompts.has(b)||hiddenEls.has(b))return;
           var rawP=b.textContent;
-          if(!rawP||rawP.length>50||!prompts.test(clean(rawP))){checkedPrompts.add(b);return;}
+          var href=(b.getAttribute&&b.getAttribute('href'))||'';
+          var isAppDest=!!(href&&uAppHrefRx.test(href));
+          var matchesText=!!(rawP&&rawP.length<=50&&prompts.test(clean(rawP)));
+          if(!matchesText&&!isAppDest){checkedPrompts.add(b);return;}
+          if(isAppDest&&!matchesText&&b.closest&&b.closest('article,[role="article"]')&&!b.closest('[role=dialog]')){checkedPrompts.add(b);return;}
           var done=false;
           var d=b.closest('[role=dialog]');
           if(inNotice(b,host,d)){done=hide(b,false)}
@@ -2385,7 +2628,7 @@ private val ENGINE_JS =
             if(done&&document.body)document.body.style.overflow='';
           }
           else if(host&&bar(b)===b.getRootNode().firstElementChild){done=hide(host,false)}
-          else{done=hide(bar(b),false)}
+          else if(!isAppDest||inLayer(b)){done=hide(bar(b),false)}
           if(done)hiddenEls.add(b);
         });
       };
@@ -2424,19 +2667,134 @@ private val ENGINE_JS =
         });
       };
       var shadowBannerSel='configured-xpromo-modal,xpromo-app-selector,xpromo-bottom-sheet,xpromo-bottom-bar,xpromo-nsfw-blocking-container,community-barrier,shreddit-blurred-container,faceplate-banner,shreddit-async-loader[bundlename*="xpromo"],shreddit-async-loader[bundlename="bottom_sheet"],shreddit-async-loader[bundlename*="nsfw_blocking"],shreddit-async-loader[bundlename*="nsfw-blocking"],shreddit-async-loader[bundlename*="nsfw_modal"],shreddit-async-loader[bundlename*="barrier"]';
-      var walkShadowRoots=function(root){
-        // Reddit's NSFW gate is only ever opened by the NSFW tweak's own script, never here.
-        root.querySelectorAll(shadowBannerSel).forEach(function(el){
-          if(el.shadowRoot){
-            var sr=el.shadowRoot,own=shadowStyles.get(sr);
-            if(css&&!(own&&own.parentNode===sr)){
-              try{var s=document.createElement('style');s.textContent=css;sr.appendChild(s);shadowStyles.set(sr,s)}catch(e){}
+      var visitShadowHost=function(el,depth){
+        if(!el||!el.shadowRoot||depth>4)return;
+        var sr=el.shadowRoot,own=shadowStyles.get(sr);
+        if(css&&!(own&&own.parentNode===sr)){
+          try{
+            var s=document.createElement('style');s.textContent=css;sr.appendChild(s);shadowStyles.set(sr,s);
+            if(NWeakRef&&ruleCss.length){
+              if(shadowStyleRefs.length>300)shadowStyleRefs=shadowStyleRefs.filter(function(r){var x=r.deref();return !!(x&&x.isConnected)});
+              shadowStyleRefs.push(new NWeakRef(s));
             }
-            if(!checkedShadowHosts.has(el)){
-              checkedShadowHosts.add(el);
-              scanPromptsInRoot(el.shadowRoot,el);
+          }catch(e){}
+        }
+        if(!checkedShadowHosts.has(el)){
+          checkedShadowHosts.add(el);
+          scanPromptsInRoot(sr,el);
+        }
+        walkShadowRoots(sr,depth+1);
+      };
+      var walkShadowRoots=function(root,depth){
+        var d=depth||0;
+        if(hasShadowDom)root.querySelectorAll(shadowBannerSel).forEach(function(el){visitShadowHost(el,d);});
+        // Universal W3C Custom Elements check: every custom element tag name contains '-'.
+        // Inspect any open shadowRoot on custom elements outside organic posts so renamed Web
+        // Component banners or sheets on any site are caught automatically.
+        var all=root.querySelectorAll('*');
+        for(var i=0,seenCustom=0;i<all.length&&seenCustom<80;i++){
+          var ce=all[i];
+          if(!ce.shadowRoot||ce.tagName.indexOf('-')<0)continue;
+          seenCustom++;
+          if(ce.tagName==='SHREDDIT-POST')continue;
+          visitShadowHost(ce,d);
+        }
+      };
+      var uScanFeedCards=function(){
+        var found=[],seen=new Set();
+        var push=function(n){if(n&&!seen.has(n)){seen.add(n);found.push(n);}};
+        if(postSel)document.querySelectorAll(postSel).forEach(push);
+        if(found.length)return found;
+        var scope=document.querySelector('main,[role="main"],[role="feed"]')||document.body;
+        if(!scope)return found;
+        scope.querySelectorAll('article,[role="article"],[role="listitem"]').forEach(function(el){
+          if((el.clientHeight||0)>=44&&(el.clientWidth||0)>=180&&el.querySelectorAll('time').length<=2)push(el);
+        });
+        if(found.length)return found;
+        scope.querySelectorAll('time,a[href]').forEach(function(n){
+          if(found.length>=30)return;
+          if(n.tagName==='A'){
+            var hp=(n.getAttribute('href')||'').replace(/^https?:\/\/[^\/]+/i,'').replace(/[?#].*$/,'');
+            if(!uPermalinkPathRx.test(hp))return;
+          }
+          var card=resolveTapCard(n);
+          if(card)push(card);
+        });
+        return found;
+      };
+      var uInBodyOrMedia=function(el,post){
+        if(!el||!el.closest)return false;
+        if(el.closest('video,audio,figure,blockquote,pre,code'))return true;
+        for(var u=el.parentElement;u&&u!==post;u=u.parentElement){
+          if(u.querySelector&&u.querySelector('video')&&(u.clientHeight||0)<(post.clientHeight||9999)*0.9)return true;
+          var tag=u.tagName||'';
+          if(tag==='P'||(u.getAttribute&&u.getAttribute('dir')==='auto')){
+            var ut=((u.textContent)||'').trim();
+            if(ut.length>36)return true;
+          }
+        }
+        return false;
+      };
+      var uBadgeText=function(el){
+        if(!el)return '';
+        if(el.children.length===0)return el.textContent||'';
+        var aria=el.getAttribute&&el.getAttribute('aria-label');
+        if(aria&&aria.length<=60)return aria;
+        // Defeat split-span disclosure obfuscation (e.g. <span>S</span><span>ponsored</span>).
+        if(el.children.length<=12){
+          var raw=el.textContent||'';
+          if(raw.length>0&&raw.length<=32){
+            for(var c=0;c<el.children.length;c++){
+              var ct=el.children[c].tagName;
+              if(ct!=='SPAN'&&ct!=='B'&&ct!=='I'&&ct!=='EM')return '';
             }
-            walkShadowRoots(el.shadowRoot);
+            return raw;
+          }
+        }
+        return '';
+      };
+      var uModuleOf=function(h){
+        if(moduleSel&&h.closest){var m=h.closest(moduleSel);if(m)return m;}
+        var v=virtualUnitOf(h);
+        if(v)return v;
+        var pick=null,vh=window.innerHeight||800;
+        for(var u=h.parentElement,d=0;u&&u.nodeType===1&&d<6;u=u.parentElement,d++){
+          if(/^(MAIN|BODY|HTML|NAV|HEADER|FOOTER)$/i.test(u.tagName))break;
+          var role=u.getAttribute&&u.getAttribute('role');
+          if(role==='main'||role==='feed'||role==='navigation')break;
+          if(u.querySelector&&u.querySelector('article,shreddit-post,time,input,form,textarea'))break;
+          if((u.clientHeight||0)>vh*1.5)break;
+          pick=u;
+        }
+        return pick;
+      };
+      var countNumRx=/^\d[\d,.]*\s*[KMBkmb]?$/;
+      var countLineRx=/^\d[\d,.]*\s*[KMBkmb]?\s*(?:likes?|comments?|replies|reposts?|retweets?|quotes?|reactions?|views?|upvotes?|bookmarks?)$/i;
+      var checkedMetricNodes=hideMetrics?new WeakSet():null;
+      var scanMetrics=function(){
+        if(!hideMetrics)return;
+        var hideCountSpans=function(scope){
+          if(scope.closest&&scope.closest('nav,header,form,[role="navigation"],[role="dialog"]'))return;
+          scope.querySelectorAll('button span,[role="button"] span,a span,span').forEach(function(sp){
+            if(checkedMetricNodes.has(sp)||hiddenEls.has(sp)||sp.children.length)return;
+            var tx=clean(sp.textContent);
+            if(!tx||tx.length>32){checkedMetricNodes.add(sp);return;}
+            var inBtn=sp.closest&&sp.closest('button,[role="button"]');
+            if((inBtn&&countNumRx.test(tx))||countLineRx.test(tx)){
+              sp.style.setProperty('display','none','important');
+              hiddenEls.add(sp);
+            }
+            checkedMetricNodes.add(sp);
+          });
+        };
+        document.querySelectorAll('article footer,[role="article"] footer,[role="listitem"] footer,article [role="group"],[role="article"] [role="group"],[role="listitem"] [role="group"],[role="toolbar"]').forEach(hideCountSpans);
+        // Universal fallback for post cards whose action row is a plain div with 3+ sibling buttons and no footer/group role.
+        uScanFeedCards().forEach(function(card){
+          var btns=card.querySelectorAll('button,[role="button"]');
+          if(btns.length<3)return;
+          for(var bi=0;bi<btns.length;bi++){
+            var row=btns[bi].parentElement;
+            if(row&&row!==card&&row.querySelectorAll('button,[role="button"]').length>=3)hideCountSpans(row);
           }
         });
       };
@@ -2451,7 +2809,7 @@ private val ENGINE_JS =
         try{
           var detailId=postDetailId();
           if(postLabels&&postSel&&!immersive&&detailId!==''){
-            document.querySelectorAll(postSel).forEach(function(p){
+            uScanFeedCards().forEach(function(p){
               if(hiddenEls.has(p))return;
               if(detailId&&isOpenedPost(p,detailId))return;
               var len=(p.textContent||'').length;
@@ -2461,14 +2819,11 @@ private val ENGINE_JS =
               var t=p.querySelectorAll('span,div,a,p');
               for(var i=0;i<t.length;i++){
                 var el=t[i];
-                if(el.children.length)continue;
-                var raw=el.textContent;
+                var raw=uBadgeText(el);
                 if(!raw||raw.length>70)continue;
                 var txt=clean(raw);
-                if(txt&&txt.length<=60&&postLabels.test(txt)&&!(excludeSel&&el.closest(excludeSel))){
-                  var cell=(cellSel&&p.closest(cellSel))||p;
-                  // A refused post stays unmarked but keeps its length throttle, so it is looked
-                  // at again only once its content changes.
+                if(txt&&txt.length<=60&&postLabels.test(txt)&&!(excludeSel&&el.closest(excludeSel))&&!uInBodyOrMedia(el,p)){
+                  var cell=(cellSel&&p.closest(cellSel))||virtualUnitOf(p)||p;
                   if(hide(cell,true)){
                     hiddenEls.add(cell);
                     hiddenEls.add(p);
@@ -2483,7 +2838,7 @@ private val ENGINE_JS =
               if(checkedHeadings.has(h)||hiddenEls.has(h))return;
               var txt=clean(h.textContent);
               if(txt&&txt.length<=40&&headingLabels.test(txt)){
-                var m=h.closest(moduleSel);
+                var m=uModuleOf(h);
                 if(m&&!m.querySelector('input,form,[data-testid*="login"],[data-testid*="Login"]')&&hide(m,false)){
                   hiddenEls.add(m);
                   hiddenEls.add(h);
@@ -2522,11 +2877,12 @@ private val ENGINE_JS =
             scanPromptsInRoot(document,null);
             if(hasShadowDom)walkShadowRoots(document);
           }
+          if(typeof scanProc==='function'&&!immersive)scanProc();
           if(buttons&&!auth)scanButtons();
+          if(hideMetrics&&!auth&&!immersive)scanMetrics();
         }catch(e){}
-        try{
+        try{guardRules(immersive);}catch(e){}
     __JS__
-        }catch(e){}
         // The hides queued by this scan: the ones off screen go now, in one read-then-write pass.
         try{flushPending();}catch(e){}
       };
@@ -2573,6 +2929,15 @@ private val ENGINE_JS =
         }
       };
       var schedule=function(records){
+        if(records&&records.length){
+          for(var si=0;si<records.length&&!hasShadowDom;si++){
+            var sa=records[si].addedNodes;
+            for(var sj=0;sa&&sj<sa.length;sj++){
+              var sn=sa[sj];
+              if(sn&&sn.nodeType===1&&(sn.shadowRoot||(sn.tagName&&sn.tagName.indexOf('-')>0))){hasShadowDom=true;break;}
+            }
+          }
+        }
         if(collapsedKeys&&collapsedKeys.size&&records&&records.length){
           try{
             for(var i=0;i<records.length;i++){
@@ -2580,7 +2945,7 @@ private val ENGINE_JS =
               if(!added||!added.length)continue;
               for(var j=0;j<added.length;j++){
                 var nd=added[j];
-                if(!nd||nd.nodeType!==1||nd.getAttribute('data-testid')!=='cellInnerDiv')continue;
+                if(!nd||nd.nodeType!==1||(nd.getAttribute('data-testid')!=='cellInnerDiv'&&!isVirtualUnit(nd)))continue;
                 if(nd.querySelector&&nd.querySelector('article[tabindex="-1"]'))continue;
                 var ck=cellKey(nd);
                 if(ck&&collapsedKeys.has(ck)){
@@ -2609,6 +2974,11 @@ private val ENGINE_JS =
       startScan();
       nLater(startScan,400);
       nLater(startScan,1500);
+      // A page whose content a switch blanked may never mutate again, so the guard also runs on
+      // its own clock, once the page has rendered and again later.
+      var timedGuard=function(){try{lastGuard=0;guardRules(isImmersive()||isAuthPage());}catch(e){}};
+      nLater(timedGuard,2500);
+      nLater(timedGuard,2500+$RULE_GUARD_GAP_MS);
       try{
         document.addEventListener('visibilitychange',function(){if(!document.hidden)schedule();},{passive:true});
       }catch(e){}
@@ -2643,28 +3013,41 @@ internal val MASTODON_CALM_METRICS_CSS: List<String> =
         ".detailed-status__meta .detailed-status__link:has(.animated-number)",
     )
 
+private val UNIVERSAL_CALM_METRICS_CSS: List<String> =
+    listOf(
+        "a[href\$=\"/likes\"]:not([role=\"tab\"])",
+        "a[href\$=\"/liked_by/\"]",
+        "a[href\$=\"/retweets\"]:not([role=\"tab\"])",
+        "a[href\$=\"/quotes\"]:not([role=\"tab\"])",
+        "a[href\$=\"/reblogs\"]:not([role=\"tab\"])",
+        "a[href\$=\"/favourites\"]:not([role=\"tab\"])",
+        "a[href\$=\"/analytics\"]:not([role=\"tab\"])",
+    )
+
 private fun calmMetricsCss(site: LiveWebSite): List<String> =
-    when (site) {
-        LiveWebSite.Instagram -> {
-            listOf("a[href$=\"/liked_by/\"]", "section span:has(> a[href$=\"/liked_by/\"])")
-        }
+    (
+        when (site) {
+            LiveWebSite.Instagram -> {
+                listOf("a[href$=\"/liked_by/\"]", "section span:has(> a[href$=\"/liked_by/\"])")
+            }
 
-        LiveWebSite.X -> {
-            X_CALM_METRICS_CSS
-        }
+            LiveWebSite.X -> {
+                X_CALM_METRICS_CSS
+            }
 
-        LiveWebSite.LinkedIn -> {
-            listOf(".social-details-social-counts")
-        }
+            LiveWebSite.LinkedIn -> {
+                listOf(".social-details-social-counts")
+            }
 
-        LiveWebSite.Reddit -> {
-            listOf("[data-testid=\"vote-count\"]", "faceplate-number")
-        }
+            LiveWebSite.Reddit -> {
+                listOf("[data-testid=\"vote-count\"]", "faceplate-number")
+            }
 
-        LiveWebSite.Mastodon -> {
-            MASTODON_CALM_METRICS_CSS
-        }
-    }
+            LiveWebSite.Mastodon -> {
+                MASTODON_CALM_METRICS_CSS
+            }
+        } + UNIVERSAL_CALM_METRICS_CSS
+    ).distinct()
 
 internal fun bridgeBookmarkMessage(bridgeToken: String = ""): String = PageMarkers.bridgeMessage("bm-tap", bridgeToken)
 
@@ -2691,72 +3074,155 @@ private fun stripLineComments(js: String): String =
  * nothing to do. Pure within a process: the same inputs always give the same script, and every
  * name it leaves in the page comes from [PageMarkers], so nothing in it says Crux.
  */
+/** The CSS rules that hide one selector on [site]. */
+private fun hideRules(
+    site: LiveWebSite,
+    profile: SiteScriptProfile,
+    selector: String,
+): List<String> {
+    val collapsed =
+        "height:1px!important;min-height:1px!important;max-height:1px!important;padding:0!important;margin:0!important;border:0!important;overflow:hidden!important;opacity:0!important;pointer-events:none!important"
+    return if (site == LiveWebSite.X && profile.cellSelector != null && selector.startsWith(profile.cellSelector)) {
+        listOf(
+            "$selector{$collapsed}",
+            "$selector > *{$collapsed}",
+            "$selector > * > *{display:none!important}",
+        )
+    } else if (site == LiveWebSite.X && (selector == "div[data-testid=\"inline_prompt\"]" || selector == "[data-testid=\"trend\"]")) {
+        // Keep in-cell X prompts/trends at 1px rather than display:none so their
+        // enclosing cellInnerDiv never collapses to 0px and triggers VirtualScroller resets.
+        listOf("$selector{$collapsed}")
+    } else {
+        listOf("$selector{display:none!important}")
+    }
+}
+
+private fun jsArray(items: List<String>): String = items.joinToString(",", prefix = "[", postfix = "]")
+
+/**
+ * One switch's script, run on its own: an error in it counts against that switch only (see
+ * pauseRule in the engine), and a paused switch's script no longer runs on this page.
+ */
+private fun isolatedRuleJs(
+    index: Int,
+    js: String,
+): String = "if(!paused[$index]){try{\n$js\n}catch(e){ruleFail($index)}}"
+
+/** Sent by the engine when the page's own code files failed to load (the site shipped new code). */
+internal fun bridgeStaleCodeMessage(bridgeToken: String = ""): String = PageMarkers.bridgeMessage("stale-code", bridgeToken)
+
+/**
+ * Where each site serves its own app code. Only a failure there means the page is out of date; a
+ * tracker or ad script refused in Strict mode never counts.
+ */
+internal fun siteCodeUrlPattern(site: LiveWebSite): String =
+    when (site) {
+        LiveWebSite.X -> "^https://abs\\.twimg\\.com/responsive-web/"
+        LiveWebSite.Instagram -> "^https://static\\.cdninstagram\\.com/rsrc\\.php/"
+        LiveWebSite.Reddit -> "^https://www\\.redditstatic\\.com/"
+        LiveWebSite.LinkedIn -> "^https://static\\.licdn\\.com/"
+        LiveWebSite.Mastodon -> "^https://mastodon\\.social/packs/"
+    }
+
+/** Sent by the engine, followed by ":" and the switch's ordinal, when it pauses a switch. */
+internal fun bridgeRulePausedPrefix(bridgeToken: String = ""): String = PageMarkers.bridgeMessage("rule-paused", bridgeToken)
+
+/** The switch named by a pause message from [site]'s page, or null when the message is not one. */
+internal fun parseRulePausedMessage(
+    message: String?,
+    bridgeToken: String,
+    site: LiveWebSite,
+): SiteTweak? {
+    val prefix = bridgeRulePausedPrefix(bridgeToken) + ":"
+    if (message == null || !message.startsWith(prefix)) return null
+    val ordinal = message.substring(prefix.length).toIntOrNull() ?: return null
+    return SiteTweak.entries.getOrNull(ordinal)?.takeIf { it.site == site }
+}
+
 internal fun buildSiteScript(
     site: LiveWebSite,
     enabled: Set<SiteTweak>,
     hideEngagementCounts: Boolean = false,
     bridgeToken: String = "",
+    overlay: SiteRulesOverlay = SiteRulesOverlay.Empty,
+    community: CommunityRules = CommunityRules.Empty,
 ): String? {
     val profile = site.scriptProfile()
-    val rules = SiteTweak.forSite(site).filter { it in enabled }.map { it.rule }
+    val tweaks = SiteTweak.forSite(site).filter { it in enabled && !overlay.disables(it) }
+    val rules = tweaks.map { it.rule.withPatch(overlay.patchFor(it)) }
     val metricRules = if (hideEngagementCounts) calmMetricsCss(site) else emptyList()
     val baseRules = if (site == LiveWebSite.X && rules.isEmpty() && metricRules.isEmpty()) emptyList() else profile.baseRules
-    val css =
-        (
-            baseRules +
-                rules.flatMap { it.rawCss }.distinct() +
-                (rules.flatMap { it.css } + metricRules).distinct().flatMap { selector ->
-                    val collapsed =
-                        "height:1px!important;min-height:1px!important;max-height:1px!important;padding:0!important;margin:0!important;border:0!important;overflow:hidden!important;opacity:0!important;pointer-events:none!important"
-                    if (site == LiveWebSite.X && profile.cellSelector != null && selector.startsWith(profile.cellSelector)) {
-                        listOf(
-                            "$selector{$collapsed}",
-                            "$selector > *{$collapsed}",
-                            "$selector > * > *{display:none!important}",
-                        )
-                    } else if (site == LiveWebSite.X && (selector == "div[data-testid=\"inline_prompt\"]" || selector == "[data-testid=\"trend\"]")) {
-                        // Keep in-cell X prompts/trends at 1px rather than display:none so their
-                        // enclosing cellInnerDiv never collapses to 0px and triggers VirtualScroller resets.
-                        listOf("$selector{$collapsed}")
-                    } else {
-                        listOf("$selector{display:none!important}")
-                    }
-                }
-        ).joinToString(" ")
+    val hideCss = { selector: String -> hideRules(site, profile, selector) }
+    val baseCss = (baseRules + metricRules.distinct().flatMap(hideCss)).joinToString(" ")
+    val ruleCss = rules.map { rule -> (rule.rawCss.distinct() + rule.css.distinct().flatMap(hideCss)).joinToString(" ") }
+    // Community selectors get a slot each, so the guard can drop one bad rule without the rest.
+    val communityCss = community.css.map { hideCss(it).joinToString(" ") }
+    val css = (listOf(baseCss) + ruleCss + communityCss).joinToString(" ")
     val postLabels = rules.flatMap { it.postLabels }.distinct()
     val headingLabels = rules.flatMap { it.headingLabels }.distinct()
     val tabLabels = rules.flatMap { it.tabLabels }.distinct()
     val promptLabels = rules.flatMap { it.promptLabels }.distinct()
     val buttonLabels = rules.flatMap { it.buttonLabels }.distinct()
-    val js = (listOf(profile.baseJs) + rules.map { it.js }).filter { it.isNotBlank() }.joinToString("\n")
+    val js =
+        (
+            listOf(profile.baseJs.takeIf { it.isNotBlank() }?.let { "try{\n$it\n}catch(e){}" }) +
+                rules.mapIndexed { i, rule -> rule.js.takeIf { it.isNotBlank() }?.let { isolatedRuleJs(i, it) } }
+        ).filterNotNull().joinToString("\n")
     val nothingToDo =
         css.isBlank() && postLabels.isEmpty() && headingLabels.isEmpty() && tabLabels.isEmpty() &&
-            promptLabels.isEmpty() && buttonLabels.isEmpty() && js.isBlank() && profile.initJs.isBlank()
+            promptLabels.isEmpty() && buttonLabels.isEmpty() && js.isBlank() && profile.initJs.isBlank() &&
+            rules.none { it.dataFilters.isNotEmpty() } && community.isEmpty
     if (nothingToDo) return null
     val usesAuthAttr = listOf(css, js, profile.initJs).any { it.contains(EngineMarks.auth) }
-    return ENGINE_JS
-        .replace("__INIT_JS__", profile.initJs)
-        .replace("__AUTHRX__", escapeJs(AUTH_PATH_PATTERN))
-        .replace("__AUTHATTR__", if (usesAuthAttr) "true" else "false")
-        .replace("__CSS__", escapeJs(css))
-        .replace("__POSTSEL__", escapeJs(profile.postSelector))
-        .replace("__CELLSEL__", profile.cellSelector?.let(::escapeJs) ?: "null")
-        .replace("__MODULESEL__", escapeJs(profile.moduleSelector))
-        .replace("__EXCLUDESEL__", escapeJs(profile.labelExcludeSelector))
-        .replace("__DETAILRX__", escapeJs(profile.postDetailPattern))
-        .replace("__TABPATHRX__", escapeJs(profile.tabPathPattern))
-        // The keep test runs only inside the upsell scan, so a page with no upsell labels never carries it.
-        .replace("__KEEPUPSELL__", profile.upsellKeepJs.takeIf { buttonLabels.isNotEmpty() }?.ifBlank { null } ?: "false")
-        .replace("__POSTLABELS__", escapeJs(labelPattern(postLabels)))
-        .replace("__HEADINGLABELS__", escapeJs(labelPattern(headingLabels)))
-        .replace("__TABLABELS__", escapeJs(labelPattern(tabLabels)))
-        .replace("__PROMPTS__", escapeJs(labelPattern(promptLabels)))
-        .replace("__BUTTONS__", escapeJs(labelPattern(buttonLabels)))
-        .replace("__ACCOUNTNOTICE__", escapeJs(ACCOUNT_NOTICE_PATTERN))
-        .replace("__BRIDGE_BM_TAP__", escapeJs(bridgeBookmarkMessage(bridgeToken)))
-        .replace("__BRIDGE_PTR_0__", escapeJs(bridgePtrMessage(allow = false, bridgeToken = bridgeToken)))
-        .replace("__BRIDGE_PTR_1__", escapeJs(bridgePtrMessage(allow = true, bridgeToken = bridgeToken)))
-        .replace("__JS__", js)
-        .replace("__BRIDGE_NSFW_NOTE__", escapeJs(bridgeRedditNsfwNoteMessage(bridgeToken)))
-        .let(::stripLineComments)
+    val filtersJson = dataFiltersJson(rules)
+    // Code goes in first; then every data value is filled in one pass, so text that came from a
+    // label or a published selector is never scanned again for a placeholder.
+    val withCode =
+        ENGINE_JS
+            .replace("__INIT_JS__", profile.initJs)
+            // The keep test runs only inside the upsell scan, so a page with no upsell labels never carries it.
+            .replace("__KEEPUPSELL__", profile.upsellKeepJs.takeIf { buttonLabels.isNotEmpty() }?.ifBlank { null } ?: "false")
+            .replace("__JS__", js)
+            .replace("__DATAFILTER_JS__", if (filtersJson == "[]") "" else "try{\n$DATA_FILTER_JS\n}catch(e){}")
+            .replace("__PROCEDURAL_JS__", if (community.procedural.isEmpty()) "" else PROCEDURAL_JS)
+    val values =
+        mapOf(
+            "__AUTHRX__" to escapeJs(AUTH_PATH_PATTERN),
+            "__AUTHATTR__" to if (usesAuthAttr) "true" else "false",
+            "__CSS__" to escapeJs(baseCss),
+            "__RULECSS__" to jsArray((ruleCss + communityCss).map(::escapeJs)),
+            "__RULESEL__" to
+                jsArray(
+                    rules.map { rule -> jsArray(rule.css.distinct().map(::escapeJs)) } +
+                        community.css.map { jsArray(listOf(escapeJs(it))) },
+                ),
+            "__RULEIDS__" to jsArray(tweaks.map { it.ordinal.toString() } + community.css.map { "-1" }),
+            "__RULELENIENT__" to
+                jsArray(tweaks.map { if (it in RULE_GUARD_LENIENT) "1" else "0" } + community.css.map { "0" }),
+            "__PROCEDURAL__" to proceduralJson(community.procedural),
+            "__BRIDGE_PAUSED__" to escapeJs(bridgeRulePausedPrefix(bridgeToken)),
+            "__HIDEMETRICS__" to if (hideEngagementCounts) "true" else "false",
+            "__POSTSEL__" to escapeJs(profile.postSelector),
+            "__CELLSEL__" to (profile.cellSelector?.let(::escapeJs) ?: "null"),
+            "__MODULESEL__" to escapeJs(profile.moduleSelector),
+            "__EXCLUDESEL__" to escapeJs(profile.labelExcludeSelector),
+            "__DETAILRX__" to escapeJs(profile.postDetailPattern),
+            "__TABPATHRX__" to escapeJs(profile.tabPathPattern),
+            "__POSTLABELS__" to escapeJs(labelPattern(postLabels)),
+            "__HEADINGLABELS__" to escapeJs(labelPattern(headingLabels)),
+            "__TABLABELS__" to escapeJs(labelPattern(tabLabels)),
+            "__PROMPTS__" to escapeJs(labelPattern(promptLabels)),
+            "__BUTTONS__" to escapeJs(labelPattern(buttonLabels)),
+            "__ACCOUNTNOTICE__" to escapeJs(ACCOUNT_NOTICE_PATTERN),
+            "__BRIDGE_BM_TAP__" to escapeJs(bridgeBookmarkMessage(bridgeToken)),
+            "__BRIDGE_PTR_0__" to escapeJs(bridgePtrMessage(allow = false, bridgeToken = bridgeToken)),
+            "__BRIDGE_PTR_1__" to escapeJs(bridgePtrMessage(allow = true, bridgeToken = bridgeToken)),
+            "__BRIDGE_NSFW_NOTE__" to escapeJs(bridgeRedditNsfwNoteMessage(bridgeToken)),
+            "__BRIDGE_STALE__" to escapeJs(bridgeStaleCodeMessage(bridgeToken)),
+            "__CODEHOSTRX__" to escapeJs(siteCodeUrlPattern(site)),
+            "__DATAFILTERS__" to filtersJson,
+        )
+    return ENGINE_PLACEHOLDER.replace(withCode) { match -> values[match.value] ?: match.value }.let(::stripLineComments)
 }
+
+private val ENGINE_PLACEHOLDER = Regex("__[A-Z][A-Z0-9_]*?__")

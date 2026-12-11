@@ -58,6 +58,9 @@ import compose.icons.fontawesomeicons.solid.FileContract
 import compose.icons.fontawesomeicons.solid.Leaf
 import compose.icons.fontawesomeicons.solid.Lock
 import compose.icons.fontawesomeicons.solid.RotateRight
+import compose.icons.fontawesomeicons.solid.Wrench
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import org.crux.BuildConfig
 import org.crux.CruxLinks
@@ -69,6 +72,10 @@ import org.crux.ui.component.listCard
 import org.crux.ui.component.toggleRowSemantics
 import org.crux.ui.screen.crux.rememberCruxConnections
 import org.crux.ui.theme.segmentedShapes2
+import org.crux.ui.screen.home.SiteRulesPrefs
+import org.crux.ui.screen.home.CommunityListsUpdater
+import org.crux.ui.screen.home.SiteRulesStore
+import org.crux.ui.screen.home.SiteRulesUpdater
 import org.crux.update.AppReleaseInfo
 import org.crux.update.AppUpdateManager
 import org.crux.update.AppUpdateNotificationManager
@@ -89,6 +96,10 @@ internal fun AboutScreen(
     val coroutineScope = rememberCoroutineScope()
     val updatePrefs = remember(context) { AppUpdatePrefs.get(context) }
     val autoCheckUpdates by updatePrefs.autoCheckEnabled.collectAsState()
+    val siteRulesPrefs = remember(context) { SiteRulesPrefs.get(context) }
+    val siteFixesOn by siteRulesPrefs.enabled.collectAsState()
+    val siteFixesOverlay by SiteRulesStore.overlay.collectAsState()
+    val siteFixesVersion = siteFixesOverlay.version
     var isCheckingUpdates by remember { mutableStateOf(false) }
     var updateInfo by remember { mutableStateOf<AppReleaseInfo?>(null) }
     var updateStatusSupporting by remember { mutableStateOf<String?>(null) }
@@ -219,6 +230,34 @@ internal fun AboutScreen(
                                 ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
                             ) {
                                 notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                            }
+                        },
+                    ),
+                    AboutRow(
+                        icon = FontAwesomeIcons.Solid.Wrench,
+                        title = R.string.settings_site_fixes,
+                        modifier = Modifier.settingsSearchTarget("site_fixes"),
+                        supporting =
+                            siteFixesVersion
+                                .takeIf { siteFixesOn && it.isNotEmpty() }
+                                ?.let { resources.getString(R.string.settings_site_fixes_version, it) },
+                        supportingRes = R.string.settings_site_fixes_description,
+                        trailing = { Switch(checked = siteFixesOn, onCheckedChange = null) },
+                        checked = siteFixesOn,
+                        onClick = {
+                            val next = !siteFixesOn
+                            siteRulesPrefs.setEnabled(next)
+                            coroutineScope.launch {
+                                // The lists take a few seconds; leaving the screen must not stop them.
+                                withContext(NonCancellable) {
+                                    if (next) {
+                                        SiteRulesUpdater.refresh(context, force = true)
+                                        CommunityListsUpdater.refresh(context, force = true)
+                                    } else {
+                                        SiteRulesUpdater.clear(context)
+                                        CommunityListsUpdater.clear(context)
+                                    }
+                                }
                             }
                         },
                     ),

@@ -1,0 +1,192 @@
+package org.crux.ui.screen.home
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** Lines in the shapes EasyList, uBlock Origin and AdGuard really use for the five sites. */
+class CommunityRulesTest {
+    private fun parse(
+        site: LiveWebSite,
+        vararg lines: String,
+    ): CommunityRules = parseCommunityRules(lines.asSequence(), site)
+
+    @Test
+    fun onlyRulesNamingTheSiteAreKept() {
+        val rules =
+            parse(
+                LiveWebSite.X,
+                "! a comment",
+                "[Adblock Plus 2.0]",
+                "x.com##div[data-testid=\"super-upsell-UpsellCardRenderProperties\"]",
+                "twitter.com,x.com##.promoted-account",
+                "##.ad-banner",
+                "~x.com,~twitter.com##a[href^=\"https://x.com/share\"]",
+                "reddit.com##shreddit-ad-post",
+                "||ads.example.com^",
+            )
+        assertEquals(
+            listOf("div[data-testid=\"super-upsell-UpsellCardRenderProperties\"]", ".promoted-account"),
+            rules.css,
+        )
+    }
+
+    @Test
+    fun aParentDomainCoversTheSiteAndAnotherSiteDoesNot() {
+        assertEquals(listOf("shreddit-ad-post"), parse(LiveWebSite.Reddit, "reddit.com##shreddit-ad-post").css)
+        assertTrue(parse(LiveWebSite.LinkedIn, "reddit.com##shreddit-ad-post").isEmpty)
+        assertEquals(listOf("#qr"), parse(LiveWebSite.Reddit, "www.reddit.com###qr").css)
+    }
+
+    @Test
+    fun exceptionsRemoveTheRuleTheyName() {
+        val rules = parse(LiveWebSite.Reddit, "reddit.com##.a", "reddit.com##.b", "reddit.com#@#.a")
+        assertEquals(listOf(".b"), rules.css)
+    }
+
+    @Test
+    fun scriptletsStyleRewritesAndUnsafeSelectorsAreDropped() {
+        val rules =
+            parse(
+                LiveWebSite.Reddit,
+                "reddit.com##+js(remove-class, m-blurred, .m-blurred)",
+                "reddit.com##^script:has-text(ad)",
+                "reddit.com##body:style(overflow: auto !important;)",
+                "reddit.com##.x:remove()",
+                "reddit.com##div:xpath(//a)",
+                "reddit.com##a{display:block}",
+                "reddit.com##body",
+                "reddit.com##div, main",
+                "reddit.com##*",
+                "reddit.com##div[data-x=\"url(\"]",
+                "reddit.com##.ok",
+            )
+        assertEquals(listOf(".ok"), rules.css)
+        assertTrue(rules.procedural.isEmpty())
+    }
+
+    @Test
+    fun plainHasStaysAStylesheetSelector() {
+        val rules = parse(LiveWebSite.X, "x.com##div[data-testid=\"BottomBar\"] > div:has(> div + div > button)")
+        assertEquals(1, rules.css.size)
+        assertTrue(rules.procedural.isEmpty())
+    }
+
+    @Test
+    fun hasTextAndUpwardBecomeProceduralSteps() {
+        val rule =
+            parse(
+                LiveWebSite.X,
+                "x.com##div[style^=\"transform\"] h2 > span:has-text(/^(?:Promoted Post|Promowany Post)\$/):upward(3)",
+            ).procedural.single()
+        assertEquals("div[style^=\"transform\"] h2 > span", rule.base)
+        assertEquals(
+            listOf(ProceduralOp.HasText("^(?:Promoted Post|Promowany Post)\$", ""), ProceduralOp.Up(3)),
+            rule.ops,
+        )
+    }
+
+    @Test
+    fun textRulesNestedInHasAreRead() {
+        val rule =
+            parse(
+                LiveWebSite.LinkedIn,
+                "linkedin.com#?#div.feed-shared-update-v2:has(span.update-components-actor__description:has-text(/Promoted/i))",
+            ).procedural.single()
+        assertEquals("div.feed-shared-update-v2", rule.base)
+        val has = rule.ops.single() as ProceduralOp.Has
+        assertEquals("span.update-components-actor__description", has.inner.base)
+        assertEquals(ProceduralOp.HasText("Promoted", "i"), has.inner.ops.single())
+    }
+
+    @Test
+    fun aPlainTextArgumentIsMatchedLiterally() {
+        val rule = parse(LiveWebSite.Instagram, "instagram.com##.xZ2Xk:contains(Get the app (now))").procedural.single()
+        assertEquals(ProceduralOp.HasText("Get the app \\(now\\)", ""), rule.ops.single())
+    }
+
+    @Test
+    fun upwardMayClimbToASelector() {
+        val rule =
+            parse(LiveWebSite.Reddit, "reddit.com##a[href\$=\"/cookie-notice\"]:upward(section > div[style^=\"opacity\"])")
+                .procedural
+                .single()
+        assertEquals(ProceduralOp.UpTo("section > div[style^=\"opacity\"]"), rule.ops.single())
+    }
+
+    @Test
+    fun anythingElseAfterAnOperatorDropsTheWholeRule() {
+        assertNull(parseProcedural("div:has-text(a) > span", 0))
+        assertNull(parseProcedural("div:has-text(a", 0))
+        assertNull(parseProcedural("div:upward(99)", 0))
+        assertNull(parseProcedural(":has-text(a)", 0))
+        assertTrue(parse(LiveWebSite.X, "x.com##div:not(:has-text(a))").isEmpty)
+    }
+
+    @Test
+    fun theScriptCarriesTheCodeOnlyWhenThereIsAProceduralRule() {
+        val community = parse(LiveWebSite.X, "x.com##span.ad-label:has-text(Ad):upward(2)", "x.com##.ad-card")
+        val withRules = requireNotNull(buildSiteScript(LiveWebSite.X, emptySet(), bridgeToken = "t", community = community))
+        assertTrue(withRules.contains("scanProc"))
+        assertTrue(withRules.contains(".ad-card"))
+        assertTrue(withRules.contains("\"b\":\"span.ad-label\""))
+        assertFalse(withRules.contains("__PROCEDURAL"))
+        val cssOnly = requireNotNull(buildSiteScript(LiveWebSite.X, emptySet(), community = CommunityRules(css = listOf(".ad-card"))))
+        assertFalse(cssOnly.contains("var procRules"))
+        assertNull(buildSiteScript(LiveWebSite.X, emptySet(), community = CommunityRules.Empty))
+    }
+
+    @Test
+    fun onlyLinesForTheFiveSitesAreKept() {
+        assertTrue(isForOurSites("x.com##.promoted-account"))
+        assertTrue(isForOurSites("a.com,www.reddit.com##.x"))
+        assertTrue(isForOurSites("reddit.com#@#.a"))
+        assertFalse(isForOurSites("##.ad-banner"))
+        assertFalse(isForOurSites("~x.com##.a"))
+        assertFalse(isForOurSites("||x.com/ads^"))
+        assertFalse(isForOurSites("example.com##.a"))
+    }
+
+    @Test
+    fun aDownloadThatIsNotAFilterListIsRefused() {
+        val list = (1..600).map { "! line $it" } + "x.com##.a"
+        assertEquals(listOf("x.com##.a"), CommunityListsUpdater.keptLines(list.asSequence()))
+        val page = sequenceOf("<html>", "x.com##.a", "</html>")
+        assertTrue(runCatching { CommunityListsUpdater.keptLines(page) }.isFailure)
+    }
+
+    @Test
+    fun listsAreCheckedWeeklyAndOnlyWhenTurnedOn() {
+        val week = CommunityListsUpdater.CHECK_INTERVAL_MS
+        assertFalse(CommunityListsUpdater.shouldCheck(enabled = false, lastCheckedAtMs = 0, nowMs = week, force = true))
+        assertTrue(CommunityListsUpdater.shouldCheck(enabled = true, lastCheckedAtMs = 0, nowMs = 5, force = false))
+        assertFalse(CommunityListsUpdater.shouldCheck(enabled = true, lastCheckedAtMs = 5, nowMs = week, force = false))
+        assertTrue(CommunityListsUpdater.shouldCheck(enabled = true, lastCheckedAtMs = 5, nowMs = week + 5, force = false))
+    }
+
+    @Test
+    fun aSiteWithEverySwitchOffTakesNoListRules() {
+        val rules = CommunityRules(css = listOf(".ad-card"))
+        val off = WebPrivacySettings.Default.updateSite(LiveWebSite.X) { it.copy(tweaks = emptySet()) }
+        assertTrue(off.configFor(LiveWebSite.X, SiteRulesOverlay.Empty, rules).communityRules.isEmpty)
+        assertEquals(rules, WebPrivacySettings.Default.configFor(LiveWebSite.X, SiteRulesOverlay.Empty, rules).communityRules)
+    }
+
+    @Test
+    fun aRuleForADescendantIsNeverWidenedToTheContainer() {
+        assertTrue(parse(LiveWebSite.Reddit, "reddit.com##.sidebar-grid :has-text(Advertise)").isEmpty)
+        assertTrue(parse(LiveWebSite.Reddit, "reddit.com##div.card > :has-text(Ad)").isEmpty)
+        assertEquals(1, parse(LiveWebSite.Reddit, "reddit.com##.sidebar-grid span:has-text(Advertise)").procedural.size)
+    }
+
+    @Test
+    fun xFeedRulesGoThroughTheEnginesHideAndOtherSitesKeepCss() {
+        val x = parse(LiveWebSite.X, "x.com##div[data-testid=\"cellInnerDiv\"] a.promo", "x.com##article:has(.promo)", "x.com##.upsell")
+        assertEquals(listOf(".upsell"), x.css)
+        assertEquals(2, x.procedural.size)
+        assertTrue(x.procedural.all { it.ops.isEmpty() })
+        assertEquals(1, parse(LiveWebSite.LinkedIn, "linkedin.com##article[data-is-sponsored]").css.size)
+    }
+}
