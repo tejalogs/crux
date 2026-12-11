@@ -1,0 +1,7 @@
+Fixes dead taps, and holds up better when sites change
+- X: media and posts open again after the page has been open for hours.
+- X: catches newer ad labels.
+- A hide rule that starts matching your whole feed now switches itself off.
+- Posts are still found when a site redesigns.
+- New, off by default: Get site fixes (rule updates and public block lists).
+- New, off by default and experimental: drop X ads from its data. X could notice.

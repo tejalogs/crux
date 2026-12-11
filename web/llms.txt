@@ -12,7 +12,7 @@
 - Tracking: utm_*, fbclid and similar parameters are removed from links. In Strict mode (default for Reddit and Mastodon) requests to known tracker and ad hosts are refused.
 - RSS: RSS and Atom, OPML import and export, paged reader, offline saved articles, Best reads directory (Aeon, Quanta Magazine, Noema, Hacker News Best, Lobsters), and a daily Digest ranked on the phone.
 - AI: optional on-device models (LiteRT) for reply drafts and summaries. No AI account or API key. Model downloads come from Hugging Face.
-- Network: only the sites and feeds you open. Update checks against GitHub are opt-in. No analytics, ad networks or crash reporters.
+- Network: only the sites and feeds you open. Update checks, "Get site fixes" (rule fixes and public block lists) and AI model downloads are opt-in. No analytics, ad networks or crash reporters.
 - Limits: signed-in sites still see your IP address and activity; Crux cannot make a site ad-free or stop its own tracking. The page tweaks are scripts the site can detect.
 - Not affiliated with or endorsed by Meta, X Corp., Reddit, LinkedIn or Mastodon.
 
