@@ -82,6 +82,8 @@ class LiveWebUniversalEngineBehaviourTest {
     fun videoAdsAreHiddenButAResultListIsNeverTakenForOnePost() {
         val harness = runNodeHarness()
         assertTrue("video ad with its header beside the video", harness["engineRedesigned"]!!.bool("videoAdHidden"))
+        assertTrue("video ad scanned before layout", harness["engineRedesigned"]!!.bool("unlaidAdHidden"))
+        assertTrue("video ad inside an inline wrapper", harness["engineRedesigned"]!!.bool("inlineWrapperAdHidden"))
         assertFalse("a whole result list vanished", harness["resultList"]!!.bool("hidden"))
     }
 
@@ -621,7 +623,21 @@ class LiveWebUniversalEngineBehaviourTest {
             E('a', { href: '/r/ads/comments/ad2/video/' }, [E('time', {}, ['1h'])])
           ], { box: { top: 1700, bottom: 2040, width: 380, height: 340 } });
 
-          var feed = E('main', {}, [organicCard, virtualCell, videoAd]);
+          // A height of 0 proves nothing: before layout, and on an inline or custom-element wrapper.
+          var heightless = function(id, top, videoHeight) {
+            var video = E('video', {}, []);
+            video.clientHeight = videoHeight;
+            var wrapper = E('div', {}, [E('div', {}, [E('span', {}, ['Promoted'])]), video]);
+            wrapper.clientHeight = 0;
+            return E('div', { role: 'article' }, [
+              wrapper,
+              E('a', { href: '/r/ads/comments/' + id + '/video/' }, [E('time', {}, ['1h'])])
+            ], { box: { top: top, bottom: top + 300, width: 380, height: 300 } });
+          };
+          var unlaidAd = heightless('ad3', 2100, 0);
+          var inlineWrapperAd = heightless('ad4', 2500, 200);
+
+          var feed = E('main', {}, [organicCard, virtualCell, videoAd, unlaidAd, inlineWrapperAd]);
           dom.doc.body.appendChild(feed);
           dom.doc.body.appendChild(customNag);
 
@@ -637,7 +653,9 @@ class LiveWebUniversalEngineBehaviourTest {
             customShadowNagDisplay: customNag.style.display || '',
             metricCountDisplay: countSpan.style.display || '',
             actionButtonDisplay: likeBtn.style.display || '',
-            videoAdHidden: videoAd.style.display === 'none' || videoAd.style.height === '1px'
+            videoAdHidden: videoAd.style.display === 'none' || videoAd.style.height === '1px',
+            unlaidAdHidden: unlaidAd.style.display === 'none' || unlaidAd.style.height === '1px',
+            inlineWrapperAdHidden: inlineWrapperAd.style.display === 'none' || inlineWrapperAd.style.height === '1px'
           };
         })();
 

@@ -96,6 +96,7 @@ private fun SiteTweak.labelRes(): Int =
         SiteTweak.XHideVideos -> R.string.web_tweak_x_hide_videos
         SiteTweak.InstagramHideVideos -> R.string.web_tweak_instagram_hide_videos
         SiteTweak.XFilterAdData -> R.string.web_tweak_x_filter_ad_data
+        SiteTweak.XPromoReplies -> R.string.web_tweak_x_promo_replies
     }
 
 @StringRes
@@ -107,6 +108,7 @@ private fun SiteTweak.descriptionRes(): Int? =
         SiteTweak.XHideVideos -> R.string.web_tweak_x_hide_videos_description
         SiteTweak.InstagramHideVideos -> R.string.web_tweak_instagram_hide_videos_description
         SiteTweak.XFilterAdData -> R.string.web_tweak_x_filter_ad_data_description
+        SiteTweak.XPromoReplies -> R.string.web_tweak_x_promo_replies_description
         SiteTweak.RedditUnblurNsfw -> R.string.web_tweak_reddit_unblur_nsfw_description
         else -> null
     }

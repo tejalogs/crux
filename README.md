@@ -54,7 +54,7 @@ Every switch is per site, and you can turn each one on or off.
 | Site | What you can hide |
 |---|---|
 | Instagram | Reels tab and suggested reels, ads and sponsored posts, the Explore grid, suggested posts and people, Stories tray, Meta AI prompts, "use the app" prompts, video posts in the feed |
-| X (Twitter) | Promoted posts, "Who to follow", trends and "What's happening", Grok and Premium upsells, Spaces bar, "Discover more" under posts, the "For you" tab, video posts, "use the app" prompts |
+| X (Twitter) | Promoted posts, "Who to follow", trends and "What's happening", Grok and Premium upsells, Spaces bar, "Discover more" under posts, the "For you" tab, video posts, "use the app" prompts, replies that push Telegram, bio links or crypto addresses (off by default) |
 | Reddit | Promoted posts, app and login nags, recommended posts, Reddit Answers and AI summaries, "Trending Today" |
 | LinkedIn | Promoted posts, suggested and celebration posts, Premium upsells, LinkedIn News, AI assistants, Games and job promos, "use the app" prompts |
 | Mastodon | Trending hashtags and news |

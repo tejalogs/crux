@@ -61,6 +61,8 @@ internal enum class SiteTweak(
     // Opt-in and experimental: takes ads out of X's own data. The only switch that wraps a page's
     // network functions, which X could notice on a signed-in account, so it is never on by itself.
     XFilterAdData(LiveWebSite.X, defaultOn = false),
+    // Opt-in: replies from ordinary accounts that pitch something. They carry no ad label.
+    XPromoReplies(LiveWebSite.X, defaultOn = false),
     ;
 
     companion object {

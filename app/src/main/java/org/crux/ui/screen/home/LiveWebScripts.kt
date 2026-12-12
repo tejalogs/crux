@@ -230,6 +230,17 @@ private val IG_EXPLORE_FLAG_JS =
         "else if(r.hasAttribute('${EngineMarks.explore}'))r.removeAttribute('${EngineMarks.explore}');};" +
         "keep.igRouteHook();"
 
+/**
+ * X's trend rows and trends box, everywhere but Explore: a person opens that page to see them, and
+ * with them gone it is blank.
+ */
+private val X_TREND_CELL = "html:not([${EngineMarks.explore}=\"1\"]) [data-testid=\"trend\"]"
+private val X_TREND_BOX = "html:not([${EngineMarks.explore}=\"1\"]) [aria-label*=\"Timeline: Trending\"]"
+private val X_EXPLORE_FLAG_JS =
+    "(function(){var r=document.documentElement;if(!r)return;" +
+        "if(/^\\/explore(\\/|${'$'})/i.test(location.pathname||'')){if(r.getAttribute('${EngineMarks.explore}')!=='1')r.setAttribute('${EngineMarks.explore}','1');}" +
+        "else if(r.hasAttribute('${EngineMarks.explore}'))r.removeAttribute('${EngineMarks.explore}');})();"
+
 /** Post and Reel links on Explore, in every shape Instagram uses: /p/, /reel/, /username/p/, /username/reel/. */
 internal val IG_EXPLORE_GRID_CSS: List<String> =
     listOf(
@@ -1055,6 +1066,73 @@ internal val X_AD_MARKER_JS =
     """.trimIndent()
 
 /**
+ * Replies on a post's page that pitch something: a messaging, adult or bio-link address, "link in
+ * bio" wording, or a crypto contract address. Only strong signs, because these come from ordinary
+ * accounts and carry no ad label. Read from the reply's own words, card and display name, never
+ * from a post it quotes. Only posts newer than the opened one are read, so the post itself and
+ * everything it answers stay, and so do its author's replies and your own.
+ */
+internal val X_PROMO_REPLY_JS =
+    """
+    (function(){
+      var detail=postDetailId();
+      // A post's own page only. The photo and video viewer has a post's address too, over the timeline.
+      var at=detail&&/^\/([A-Za-z0-9_]{1,15}|i\/web)\/status\/[0-9]+\/?${'$'}/.exec(location.pathname||'');
+      if(!at)return;
+      var lens=keep.xPromoLens||(keep.xPromoLens=new WeakMap());
+      var authors=keep.xPromoAuthors||(keep.xPromoAuthors={});
+      var link=/(^|[^a-z0-9.-])(t\.me|telegram\.me|wa\.me|chat\.whatsapp\.com|discord\.gg|onlyfans\.com|fansly\.com|linktr\.ee|beacons\.ai|allmylinks\.com)\/[a-z0-9_+@]/i;
+      var pitch=/\b(link|vids?|videos?|pics?|content) (is )?in (my )?bio\b|\bmore in my bio\b|\b(check|see|visit|open|tap)( out)? my (bio|pinned|profile)\b|\bjoin (my|our) (telegram|whatsapp|signal|discord)( group| channel)?\b/i;
+      var coin=/\b0x[0-9a-fA-F]{40}\b|\bCA ?: ?[1-9A-HJ-NP-Za-km-z]{32,44}\b/;
+      var statusId=function(p){var t=p.querySelector('time'),a=t&&t.closest('a'),m=a&&/\/status\/([0-9]+)/.exec(a.getAttribute('href')||'');return m?m[1]:''};
+      var handleOf=function(href){var m=/^\/([A-Za-z0-9_]{1,15})(\/|${'$'})/.exec(href||'');return m?m[1].toLowerCase():''};
+      var own=function(p,el){var q=el.closest('div[role="link"]');return !(q&&p.contains(q)&&q.querySelector('[data-testid="User-Name"]'))};
+      var nameOf=function(p){
+        var all=p.querySelectorAll('[data-testid="User-Name"]');
+        for(var n=0;n<all.length;n++){if(own(p,all[n]))return all[n];}
+        return null;
+      };
+      var handleIn=function(p){var n=nameOf(p),a=n&&n.querySelector('a');return a?handleOf(a.getAttribute('href')):''};
+      var mine=document.querySelector('[data-testid="AppTabBar_Profile_Link"]');
+      var me=mine?handleOf(mine.getAttribute('href')):'';
+      if(!me){
+        var av=document.querySelector('[data-testid="SideNav_AccountSwitcher_Button"] [data-testid^="UserAvatar-Container-"],[data-testid="DashButton_ProfileIcon_Link"] [data-testid^="UserAvatar-Container-"]');
+        if(av)me=(av.getAttribute('data-testid')||'').slice(21).toLowerCase();
+      }
+      if(me)keep.xPromoMe=me;else me=keep.xPromoMe||'';
+      var posts=Array.from(document.querySelectorAll('article[data-testid="tweet"]'));
+      // An /i/ address names no author, so take it from the opened post and remember it.
+      var author=at[1]==='i'||at[1]==='i/web'?authors[detail]||'':at[1].toLowerCase();
+      if(!author){
+        posts.forEach(function(p){if(!author&&statusId(p)===detail)author=handleIn(p);});
+        if(!author)return;
+        authors[detail]=author;
+      }
+      posts.forEach(function(p){
+        if(hiddenEls.has(p))return;
+        var id=statusId(p);
+        // Status ids grow with time: replies are newer than the opened post, what it answers is older.
+        if(!id||id.length<detail.length||(id.length===detail.length&&id<=detail))return;
+        var handle=handleIn(p);
+        if(handle&&(handle===author||handle===me))return;
+        var len=(p.textContent||'').length;
+        if(lens.get(p)===len)return;
+        lens.set(p,len);
+        var el=nameOf(p),name=el?el.textContent||'':'';
+        // X draws emoji as images, so their characters are only in the alt text.
+        if(el)el.querySelectorAll('img[alt]').forEach(function(i){name+=i.getAttribute('alt')||''});
+        var words='';
+        p.querySelectorAll('[data-testid="tweetText"],[data-testid="card.wrapper"]').forEach(function(t){
+          if(own(p,t))words+=' '+(t.textContent||'');
+        });
+        if(!(link.test(words)||pitch.test(words)||coin.test(words)||pitch.test(name)||/🔞/.test(name)))return;
+        var cell=(cellSel&&p.closest(cellSel))||virtualUnitOf(p)||p;
+        if(hide(cell,true)){hiddenEls.add(cell);hiddenEls.add(p);}
+      });
+    })();
+    """.trimIndent()
+
+/**
  * Links to X Premium or verification outside the menus. Each goes only by itself, never inside a
  * post, never when its own words or its card mention a limit, payment, billing or subscription
  * ([ACCOUNT_NOTICE_PATTERN]), and never on X's settings, Premium or monetization pages, so a
@@ -1342,12 +1420,9 @@ internal val SiteTweak.rule: TweakRule
 
             SiteTweak.XTrends -> {
                 TweakRule(
-                    css =
-                        listOf(
-                            "[data-testid=\"trend\"]",
-                            "[aria-label*=\"Timeline: Trending\"]",
-                        ),
+                    css = listOf(X_TREND_CELL, X_TREND_BOX),
                     headingLabels = listOf("What's happening", "Trends for you"),
+                    js = X_EXPLORE_FLAG_JS,
                 )
             }
 
@@ -1427,6 +1502,10 @@ internal val SiteTweak.rule: TweakRule
                 TweakRule(
                     tabLabels = listOf("For you"),
                 )
+            }
+
+            SiteTweak.XPromoReplies -> {
+                TweakRule(js = X_PROMO_REPLY_JS)
             }
 
             SiteTweak.XDiscoverMore -> {
@@ -2619,7 +2698,7 @@ private val ENGINE_JS =
           var matchesText=!!(rawP&&rawP.length<=50&&prompts.test(clean(rawP)));
           if(!matchesText&&!isAppDest){checkedPrompts.add(b);return;}
           if(isAppDest&&!matchesText&&b.closest&&b.closest('article,[role="article"]')&&!b.closest('[role=dialog]')){checkedPrompts.add(b);return;}
-          if(isAppDest&&!matchesText&&b.closest(userTextSel)){checkedPrompts.add(b);return;}
+          if(isAppDest&&!matchesText&&b.closest&&b.closest(userTextSel)){checkedPrompts.add(b);return;}
           var done=false;
           var d=b.closest('[role=dialog]');
           if(inNotice(b,host,d)){done=hide(b,false)}
@@ -2718,9 +2797,10 @@ private val ENGINE_JS =
         if(!el||!el.closest)return false;
         if(el.closest('video,audio,figure,blockquote,pre,code'))return true;
         for(var u=el.parentElement;u&&u!==post;u=u.parentElement){
-          // A wrapper the size of its video. One that also holds the ad's header is not media.
+          // A wrapper the size of its video. One that also holds the ad's header is not media. A
+          // height of 0 (not laid out yet, or an inline wrapper) proves nothing, so look further up.
           var vid=u.querySelector&&u.querySelector('video');
-          if(vid&&(u.clientHeight||0)<=(vid.clientHeight||0)*1.2)return true;
+          if(vid&&u.clientHeight>0&&vid.clientHeight>0&&u.clientHeight<=vid.clientHeight*1.2)return true;
           var tag=u.tagName||'';
           if(tag==='P'||(u.getAttribute&&u.getAttribute('dir')==='auto')){
             var ut=((u.textContent)||'').trim();
@@ -2833,6 +2913,9 @@ private val ENGINE_JS =
               var txt=clean(h.textContent);
               if(txt&&txt.length<=40&&headingLabels.test(txt)){
                 var m=uModuleOf(h);
+                // X's main column is one section holding the whole page, so a heading that matches
+                // there names the page. Hiding it would leave the page blank.
+                if(m&&m.tagName==='SECTION'&&m.closest&&m.closest('[data-testid="primaryColumn"]')){checkedHeadings.add(h);return;}
                 if(m&&!m.querySelector('input,form,[data-testid*="login"],[data-testid*="Login"]')&&hide(m,false)){
                   hiddenEls.add(m);
                   hiddenEls.add(h);
@@ -3082,7 +3165,7 @@ private fun hideRules(
             "$selector > *{$collapsed}",
             "$selector > * > *{display:none!important}",
         )
-    } else if (site == LiveWebSite.X && (selector == "div[data-testid=\"inline_prompt\"]" || selector == "[data-testid=\"trend\"]")) {
+    } else if (site == LiveWebSite.X && (selector == "div[data-testid=\"inline_prompt\"]" || selector == X_TREND_CELL)) {
         // Keep in-cell X prompts/trends at 1px rather than display:none so their
         // enclosing cellInnerDiv never collapses to 0px and triggers VirtualScroller resets.
         listOf("$selector{$collapsed}")

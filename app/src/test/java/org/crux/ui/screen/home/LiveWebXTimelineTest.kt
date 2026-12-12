@@ -8,6 +8,14 @@ import org.junit.Test
 
 /** X's timeline tweaks: ads by label only, module rows, Discover more, the For you tab. */
 class LiveWebXTimelineTest {
+    @Test
+    fun exploreIsNeverBlanked() {
+        val trends = script(setOf(SiteTweak.XTrends))
+        assertTrue("trend rows stay on Explore", trends.contains("${EngineMarks.explore}=\\\"1\\\"]) [data-testid=\\\"trend\\\"]{height:1px"))
+        assertTrue("the page is marked as Explore", trends.contains("/^\\/explore(\\/|$)/i.test(location.pathname||'')"))
+        assertTrue("a heading never takes the whole main column", trends.contains("m.closest('[data-testid=\"primaryColumn\"]')"))
+    }
+
     private fun script(tweaks: Set<SiteTweak>): String = requireNotNull(buildSiteScript(LiveWebSite.X, tweaks))
 
     private val all = script(SiteTweak.forSite(LiveWebSite.X).toSet())

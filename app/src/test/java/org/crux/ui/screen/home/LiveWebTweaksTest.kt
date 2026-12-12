@@ -40,6 +40,7 @@ class LiveWebTweaksTest {
                 SiteTweak.XHideVideos,
                 SiteTweak.InstagramHideVideos,
                 SiteTweak.XFilterAdData,
+                SiteTweak.XPromoReplies,
             ),
             off,
         )
