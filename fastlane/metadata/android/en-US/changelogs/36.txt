@@ -1,0 +1,4 @@
+A new X switch and a blank page fix
+- "Hide promo replies" (off by default) hides replies that push Telegram, bio links or crypto addresses. It can miss some and may hide a genuine one.
+- Fixed two causes of a blank Explore page on X. Trends now show there.
+- A video ad checked before it has loaded is no longer let through.
