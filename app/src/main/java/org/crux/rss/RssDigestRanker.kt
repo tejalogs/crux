@@ -77,6 +77,10 @@ internal object RssDigestRanker {
             "these", "those", "being", "because", "while", "still", "even", "much", "many", "yet", "get",
             "gets", "got", "say", "says", "said", "make", "makes", "made", "like", "way", "off", "let",
             "really", "back", "down", "again", "ever", "never", "every", "per", "upon", "within", "without",
+            // Dates: deal and round-up titles carry them, and "december" is not an interest.
+            "january", "february", "march", "april", "june", "july", "august", "september", "october",
+            "november", "december", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday",
+            "sunday", "today", "week", "month", "year",
         )
 
     private val TOKEN_REGEX = Regex("[\\p{L}\\p{N}]+")

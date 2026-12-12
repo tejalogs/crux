@@ -251,7 +251,7 @@
     <string name="settings_privacy_blocklist_suffix_note">Blocking a domain also blocks its subdomains. Requests are refused before any connection is opened.</string>
     <string name="settings_privacy_blocklist_empty">No hosts blocked yet.</string>
     <string name="settings_privacy_open_blocklist">Blocked hosts</string>
-    <string name="settings_privacy_open_blocklist_description">Stop Crux contacting hosts you list when it fetches feeds, articles, translation or AI</string>
+    <string name="settings_privacy_open_blocklist_description">Stop Crux contacting hosts you list when it fetches feeds, articles or AI models</string>
     <string name="settings_lite_mode_title">Lite mode</string>
     <string name="settings_lite_mode_description">Reduce data use and distraction</string>
     <string name="settings_lite_mode_off_description">Full media and autoplay</string>
@@ -259,7 +259,7 @@
     <string name="settings_lite_mode_text_only_description">Never fetch media. Lowest data use</string>
     <string name="settings_privacy_title">Privacy</string>
     <string name="settings_privacy_traffic_log">Record requests</string>
-    <string name="settings_privacy_traffic_log_description">Keep a list on this device of the hosts Crux contacts for feeds, articles, translation and AI. The web tabs are not included</string>
+    <string name="settings_privacy_traffic_log_description">Keep a list on this device of the hosts Crux contacts for feeds, articles and AI models. The web tabs are not included</string>
     <string name="settings_privacy_scrub_tracking">Strip tracking parameters</string>
     <string name="settings_privacy_scrub_tracking_description">Remove parameters such as utm_source and fbclid from the addresses Crux fetches for feeds and articles</string>
     <string name="settings_privacy_app_lock">App Lock</string>

@@ -165,6 +165,8 @@ internal val EXTRACT_BOOKMARK_POST_SCRIPT =
         }
         // On a post's own page, the post that was opened rather than the reply at mid-screen.
         if (!best) best = focalPost(candidates);
+        // On a Reddit thread it is the thread's own post, even once it has scrolled away.
+        if (!best && /\/comments\//.test(location.pathname || '')) best = document.querySelector('shreddit-post');
         if (!best) {
           for (var j = 0; j < candidates.length; j++) {
             var el2 = candidates[j];
@@ -175,7 +177,7 @@ internal val EXTRACT_BOOKMARK_POST_SCRIPT =
           }
         }
         // LinkedIn's signed-in mobile feed: the whole update card is the post, not a part inside it.
-        if (best && best.closest && host.indexOf('linkedin.com') !== -1) best = best.closest(liCard) || uClimbToCard(best) || best;
+        if (best && best.closest && host.indexOf('linkedin.com') !== -1) best = best.closest(liCard) || best;
         var root = best || document.querySelector('main,[role="main"]') || document.body;
         var title = '';
         var authorName = '';

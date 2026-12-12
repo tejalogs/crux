@@ -239,6 +239,16 @@ class RssDigestRankerTest {
     }
 
     @Test
+    fun monthsAndWeekdaysAreNeverInterests() {
+        val tokens =
+            RssDigestRanker.tokenizeArticle(
+                article("d", 1L, "Feed", "Wired coupons for December 2026", "Sales this Friday and every week of the year"),
+            ).keys
+        listOf("december", "friday", "week", "year").forEach { assertFalse(it, it in tokens) }
+        assertTrue("coupons" in tokens)
+    }
+
+    @Test
     fun aWordFromOneReadArticleIsNotNamedAsAnInterest() {
         val articles =
             listOf(

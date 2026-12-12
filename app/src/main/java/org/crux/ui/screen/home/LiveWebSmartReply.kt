@@ -49,7 +49,7 @@ internal const val POST_PARTS_JS = """
   var uPermalinkRx=/\/status\/\d+(?:[\/?#]|$)|^\/(?:[A-Za-z0-9._]+\/)?(?:p|reels?|tv)\/(?!audio\/)[A-Za-z0-9_-]+\/?$|^\/feed\/update\/urn:li:[A-Za-z_]+:\d+|^\/posts\/[^\/?#]+|\/comments\/[a-z0-9]+|^\/@[A-Za-z0-9_.-]+(?:\/post)?\/[A-Za-z0-9]+\/?$|^\/users\/[^\/]+\/statuses\/\d+|^\/profile\/[^\/]+\/post\/[A-Za-z0-9]+/i;
   var uActionHrefRx=/\/(likes|liked_by|retweets|quotes|reblogs|favourites|analytics)(\/|$|[?#])|\/p\/[^\/]+\/(comments|c)\//i;
   var uReservedSegRx=/^(home|explore|search|notifications|messages|messaging|direct|settings|login|signin|signup|register|logout|i|p|reel|reels|tv|stories|feed|posts|r|u|user|users|company|in|groups|jobs|events|bookmarks|lists|communities|topics|about|privacy|terms|help|intent|share|compose|submit)$/i;
-  var uNoiseTokenRx=/^(Promoted|Sponsored|Ad|Paid partnership|Follow|Following|Connect|Pending|Subscribe|Subscribed|Join|Joined|More|Reply|Repost|Retweet|Quote|Share|Send|Like|Liked|Save|Saved|Bookmark|Audio|Original| Original audio|Show more|Show less|See more|See less|Read more|Translate|Translate post|See translation|Edited|Pinned|Pinned post)$/i;
+  var uNoiseTokenRx=/^(Promoted|Sponsored|Ad|Paid partnership|Follow|Following|Connect|Pending|Subscribe|Subscribed|Join|Joined|More|Reply|Repost|Retweet|Quote|Share|Send|Like|Liked|Save|Saved|Bookmark|Audio|Original| Original audio|Show more|Show less|See more|See less|Read more|Translate|Translate post|See translation|Edited|Pinned|Pinned post|ALT|GIF|\d{1,2}:\d{2}(:\d{2})?)$/i;
   var uTimeTokenRx=/^(Just now|now|\d+\s*(s|m|h|d|w|mo|yr|y|sec|secs|second|seconds|min|mins|minute|minutes|hr|hrs|hour|hours|day|days|wk|wks|week|weeks|month|months|year|years)(\s+ago)?)$/i;
   var uMetricLineRx=/^(Liked by\b|View all\b|View \d|\d[\d,.]*\s*[KMBkmb]?\s*(likes?|comments?|replies|reposts?|retweets?|quotes?|views?|plays?|bookmarks?|reactions?|upvotes?|votes?|shares?)\b)/i;
   var uSocialLineRx=/\b(likes|liked|loves|celebrates|supports|finds this|is curious about|commented on|reposted|replied to|follows)\b/i;
@@ -463,7 +463,7 @@ internal const val POST_PARTS_JS = """
       // 3. Clean Prose Body: prefer explicit dir=auto / paragraph blocks outside header/footer/subcards, else structural clone-and-prune, plus quote fallback and JSON-LD / OpenGraph fallback on detail pages.
       res.text=uCleanCloneText(root,res.name,res.handle);
       if(!res.text&&root.querySelectorAll){
-        var quotes=root.querySelectorAll('blockquote,[role="link"],article');
+        var quotes=root.querySelectorAll('blockquote,div[role="link"],article');
         for(var qi=0;qi<quotes.length&&!res.text;qi++){
           var qn=quotes[qi];
           if(qn===root)continue;

@@ -93,6 +93,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.intl.Locale
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.eygraber.compose.placeholder.PlaceholderHighlight
@@ -634,19 +635,29 @@ internal fun RssDetailScreen(
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                                         ) {
-                                            documentData.byline?.let {
+                                            // A long author list takes what is left, never the reading time's room.
+                                            Row(
+                                                modifier = Modifier.weight(1f),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            ) {
+                                                documentData.byline?.let {
+                                                    Text(
+                                                        text = it,
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        maxLines = 2,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                        modifier = Modifier.weight(1f, fill = false),
+                                                    )
+                                                }
+
                                                 Text(
-                                                    text = it,
+                                                    text = stringResource(R.string.reader_minutes, readingMinutes(documentData.textContent)),
                                                     style = MaterialTheme.typography.bodySmall,
+                                                    maxLines = 1,
+                                                    softWrap = false,
                                                 )
                                             }
-
-                                            Text(
-                                                text = stringResource(R.string.reader_minutes, readingMinutes(documentData.textContent)),
-                                                style = MaterialTheme.typography.bodySmall,
-                                            )
-
-                                            Spacer(modifier = Modifier.weight(1f))
 
                                             documentData.publishedAt?.let { ts ->
                                                 val formatted = remember(ts) { formatFullDateTime(ts) }

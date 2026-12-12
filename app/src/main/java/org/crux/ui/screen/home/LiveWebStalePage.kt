@@ -57,8 +57,8 @@ private fun WebView.reloadStale(nowMs: Long) {
 }
 
 /**
- * "true" when any field on the page, or the focused one inside a shadow root, holds typed text. Any
- * error counts as text, so a reload is skipped rather than risked.
+ * "true" when any field on the page or in an open shadow root holds typed text or a chosen file.
+ * Any error counts as text, so a reload is skipped rather than risked.
  */
 internal const val TYPED_TEXT_CHECK_JS: String =
     "(function(){try{" +
@@ -66,12 +66,12 @@ internal const val TYPED_TEXT_CHECK_JS: String =
         "if(e.isContentEditable)return (e.innerText||'').trim().length>0;" +
         "var t=e.tagName;if(t==='TEXTAREA')return (e.value||'').trim().length>0;" +
         "if(t==='INPUT'){var ty=(e.type||'text').toLowerCase();" +
+        "if(ty==='file')return !!(e.files&&e.files.length);" +
         "return /^(text|search|email|url|tel)\$/.test(ty)&&(e.value||'').trim().length>0;}return false};" +
+        "var deep=function(r){var n=r.querySelectorAll('*');for(var i=0;i<n.length;i++){" +
+        "if(has(n[i])||(n[i].shadowRoot&&deep(n[i].shadowRoot)))return true}return false};" +
         "var a=document.activeElement;while(a&&a.shadowRoot&&a.shadowRoot.activeElement)a=a.shadowRoot.activeElement;" +
-        "if(has(a))return true;" +
-        "var n=document.querySelectorAll('textarea,input,[contenteditable]');" +
-        "for(var i=0;i<n.length;i++)if(has(n[i]))return true;" +
-        "return false}catch(e){return true}})()"
+        "return has(a)||deep(document)}catch(e){return true}})()"
 
 internal fun shouldReloadOnShow(
     hiddenAtMs: Long,

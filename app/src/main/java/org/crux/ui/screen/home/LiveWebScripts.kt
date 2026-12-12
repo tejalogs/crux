@@ -2619,9 +2619,11 @@ private val ENGINE_JS =
           var matchesText=!!(rawP&&rawP.length<=50&&prompts.test(clean(rawP)));
           if(!matchesText&&!isAppDest){checkedPrompts.add(b);return;}
           if(isAppDest&&!matchesText&&b.closest&&b.closest('article,[role="article"]')&&!b.closest('[role=dialog]')){checkedPrompts.add(b);return;}
+          if(isAppDest&&!matchesText&&b.closest(userTextSel)){checkedPrompts.add(b);return;}
           var done=false;
           var d=b.closest('[role=dialog]');
           if(inNotice(b,host,d)){done=hide(b,false)}
+          else if(d&&!matchesText){done=hide(b,false)}
           else if(d){
             if(d.querySelector('input,form,textarea,[data-testid*="login"],[data-testid*="Login"],[data-testid*="auth"]'))return;
             done=hide(d,false);
@@ -2710,23 +2712,15 @@ private val ENGINE_JS =
         scope.querySelectorAll('article,[role="article"],[role="listitem"]').forEach(function(el){
           if((el.clientHeight||0)>=44&&(el.clientWidth||0)>=180&&el.querySelectorAll('time').length<=2)push(el);
         });
-        if(found.length)return found;
-        scope.querySelectorAll('time,a[href]').forEach(function(n){
-          if(found.length>=30)return;
-          if(n.tagName==='A'){
-            var hp=(n.getAttribute('href')||'').replace(/^https?:\/\/[^\/]+/i,'').replace(/[?#].*$/,'');
-            if(!uPermalinkPathRx.test(hp))return;
-          }
-          var card=resolveTapCard(n);
-          if(card)push(card);
-        });
         return found;
       };
       var uInBodyOrMedia=function(el,post){
         if(!el||!el.closest)return false;
         if(el.closest('video,audio,figure,blockquote,pre,code'))return true;
         for(var u=el.parentElement;u&&u!==post;u=u.parentElement){
-          if(u.querySelector&&u.querySelector('video')&&(u.clientHeight||0)<(post.clientHeight||9999)*0.9)return true;
+          // A wrapper the size of its video. One that also holds the ad's header is not media.
+          var vid=u.querySelector&&u.querySelector('video');
+          if(vid&&(u.clientHeight||0)<=(vid.clientHeight||0)*1.2)return true;
           var tag=u.tagName||'';
           if(tag==='P'||(u.getAttribute&&u.getAttribute('dir')==='auto')){
             var ut=((u.textContent)||'').trim();

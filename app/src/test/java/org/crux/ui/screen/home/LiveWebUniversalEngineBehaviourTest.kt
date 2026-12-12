@@ -78,6 +78,22 @@ class LiveWebUniversalEngineBehaviourTest {
         assertEquals(7, r.int("count"))
     }
 
+    @Test
+    fun videoAdsAreHiddenButAResultListIsNeverTakenForOnePost() {
+        val harness = runNodeHarness()
+        assertTrue("video ad with its header beside the video", harness["engineRedesigned"]!!.bool("videoAdHidden"))
+        assertFalse("a whole result list vanished", harness["resultList"]!!.bool("hidden"))
+    }
+
+    @Test
+    fun aMediaOnlyPostQuotesNothingAndDraftsStopAReload() {
+        val harness = runNodeHarness()
+        assertEquals("", harness["mediaOnly"]!!.str("text"))
+        assertTrue(harness["typed"]!!.bool("shadowDraft"))
+        assertTrue(harness["typed"]!!.bool("chosenFile"))
+        assertFalse(harness["typed"]!!.bool("empty"))
+    }
+
     private fun assertNotDisplayNone(display: String) {
         assertFalse("virtualized cell must collapse to 1px rather than display:none", display == "none")
     }
@@ -584,7 +600,7 @@ class LiveWebUniversalEngineBehaviourTest {
           var organicCard = E('div', { role: 'article' }, [
             E('a', { href: '/r/eng/comments/org1/post/' }, [E('time', {}, ['2h'])]),
             E('p', {}, ['We got Promoted after shipping our own Ad analytics engine for 6 months!']),
-            E('div', {}, [E('video', {}, []), E('span', {}, ['Sponsored'])], { box: { top: 300, bottom: 420, width: 360, height: 120 } }),
+            E('div', {}, [E('video', {}, [], { box: { top: 300, bottom: 410, width: 360, height: 110 } }), E('span', {}, ['Sponsored'])], { box: { top: 300, bottom: 420, width: 360, height: 120 } }),
             E('div', {}, [likeBtn, E('button', {}, ['Comment']), E('button', {}, ['Share'])])
           ], { box: { top: 200, bottom: 520, width: 380, height: 320 } });
 
@@ -596,7 +612,16 @@ class LiveWebUniversalEngineBehaviourTest {
             E('a', { href: 'https://reddit.onelink.me/xyz' }, ['Switch experience'])
           ], { box: { top: 700, bottom: 780, width: 390, height: 80 } }));
 
-          var feed = E('main', {}, [organicCard, virtualCell]);
+          // A video ad whose "Promoted" header shares a wrapper with the video.
+          var videoAd = E('div', { role: 'article' }, [
+            E('div', {}, [
+              E('div', {}, [E('span', {}, ['Promoted'])]),
+              E('video', {}, [], { box: { top: 1760, bottom: 1960, width: 360, height: 200 } })
+            ], { box: { top: 1700, bottom: 1960, width: 360, height: 260 } }),
+            E('a', { href: '/r/ads/comments/ad2/video/' }, [E('time', {}, ['1h'])])
+          ], { box: { top: 1700, bottom: 2040, width: 380, height: 340 } });
+
+          var feed = E('main', {}, [organicCard, virtualCell, videoAd]);
           dom.doc.body.appendChild(feed);
           dom.doc.body.appendChild(customNag);
 
@@ -611,7 +636,57 @@ class LiveWebUniversalEngineBehaviourTest {
             organicHidden: organicCard.style.display === 'none' || organicCard.style.visibility === 'hidden' || organicCard.style.height === '1px',
             customShadowNagDisplay: customNag.style.display || '',
             metricCountDisplay: countSpan.style.display || '',
-            actionButtonDisplay: likeBtn.style.display || ''
+            actionButtonDisplay: likeBtn.style.display || '',
+            videoAdHidden: videoAd.style.display === 'none' || videoAd.style.height === '1px'
+          };
+        })();
+
+        // A search or job list with no post elements: one "Promoted" line must not take the whole list.
+        (function() {
+          var dom = createDom('www.reddit.com', '/search/');
+          var E = dom.E;
+          var row = function(id, extra) {
+            return E('div', { 'class': '_row' }, extra.concat([
+              E('a', { href: '/r/eng/comments/' + id + '/result/' }, [E('time', {}, ['2h'])]),
+              E('p', {}, ['A result people searched for.'])
+            ]), { box: { top: 1400, bottom: 1600, width: 380, height: 200 } });
+          };
+          var list = E('div', { 'class': '_results' }, [
+            row('r1', []),
+            row('r2', [E('span', {}, ['Promoted'])])
+          ], { box: { top: 1400, bottom: 1800, width: 380, height: 400 } });
+          dom.doc.body.appendChild(E('main', {}, [list]));
+          var runEngine = new Function('window', 'document', 'location', 'console', 'getComputedStyle', 'MutationObserver', 'Symbol', 'WeakSet', 'WeakMap', 'Set',
+            ${quoteJsString(engineScript)}
+          );
+          runEngine(dom.win, dom.doc, dom.win.location, dom.win.console, dom.win.getComputedStyle, dom.win.MutationObserver, Symbol, WeakSet, WeakMap, Set);
+          results.resultList = { hidden: list.style.display === 'none' || list.style.visibility === 'hidden' || list.style.height === '1px' };
+        })();
+
+        // A media-only post has no text to quote: not the author's link and not the photo's "ALT".
+        (function() {
+          var dom = createDom('x.com', '/home');
+          var E = dom.E;
+          var card = E('div', { 'class': '_x_media' }, [
+            E('header', {}, [E('a', { href: '/nasa', role: 'link' }, ['NASA']), E('span', {}, ['@nasa'])]),
+            E('a', { href: '/nasa/status/1' }, [E('time', {}, ['2h'])]),
+            E('a', { href: '/nasa/status/1/photo/1', role: 'link' }, [E('span', {}, ['ALT'])])
+          ], { box: { top: 200, bottom: 520, width: 380, height: 320 } });
+          dom.doc.body.appendChild(E('main', {}, [card]));
+          results.mediaOnly = { text: runPostParts(dom).universalPostParts(card).text };
+        })();
+
+        // A draft in a shadow root or a chosen file stops an unasked reload.
+        (function() {
+          var check = function(found) {
+            var doc = { activeElement: null, querySelectorAll: function() { return found; } };
+            return new Function('document', 'return ' + ${quoteJsString(TYPED_TEXT_CHECK_JS)})(doc);
+          };
+          var shadow = { querySelectorAll: function() { return [{ tagName: 'TEXTAREA', value: 'half a reply' }]; } };
+          results.typed = {
+            shadowDraft: check([{ tagName: 'DIV', shadowRoot: shadow }]),
+            chosenFile: check([{ tagName: 'INPUT', type: 'file', files: [{}] }]),
+            empty: check([{ tagName: 'INPUT', type: 'file', files: [] }, { tagName: 'TEXTAREA', value: '' }])
           };
         })();
 

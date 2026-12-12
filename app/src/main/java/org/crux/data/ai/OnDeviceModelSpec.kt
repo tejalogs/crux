@@ -60,7 +60,7 @@ public data class OnDeviceModelSpec(
                 downloadSizeBytes = 1_597_922_856L,
                 sha256 = "c4a9b7289365ab80fe599b844b77ad253eb3c53fb0e5d963d699146a6f01255e",
                 summaryDescription =
-                    "Recommended. Natural Smart Reply wording, translation and chat (~1.5 GB)",
+                    "Recommended. Natural Smart Reply wording and chat (~1.5 GB)",
                 disableThinkingTemplate = false,
             )
 
