@@ -1,0 +1,8 @@
+Fixes for things 2.1.0 could hide or save wrongly
+- One "Promoted" line no longer blanks a whole job list or search page.
+- A store link someone posted no longer hides its pop-up.
+- LinkedIn video ads are hidden again.
+- Saving a LinkedIn post or Reddit thread saves the right one.
+- X photo and video posts give clean text for replies and saves.
+- Page reloads are safer for drafts and attachments.
+- The Digest no longer treats "december" as an interest.
