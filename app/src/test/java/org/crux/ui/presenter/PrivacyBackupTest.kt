@@ -55,6 +55,20 @@ class PrivacyBackupTest {
     }
 
     @Test
+    fun aBackupFrom21KeepsXAdRemovalOnButANewerOffStaysOff() {
+        // 2.1.x wrote every off switch, including X's ad data switch whose default was then off.
+        val old = WebPrivacySettings.Default.updateSite(LiveWebSite.X) { it.copy(tweaks = it.tweaks - SiteTweak.XFilterAdData) }.toBackup()
+        val from21 = JSON.decodeFromString(WebPrivacyBackup.serializer(), JSON.encodeToString(WebPrivacyBackup.serializer(), old.copy(schema = null)))
+        assertTrue(WebPrivacySettings.Default.mergedWith(from21).site(LiveWebSite.X).isOn(SiteTweak.XFilterAdData))
+
+        // Written now: the schema is in the file, so a chosen off is kept.
+        val json = JSON.encodeToString(WebPrivacyBackup.serializer(), old)
+        assertTrue(json.contains("\"schema\":4"))
+        val now = JSON.decodeFromString(WebPrivacyBackup.serializer(), json)
+        assertFalse(WebPrivacySettings.Default.mergedWith(now).site(LiveWebSite.X).isOn(SiteTweak.XFilterAdData))
+    }
+
+    @Test
     fun webMergeNeverWeakensAndSkipsUnknownNames() {
         val local = WebPrivacySettings.Default.copy(secureWindow = true, sendGlobalPrivacyControl = true)
         val backup =

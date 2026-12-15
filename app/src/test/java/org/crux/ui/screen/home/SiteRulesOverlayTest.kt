@@ -46,6 +46,30 @@ class SiteRulesOverlayTest {
     }
 
     @Test
+    fun listRulesInUblockSyntaxAreReadAndChecked() {
+        val overlay =
+            ok(
+                file(
+                    extra =
+                        """"listRules":["x.com##+js(json-edit, '..items[?..ad!=null]')"," reddit.com#@#+js(acs, atob) ",""" +
+                            """"x.com##div.ad"],""",
+                ),
+            )
+        assertEquals(
+            listOf("x.com##+js(json-edit, '..items[?..ad!=null]')", "reddit.com#@#+js(acs, atob)", "x.com##div.ad"),
+            overlay.listRules,
+        )
+        assertTrue(ok(file()).listRules.isEmpty())
+        assertRejected(file(extra = """"listRules":["##+js(set, a, 1)"],"""))
+        assertRejected(file(extra = """"listRules":["example.com##+js(set, a, 1)"],"""))
+        assertRejected(file(extra = """"listRules":"x.com##.a","""))
+        assertRejected(file(extra = """"listRules":[1],"""))
+        assertRejected(file(extra = """"listRules":["x.com##.${"a".repeat(2_000)}"],"""))
+        val many = (1..201).joinToString(",") { "\"x.com##.a$it\"" }
+        assertRejected(file(extra = """"listRules":[$many],"""))
+    }
+
+    @Test
     fun disableFlagIsReported() {
         assertTrue(ok(patchWith(""""disable":true""")).disables(SiteTweak.XPromoted))
     }

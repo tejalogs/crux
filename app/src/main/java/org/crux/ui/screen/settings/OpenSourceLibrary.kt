@@ -8,6 +8,7 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.crux.data.privacy.UBlockLiteFilter
+import org.crux.ui.screen.home.ScriptletCatalogStore
 
 /** A third-party library that ships inside Crux, as listed by the AboutLibraries Gradle plugin. */
 internal data class OpenSourceLibrary(
@@ -41,6 +42,14 @@ internal val BUNDLED_DATA_CREDITS: List<OpenSourceLibrary> =
             licenses = emptyList(),
             website = "https://pgl.yoyo.org/adservers/",
             usedWithCreditOnly = true,
+        ),
+        // uBlock Origin's own code, shipped unchanged (tools/ubo-scriptlets/build.mjs).
+        OpenSourceLibrary(
+            id = "asset:" + ScriptletCatalogStore.ASSET,
+            name = "uBlock Origin scriptlets",
+            version = "1.77.4",
+            licenses = listOf("GNU General Public License v3.0 or later"),
+            website = "https://github.com/gorhill/uBlock",
         ),
     )
 

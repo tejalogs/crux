@@ -22,6 +22,9 @@ import org.crux.BuildConfig
 private const val RULES_FILE_NAME = "site-rules.json"
 private const val RULES_PREFS_NAME = "crux_site_rules"
 private const val KEY_ENABLED = "enabled"
+
+/** Whether "Get site fixes" is on for a person who never touched the switch. */
+internal const val SITE_FIXES_DEFAULT_ON = true
 private const val KEY_LAST_CHECKED_AT_MS = "last_checked_at_ms"
 private const val KEY_APPLIED_VERSION = "applied_version"
 private const val KEY_ETAG = "etag"
@@ -56,16 +59,20 @@ internal object SiteRulesStore {
 
     internal fun publish(overlay: SiteRulesOverlay) {
         state.value = overlay
+        CommunityRulesStore.setOwnLines(overlay.listRules)
     }
 
     private const val MAX_UTF8_BYTES_PER_CHAR = 4
 }
 
-/** Opt-in switch and bookkeeping for the rules updater. Off until the person turns it on. */
+/**
+ * The "Get site fixes" switch and bookkeeping for the rules updater. On by default since December
+ * 2026, as in Brave and uBlock Origin; a person who turned it off keeps it off.
+ */
 internal class SiteRulesPrefs private constructor(
     private val prefs: SharedPreferences,
 ) {
-    private val enabledMutable = MutableStateFlow(prefs.getBoolean(KEY_ENABLED, false))
+    private val enabledMutable = MutableStateFlow(prefs.getBoolean(KEY_ENABLED, SITE_FIXES_DEFAULT_ON))
     private val appliedMutable = MutableStateFlow(prefs.getString(KEY_APPLIED_VERSION, "").orEmpty())
     private val errorMutable = MutableStateFlow(prefs.getString(KEY_LAST_ERROR, null))
 
@@ -155,7 +162,7 @@ internal object SiteRulesUpdater {
     /** Guards the switch test, the file and the published overlay against [clear]. */
     private val applyLock = Any()
 
-    /** Force overrides the interval, never the opt-in switch. */
+    /** Force overrides the interval, never the "Get site fixes" switch. */
     internal fun shouldCheck(
         enabled: Boolean,
         lastCheckedAtMs: Long,

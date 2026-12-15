@@ -237,10 +237,15 @@ internal fun AboutScreen(
                         icon = FontAwesomeIcons.Solid.Wrench,
                         title = R.string.settings_site_fixes,
                         modifier = Modifier.settingsSearchTarget("site_fixes"),
+                        // The description stays visible while the switch is on (its default), with
+                        // the version in force after it.
                         supporting =
                             siteFixesVersion
                                 .takeIf { siteFixesOn && it.isNotEmpty() }
-                                ?.let { resources.getString(R.string.settings_site_fixes_version, it) },
+                                ?.let {
+                                    resources.getString(R.string.settings_site_fixes_description) + "\n" +
+                                        resources.getString(R.string.settings_site_fixes_version, it)
+                                },
                         supportingRes = R.string.settings_site_fixes_description,
                         trailing = { Switch(checked = siteFixesOn, onCheckedChange = null) },
                         checked = siteFixesOn,

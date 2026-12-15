@@ -268,7 +268,7 @@
     <string name="hardened_browser_unavailable">This phone\'s WebView can\'t keep the hardened browser separate from your signed-in sites, so it\'s turned off to protect those sessions. Update Android System WebView, or use your regular browser.</string>
     <string name="hardened_browser_open_system">Open regular browser</string>
     <string name="settings_privacy_traffic_log_title">Traffic log</string>
-    <string name="settings_privacy_traffic_log_open_description">See every host Crux contacted and what was removed</string>
+    <string name="settings_privacy_traffic_log_open_description">See the hosts Crux contacted for feeds, articles and AI models, and what was removed</string>
     <string name="settings_privacy_traffic_log_empty">No requests recorded yet. Open a feed and come back.</string>
     <string name="settings_privacy_traffic_log_summary">%1$d requests recorded</string>
     <string name="settings_privacy_traffic_log_counts">%1$d blocked · %2$d identifiers removed</string>
@@ -777,8 +777,8 @@
     <string name="web_tweaks_protection">Protection level</string>
     <string name="web_tweaks_standard">Standard</string>
     <string name="web_tweaks_strict">Strict</string>
-    <string name="web_tweaks_standard_description">Only hides things on the page. No request is blocked or changed.</string>
-    <string name="web_tweaks_strict_description">Also refuses requests to known tracker and ad hosts.</string>
+    <string name="web_tweaks_standard_description">Hides things on the page and blocks no request. On X, Reddit and mastodon.social, uBlock Origin\'s scriptlets (Get site fixes, Remove ads from X\'s data) can also take ads out of what the site sends to the page.</string>
+    <string name="web_tweaks_strict_description">Also refuses requests to known tracker and ad hosts, and on X, Reddit and mastodon.social lets the block lists stop the site\'s own ad requests.</string>
     <string name="web_tweaks_strict_account_warning">Strict can raise the chance this account is flagged. Standard is the safer choice for an account you are signed in to.</string>
     <string name="web_tweaks_focus_header">Focus tweaks</string>
     <string name="web_tweaks_block_autoplay">Block autoplaying video</string>
@@ -943,7 +943,7 @@
     <string name="settings_auto_check_updates">Auto-check for updates</string>
     <string name="settings_auto_check_updates_description">Show a popup on launch when a new release is published</string>
     <string name="settings_site_fixes">Get site fixes</string>
-    <string name="settings_site_fixes_description">Download hide-rule fixes from GitHub, and public block lists (uBlock Origin, EasyList, AdGuard) for the five sites. About 3 MB a week.</string>
+    <string name="settings_site_fixes_description">On by default, as in Brave. Downloads Crux\'s own fixes from GitHub, and four public block lists Brave turns on by default (uBlock Origin, EasyList, Brave) for the five sites. On X, Reddit and mastodon.social the lists can also run uBlock Origin\'s built-in scriptlets; on Instagram and LinkedIn they only hide things. On mobile data it gets only the two small lists, about 100 KB a day; the other two, about 1.3 MB, wait for Wi-Fi. Turning this back on downloads all four at once.</string>
     <string name="settings_site_fixes_version">On. Using fixes %1$s</string>
     <string name="web_tweaks_paused_title">Some switches are paused</string>
     <string name="web_tweaks_paused_body">%1$s changed its page, so Crux paused these to keep the site working: %2$s. They are tried again next time you open Crux. With Get site fixes on in About, a repair arrives without an app update.</string>
@@ -962,7 +962,7 @@
     <string name="settings_test_update_prompt">Simulate Update (Preview)</string>
     <string name="settings_test_update_prompt_desc">Preview update notification and bottom sheet dialog</string>
     <string name="settings_notification_permission_needed">Notification permission is required to receive update alerts.</string>
-    <string name="settings_licenses_intro">Crux includes the %1$d libraries below. Each is used under its own license. Tap one to open its project page.</string>
+    <string name="settings_licenses_intro">Crux includes the %1$d libraries and data files below. Each is used under its own license. Tap one to open its project page.</string>
     <string name="settings_licenses_unavailable">The library list is not available in this build.</string>
     <string name="settings_licenses_not_declared">No license declared</string>
     <string name="settings_category_platforms">Platforms and browsing</string>
@@ -1143,8 +1143,8 @@
     <string name="web_tweak_x_discover_more_description">On a post\'s page, hides the posts from strangers X adds after the replies.</string>
     <string name="web_tweak_x_hide_videos">Hide video posts</string>
     <string name="web_tweak_x_hide_videos_description">Hides posts with a video or GIF, including ones that quote a video. A video you open from a link still shows.</string>
-    <string name="web_tweak_x_filter_ad_data">Remove ads from X\'s data (experimental)</string>
-    <string name="web_tweak_x_filter_ad_data_description">Takes promoted posts out of what X downloads, before they are drawn. To do this, Crux wraps X\'s own network calls, which X could notice on your account. Leave off if that worries you.</string>
+    <string name="web_tweak_x_filter_ad_data">Remove ads from X\'s data</string>
+    <string name="web_tweak_x_filter_ad_data_description">Takes ads, including ads among replies, out of what X downloads, before they are drawn, with uBlock Origin\'s own code, as Brave and uBlock Origin do. To do this, Crux wraps X\'s own network calls inside the X page, which X could notice. Turn off if that worries you.</string>
     <string name="web_tweak_x_promo_replies">Hide promo replies</string>
     <string name="web_tweak_x_promo_replies_description">On a post\'s page, hides replies with Telegram, WhatsApp, OnlyFans or bio links, \"link in bio\" pitches or crypto contract addresses. It can miss some and may hide a genuine one.</string>
     <string name="web_opening_link">Opening link…</string>

@@ -1,10 +1,15 @@
 package org.crux.ui.screen.home
 
+import java.util.concurrent.ConcurrentHashMap
+
 /**
  * How aggressively a site's WebView is locked down.
  *
- * [Standard] only changes what is displayed (CSS and label hiding) and never touches a request.
- * [Strict] also refuses requests to known tracker and ad hosts, which on a signed-in account can
+ * [Standard] hides what is displayed (CSS and label hiding) and never blocks a request; on X, Reddit
+ * and mastodon.social, uBlock Origin's scriptlets (lists, X's ad data switch) can also edit what the
+ * site sends.
+ * [Strict] also refuses requests to known tracker and ad hosts, and (not on Instagram or LinkedIn)
+ * lets list scriptlets stop the site's own ad requests, which on a signed-in account can
  * look like a modified client, so it is opt-in there.
  */
 internal enum class ProtectionLevel {
@@ -12,7 +17,7 @@ internal enum class ProtectionLevel {
     Strict,
 }
 
-/** A display-only tweak the person can switch on or off for one site. */
+/** A tweak the person can switch on or off for one site. All hide things, except [XFilterAdData], which edits X's data. */
 internal enum class SiteTweak(
     val site: LiveWebSite,
     val defaultOn: Boolean = true,
@@ -58,9 +63,9 @@ internal enum class SiteTweak(
     XHideVideos(LiveWebSite.X, defaultOn = false),
     // Opt-in: feed posts that hold a video or a Reel. Never on an opened post or a Reel page.
     InstagramHideVideos(LiveWebSite.Instagram, defaultOn = false),
-    // Opt-in and experimental: takes ads out of X's own data. The only switch that wraps a page's
-    // network functions, which X could notice on a signed-in account, so it is never on by itself.
-    XFilterAdData(LiveWebSite.X, defaultOn = false),
+    // On by default, as in Brave: takes ads (reply ads too) out of X's own data with uBlock Origin's
+    // scriptlets. The only switch that wraps a page's network functions, which X could notice.
+    XFilterAdData(LiveWebSite.X),
     // Opt-in: replies from ordinary accounts that pitch something. They carry no ad label.
     XPromoReplies(LiveWebSite.X, defaultOn = false),
     ;
@@ -179,7 +184,7 @@ internal data class LiveWebConfig(
     val allowPinchZoom: Boolean = false,
     /** Published rule fixes; a new overlay gives a new config, so open pages are rebuilt with it. */
     val rulesOverlay: SiteRulesOverlay = SiteRulesOverlay.Empty,
-    /** Hide rules from the public lists, when the person opted in. */
+    /** Rules from the public lists and Crux's own published ones, while "Get site fixes" is on (the default). */
     val communityRules: CommunityRules = CommunityRules.Empty,
 ) {
     fun blocks(
@@ -187,12 +192,30 @@ internal data class LiveWebConfig(
         host: String?,
     ): Boolean = shouldBlockHost(site, protection, host)
 
-    /** Scripts to run at document start, in order. */
+    /** The scriptlet script can run to a few hundred KB, so each config builds it once per site and catalog. */
+    private val scriptletScripts = ConcurrentHashMap<LiveWebSite, Pair<ScriptletCatalog?, String>>()
+
+    private fun scriptletScriptFor(
+        site: LiveWebSite,
+        catalog: ScriptletCatalog?,
+    ): String? {
+        scriptletScripts[site]?.let { (built, script) -> if (built === catalog) return script.ifEmpty { null } }
+        val script = scriptletScript(site, tweaks, rulesOverlay, communityRules, catalog, protection).orEmpty()
+        scriptletScripts[site] = catalog to script
+        return script.ifEmpty { null }
+    }
+
+    /**
+     * Scripts to run at document start, in order. uBlock Origin's scriptlets go first, so they wrap
+     * the browser's own functions before the site's code or the engine can use them.
+     */
     fun documentStartScripts(
         site: LiveWebSite,
         bridgeToken: String = "",
+        catalog: ScriptletCatalog? = ScriptletCatalogStore.catalog,
     ): List<String> =
         listOfNotNull(
+            scriptletScriptFor(site, catalog),
             buildSiteScript(site, tweaks, hideEngagementCounts, bridgeToken, rulesOverlay, communityRules),
             gpcScript().takeIf { protection == ProtectionLevel.Strict && sendGpc },
             pinchZoomViewportScript().takeIf { allowPinchZoom },

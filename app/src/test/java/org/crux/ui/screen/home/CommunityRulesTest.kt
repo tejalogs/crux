@@ -158,12 +158,53 @@ class CommunityRulesTest {
     }
 
     @Test
-    fun listsAreCheckedWeeklyAndOnlyWhenTurnedOn() {
-        val week = CommunityListsUpdater.CHECK_INTERVAL_MS
-        assertFalse(CommunityListsUpdater.shouldCheck(enabled = false, lastCheckedAtMs = 0, nowMs = week, force = true))
+    fun listsAreLookedAtTwiceADayAndOnlyWhenTurnedOn() {
+        val every = CommunityListsUpdater.CHECK_INTERVAL_MS
+        assertEquals(12L * 60 * 60 * 1000, every)
+        assertFalse(CommunityListsUpdater.shouldCheck(enabled = false, lastCheckedAtMs = 0, nowMs = every, force = true))
         assertTrue(CommunityListsUpdater.shouldCheck(enabled = true, lastCheckedAtMs = 0, nowMs = 5, force = false))
-        assertFalse(CommunityListsUpdater.shouldCheck(enabled = true, lastCheckedAtMs = 5, nowMs = week, force = false))
-        assertTrue(CommunityListsUpdater.shouldCheck(enabled = true, lastCheckedAtMs = 5, nowMs = week + 5, force = false))
+        assertFalse(CommunityListsUpdater.shouldCheck(enabled = true, lastCheckedAtMs = 5, nowMs = every, force = false))
+        assertTrue(CommunityListsUpdater.shouldCheck(enabled = true, lastCheckedAtMs = 5, nowMs = every + 5, force = false))
+    }
+
+    @Test
+    fun eachListWaitsItsOwnTimeAndLargeOnesWaitForWifi() {
+        val hour = 60L * 60 * 1000
+        val now = 1_000 * hour
+        val quick = CommunityList.UboQuickFixes
+        val easylist = CommunityList.EasyList
+        assertFalse(quick.wifiOnly)
+        assertTrue(easylist.wifiOnly)
+        assertFalse(isListDue(quick, now - 11 * hour, now, metered = true, force = false))
+        assertTrue(isListDue(quick, now - 12 * hour, now, metered = true, force = false))
+        assertFalse(isListDue(easylist, now - 200 * hour, now, metered = true, force = false))
+        assertFalse("never fetched, still waits for Wi-Fi", isListDue(easylist, 0, now, metered = true, force = false))
+        assertFalse(isListDue(easylist, now - 71 * hour, now, metered = false, force = false))
+        assertTrue(isListDue(easylist, now - 72 * hour, now, metered = false, force = false))
+        assertTrue("turning the switch on fetches everything", isListDue(easylist, now, now, metered = true, force = true))
+        assertTrue("a clock set back fetches again", isListDue(quick, now + hour, now, metered = false, force = false))
+    }
+
+    @Test
+    fun everyListComesFromItsPublisherOverHttps() {
+        val hosts = setOf("ublockorigin.github.io", "raw.githubusercontent.com")
+        CommunityList.entries.forEach { list ->
+            val url = java.net.URI(list.url)
+            assertEquals(list.id, "https", url.scheme)
+            assertTrue(list.id, url.host in hosts)
+            if (url.host == "raw.githubusercontent.com") assertTrue(list.id, url.path.startsWith("/brave/adblock-lists/"))
+            // Only uBlock Origin's own lists may use the scriptlets it keeps for trusted lists.
+            assertEquals(list.id, url.host == "ublockorigin.github.io" && "/filters/" in url.path, list.trusted)
+        }
+        assertEquals(CommunityList.entries.size, CommunityList.entries.map { it.id }.toSet().size)
+    }
+
+    @Test
+    fun onlyTheListsBraveAndUblockOriginTurnOnByDefault() {
+        assertEquals(
+            listOf("ubo-quick-fixes", "ubo-filters", "brave-firstparty", "easylist"),
+            CommunityList.entries.map { it.id },
+        )
     }
 
     @Test
@@ -188,5 +229,14 @@ class CommunityRulesTest {
         assertEquals(2, x.procedural.size)
         assertTrue(x.procedural.all { it.ops.isEmpty() })
         assertEquals(1, parse(LiveWebSite.LinkedIn, "linkedin.com##article[data-is-sponsored]").css.size)
+    }
+
+    @Test
+    fun aLargeListLeftForWifiIsCheckedAgainSoon() {
+        val now = 10L * 24 * 60 * 60 * 1000
+        assertTrue(listsWaitingForWifi(metered = true, nowMs = now) { 0L })
+        assertFalse(listsWaitingForWifi(metered = false, nowMs = now) { 0L })
+        // Fetched recently: nothing is waiting.
+        assertFalse(listsWaitingForWifi(metered = true, nowMs = now) { now - 60_000L })
     }
 }

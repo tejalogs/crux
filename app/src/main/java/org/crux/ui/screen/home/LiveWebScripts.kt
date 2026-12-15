@@ -119,8 +119,8 @@ internal object EngineMarks {
 
 /**
  * What one tweak hides. Selectors become `display:none` rules and text matches hide an element.
- * [dataFilters] drop items from the site's own JSON answers before the page draws them; they never
- * change, add or block a request, so the site sees the same traffic as without the tweak.
+ * [scriptlets] edit the site's own data before the page draws it, with uBlock Origin's code shipped
+ * in the app; they never change, add or block a request, so the site sees the same traffic.
  */
 internal data class TweakRule(
     /** Selectors hidden with display:none, one rule each so one bad selector cannot drop the rest. */
@@ -142,8 +142,8 @@ internal data class TweakRule(
      */
     val buttonLabels: List<String> = emptyList(),
     val js: String = "",
-    /** Items dropped from the site's own data; see [DataFilter]. */
-    val dataFilters: List<DataFilter> = emptyList(),
+    /** uBlock Origin scriptlet rules, written as inside `+js(...)`; see [scriptletScript]. */
+    val scriptlets: List<String> = emptyList(),
 )
 
 /** How the generic engine finds posts and modules on one site. */
@@ -1401,8 +1401,8 @@ internal val SiteTweak.rule: TweakRule
             }
 
             SiteTweak.XFilterAdData -> {
-                // Data only: no selector or script, so it hides nothing on its own. See DataFilter.
-                TweakRule(dataFilters = listOf(X_PROMOTED_DATA_FILTER))
+                // Data only: no selector, and no script in the page engine. See X_AD_SCRIPTLETS.
+                TweakRule(scriptlets = X_AD_SCRIPTLETS)
             }
 
             SiteTweak.XWhoToFollow -> {
@@ -2092,7 +2092,6 @@ private val ENGINE_JS =
       var baseCss=__CSS__,ruleCss=__RULECSS__,ruleSel=__RULESEL__,ruleIds=__RULEIDS__,ruleLenient=__RULELENIENT__;
       // Shadow-root styles are held weakly, so a removed shadow tree is never kept alive by this list.
       var paused={},ruleFails={},shadowStyleRefs=[],lastGuard=0;
-      __DATAFILTER_JS__
       __PROCEDURAL_JS__
       var NWeakRef=window.WeakRef;
       var buildCss=function(){
@@ -3248,10 +3247,9 @@ internal fun buildSiteScript(
     val nothingToDo =
         css.isBlank() && postLabels.isEmpty() && headingLabels.isEmpty() && tabLabels.isEmpty() &&
             promptLabels.isEmpty() && buttonLabels.isEmpty() && js.isBlank() && profile.initJs.isBlank() &&
-            rules.none { it.dataFilters.isNotEmpty() } && community.isEmpty
+            community.css.isEmpty() && community.procedural.isEmpty()
     if (nothingToDo) return null
     val usesAuthAttr = listOf(css, js, profile.initJs).any { it.contains(EngineMarks.auth) }
-    val filtersJson = dataFiltersJson(rules)
     // Code goes in first; then every data value is filled in one pass, so text that came from a
     // label or a published selector is never scanned again for a placeholder.
     val withCode =
@@ -3260,7 +3258,6 @@ internal fun buildSiteScript(
             // The keep test runs only inside the upsell scan, so a page with no upsell labels never carries it.
             .replace("__KEEPUPSELL__", profile.upsellKeepJs.takeIf { buttonLabels.isNotEmpty() }?.ifBlank { null } ?: "false")
             .replace("__JS__", js)
-            .replace("__DATAFILTER_JS__", if (filtersJson == "[]") "" else "try{\n$DATA_FILTER_JS\n}catch(e){}")
             .replace("__PROCEDURAL_JS__", if (community.procedural.isEmpty()) "" else PROCEDURAL_JS)
     val values =
         mapOf(
@@ -3297,7 +3294,6 @@ internal fun buildSiteScript(
             "__BRIDGE_NSFW_NOTE__" to escapeJs(bridgeRedditNsfwNoteMessage(bridgeToken)),
             "__BRIDGE_STALE__" to escapeJs(bridgeStaleCodeMessage(bridgeToken)),
             "__CODEHOSTRX__" to escapeJs(siteCodeUrlPattern(site)),
-            "__DATAFILTERS__" to filtersJson,
         )
     return ENGINE_PLACEHOLDER.replace(withCode) { match -> values[match.value] ?: match.value }.let(::stripLineComments)
 }

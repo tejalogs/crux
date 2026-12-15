@@ -8,6 +8,7 @@ import org.crux.ui.screen.home.NativeBookmarkMode
 import org.crux.ui.screen.home.ProtectionLevel
 import org.crux.ui.screen.home.SiteTweak
 import org.crux.ui.screen.home.SiteWebSettings
+import org.crux.ui.screen.home.WEB_PRIVACY_SCHEMA_VERSION
 import org.crux.ui.screen.home.WebPrivacySettings
 
 /** Most blocked hosts a backup may add, so a hostile file cannot bloat the policy. */
@@ -49,7 +50,16 @@ internal data class WebPrivacyBackup(
     val allowPinchZoom: Boolean? = null,
     /** Null when the file does not say (older backups), so the local value is kept. */
     val nativeBookmarkMode: String? = null,
+    /**
+     * The settings schema the file was written under ([WEB_PRIVACY_SCHEMA_VERSION]); null in backups
+     * from before 2.2. Lets an import drop "off" values that were only the default of their time,
+     * as the settings migration does.
+     */
+    val schema: Int? = null,
 )
+
+/** Switches whose default became "on", with the schema that changed it: an older "off" was only the default. */
+private val TWEAKS_TURNED_ON_BY_SCHEMA = mapOf(SiteTweak.XFilterAdData to 4)
 
 internal fun PrivacySettings.toBackup(): PrivacyBackup =
     PrivacyBackup(
@@ -100,6 +110,7 @@ internal fun WebPrivacySettings.toBackup(): WebPrivacyBackup =
         sendGlobalPrivacyControl = sendGlobalPrivacyControl,
         allowPinchZoom = allowPinchZoom,
         nativeBookmarkMode = nativeBookmarkMode.name,
+        schema = WEB_PRIVACY_SCHEMA_VERSION,
     )
 
 /**
@@ -114,7 +125,8 @@ internal fun WebPrivacySettings.mergedWith(backup: WebPrivacyBackup): WebPrivacy
         val level = ProtectionLevel.entries.firstOrNull { it.name == saved.protection }
         val allowed = SiteTweak.forSite(site).associateBy { it.name }
         val on = saved.tweaks.mapNotNull { allowed[it] }.toSet()
-        val off = saved.offTweaks.mapNotNull { allowed[it] }.toSet() - on
+        val oldDefaults = TWEAKS_TURNED_ON_BY_SCHEMA.filterValues { (backup.schema ?: 0) < it }.keys
+        val off = saved.offTweaks.mapNotNull { allowed[it] }.toSet() - on - oldDefaults
         next =
             next.updateSite(site) { local: SiteWebSettings ->
                 local.copy(

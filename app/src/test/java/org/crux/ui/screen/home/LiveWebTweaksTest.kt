@@ -39,7 +39,6 @@ class LiveWebTweaksTest {
                 SiteTweak.RedditUnblurNsfw,
                 SiteTweak.XHideVideos,
                 SiteTweak.InstagramHideVideos,
-                SiteTweak.XFilterAdData,
                 SiteTweak.XPromoReplies,
             ),
             off,
@@ -174,7 +173,7 @@ class LiveWebTweaksTest {
 
     @Test
     fun siteScriptsOnlyHideAndNeverTouchRequestsOrClick() {
-        // Every switch but the opt-in ad data filter, which wraps the network functions by design.
+        // Every switch but the ad data filter (on by default), which wraps X's network functions by design.
         LiveWebSite.entries.forEach { site ->
             val js = script(site, SiteTweak.forSite(site).toSet() - SiteTweak.XFilterAdData)
             listOf(

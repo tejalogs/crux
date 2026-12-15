@@ -10,7 +10,7 @@ Crux does not reimplement these services. Each site runs in its own isolated Web
 * Block autoplay, clear one site's data, screenshot protection, Global Privacy Control, tracking-parameter removal on links.
 * Links open in your default browser with tracking removed first (links to the supported sites open in their Crux tab).
 
-Important: the tweaks on logged-in sites are display-only. They change what you see on the page; they do not stop the site itself from seeing your activity. The sites you use are still proprietary services and still know who you are when you are signed in.
+Important: the tweaks on logged-in sites change only what you see on the page: they hide things and, with uBlock Origin's scriptlets as in Brave, take ads out of what the site sends to the page. They do not stop the site itself from seeing your activity. The sites you use are still proprietary services and still know who you are when you are signed in.
 
 <b>RSS reader</b>
 * Add feeds by URL or from the curated list, or import and export OPML.

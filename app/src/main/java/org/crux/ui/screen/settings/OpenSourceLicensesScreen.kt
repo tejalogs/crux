@@ -79,7 +79,7 @@ internal fun OpenSourceLicensesScreen(onBack: () -> Unit) {
                         if (parsed != null && parsed.isEmpty()) {
                             stringResource(id = R.string.settings_licenses_unavailable)
                         } else {
-                            stringResource(id = R.string.settings_licenses_intro, parsed.orEmpty().size)
+                            stringResource(id = R.string.settings_licenses_intro, items.size)
                         },
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,

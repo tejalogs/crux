@@ -6,16 +6,18 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
 /**
- * Hide rules from public filter lists (EasyList, uBlock Origin, AdGuard), cut down to the sites
+ * Rules from public filter lists (uBlock Origin, EasyList, Brave), cut down to the sites
  * Crux opens. [css] are plain selectors the stylesheet can use; [procedural] need a script, because
- * they match on text or climb to a parent. Nothing here runs code from a list: scriptlets and style
- * rewrites are dropped by [parseCommunityRules].
+ * they match on text or climb to a parent. Nothing here runs code from a list: [scriptlets] only name
+ * one of uBlock Origin's scriptlets shipped in the app, and style rewrites are dropped.
  */
 internal data class CommunityRules(
     val css: List<String> = emptyList(),
     val procedural: List<ProceduralRule> = emptyList(),
+    /** uBlock Origin scriptlets the lists ask for on this site; the code is the app's own copy. */
+    val scriptlets: List<ScriptletCall> = emptyList(),
 ) {
-    val isEmpty: Boolean get() = css.isEmpty() && procedural.isEmpty()
+    val isEmpty: Boolean get() = css.isEmpty() && procedural.isEmpty() && scriptlets.isEmpty()
 
     companion object {
         val Empty = CommunityRules()
@@ -73,7 +75,11 @@ private val TEXT_OPS = listOf(":has-text(", ":contains(", ":-abp-contains(")
 private val HAS_OPS = listOf(":has(", ":-abp-has(")
 private val PROCEDURAL_MARKERS = TEXT_OPS + ":upward(" + ":-abp-has("
 
-private val X_LIST_ITEM = Regex("cellInnerDiv|\\barticle\\b")
+/** The Premium and verification links of X_PREMIUM_LINK_SELECTOR, as they appear in a selector. */
+private val X_PREMIUM_MARKERS =
+    listOf("/i/premium", "premium_sign_up", "/i/verified", "/verified-orgs-signup", "Get Premium", "premium-signup-tab")
+
+private val X_LIST_ITEM = Regex("cellInnerDiv|\\barticle\\b|style[\\^*]?=\"transform|inlinePrompt")
 
 private val LINE = Regex("^([^#\\s]*)(#@?\\??#)(.+)$")
 private val REGEX_ARGUMENT = Regex("^/(.*)/([imu]*)$", RegexOption.DOT_MATCHES_ALL)
@@ -92,6 +98,24 @@ private fun domainCovers(
     domain: String,
     site: LiveWebSite,
 ): Boolean = SITE_HOSTS[site].orEmpty().any { it == domain || it.endsWith(".$domain") }
+
+/**
+ * True when a rule's domain field applies to one of [site]'s hosts: an entry names that host or a
+ * parent of it, and no `~` entry excludes that same host. So `x.com,~mobile.x.com` still applies on
+ * x.com, and `~x.com` alone applies nowhere.
+ */
+internal fun namesSite(
+    domains: String,
+    site: LiveWebSite,
+): Boolean {
+    val entries = domains.split(',').map { it.trim().lowercase() }.filter { it.isNotEmpty() }
+    val named = entries.filterNot { it.startsWith("~") }
+    val excluded = entries.filter { it.startsWith("~") }.map { it.drop(1) }
+    val covers = { domain: String, host: String -> host == domain || host.endsWith(".$domain") }
+    return SITE_HOSTS[site].orEmpty().any { host ->
+        named.any { covers(it, host) } && excluded.none { covers(it, host) }
+    }
+}
 
 /** True for a hide rule, or an exception, that names one of the sites Crux opens. */
 internal fun isForOurSites(line: String): Boolean {
@@ -117,14 +141,15 @@ internal fun parseCommunityRules(
         if (line.isEmpty() || line.startsWith("!") || line.startsWith("[")) return@forEach
         val match = LINE.matchEntire(line) ?: return@forEach
         val (domains, separator, selector) = match.destructured
-        val entries = domains.split(',').map { it.trim().lowercase() }.filter { it.isNotEmpty() }
-        if (entries.any { it.startsWith("~") && domainCovers(it.drop(1), site) }) return@forEach
-        if (entries.none { !it.startsWith("~") && domainCovers(it, site) }) return@forEach
+        if (!namesSite(domains, site)) return@forEach
         if (separator.contains('@')) {
             exceptions.add(selector)
             return@forEach
         }
         if (selector.startsWith("+js(") || selector.startsWith("^")) return@forEach
+        // On X a Premium link can be the action of a limit or payment notice, so Crux's own
+        // Premium switch handles those, never a list (see X_PREMIUM_LINK_SELECTOR).
+        if (site == LiveWebSite.X && X_PREMIUM_MARKERS.any { selector.contains(it) }) return@forEach
         if (UNSUPPORTED_OPS.any { selector.contains(it) }) return@forEach
         if (PROCEDURAL_MARKERS.any { selector.contains(it) }) {
             parseProcedural(selector, depth = 0)?.let { procedural[selector] = it }

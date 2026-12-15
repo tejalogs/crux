@@ -71,6 +71,25 @@ class LiveWebPrivacyStoreMigrationTest {
     }
 
     @Test
+    fun schema3UpgradeTurnsOnXAdRemovalOnceAndKeepsLaterChoices() {
+        // What 2.1.x saved after any change: the X data switch with its old default, off.
+        writeAs1012 {
+            putInt(KEY_WEB_PRIVACY_SCHEMA, 3)
+            putBoolean("tweak_v2.${SiteTweak.XFilterAdData.name}", false)
+            putBoolean("tweak_v2.${SiteTweak.XPromoReplies.name}", true)
+        }
+
+        val upgraded = LiveWebPrivacyStore(prefs)
+        assertTrue(upgraded.settings.value.site(LiveWebSite.X).isOn(SiteTweak.XFilterAdData))
+        assertTrue("other choices stay", upgraded.settings.value.site(LiveWebSite.X).isOn(SiteTweak.XPromoReplies))
+        assertEquals(4, prefs.getInt(KEY_WEB_PRIVACY_SCHEMA, 0))
+
+        // Turned off after the upgrade: stays off.
+        prefs.edit().putBoolean("tweak_v2.${SiteTweak.XFilterAdData.name}", false).commit()
+        assertFalse(LiveWebPrivacyStore(prefs).settings.value.site(LiveWebSite.X).isOn(SiteTweak.XFilterAdData))
+    }
+
+    @Test
     fun migrationLeavesOtherSavedChoicesAlone() {
         writeAs1012 {
             putBoolean("tweak_v2.${SiteTweak.LinkedInSuggested.name}", true)

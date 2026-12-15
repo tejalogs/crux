@@ -2,6 +2,7 @@ package org.crux.ui.screen.home
 
 import android.content.Context
 import android.content.SharedPreferences
+import android.net.ConnectivityManager
 import androidx.core.content.edit
 import java.io.File
 import java.net.HttpURLConnection
@@ -18,23 +19,92 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /**
- * The public lists read for the five sites. They are fetched from their publishers and never shipped
- * inside the app. Social-widget lists are left out on purpose: on a social site they hide the
- * site's own Share button.
+ * The public lists read for the five sites: four that Brave turns on by default (uBlock Origin's
+ * filters and quick fixes, EasyList, Brave's own list; uBlock Origin turns on the first three too),
+ * tested on these sites every day. Annoyance and AdGuard lists, off by default in uBlock Origin too, are left
+ * out: on signed-in accounts they lifted Reddit's 18+ gate, collapsed X's timeline cells, hid an
+ * Instagram style class and wrote site storage (December 2026 review). Social-widget lists are left
+ * out on purpose: on a social site they hide the site's own Share button. They are fetched from
+ * their publishers and never shipped inside the app.
+ *
+ * [trusted] is uBlock Origin's own rule: only its own lists may use the scriptlets it keeps for
+ * trusted sources. A list is fetched again only after [everyHours]. The large ones ([wifiOnly],
+ * 0.5 to 0.8 MB compressed) wait for a network that is not metered; uBlock Origin's quick fixes, where
+ * urgent site fixes land first, and Brave's list are small enough for mobile data.
  */
 internal enum class CommunityList(
     val id: String,
     val url: String,
+    val trusted: Boolean,
+    val everyHours: Int,
+    val wifiOnly: Boolean,
+    /** Fewer lines than this is an error page or a truncated file, not this list. */
+    val minLines: Int = 500,
 ) {
-    UboFilters("ubo-filters", "https://ublockorigin.github.io/uAssetsCDN/filters/filters.min.txt"),
-    EasyList("easylist", "https://ublockorigin.github.io/uAssetsCDN/thirdparties/easylist.txt"),
-    UboAnnoyances("ubo-annoyances", "https://ublockorigin.github.io/uAssetsCDN/filters/annoyances-others.txt"),
-    AdGuardAnnoyances("adguard-annoyances", "https://filters.adtidy.org/extension/ublock/filters/14.txt"),
+    UboQuickFixes(
+        "ubo-quick-fixes",
+        "https://ublockorigin.github.io/uAssetsCDN/filters/quick-fixes.min.txt",
+        trusted = true,
+        everyHours = 12,
+        wifiOnly = false,
+        minLines = 50,
+    ),
+    UboFilters(
+        "ubo-filters",
+        "https://ublockorigin.github.io/uAssetsCDN/filters/filters.min.txt",
+        trusted = true,
+        everyHours = 24,
+        wifiOnly = true,
+    ),
+    BraveFirstParty(
+        "brave-firstparty",
+        "https://raw.githubusercontent.com/brave/adblock-lists/master/brave-lists/brave-firstparty.txt",
+        trusted = false,
+        everyHours = 24,
+        wifiOnly = false,
+    ),
+    EasyList(
+        "easylist",
+        "https://ublockorigin.github.io/uAssetsCDN/thirdparties/easylist.txt",
+        trusted = false,
+        everyHours = 72,
+        wifiOnly = true,
+    ),
 }
+
+/** Ids of lists an older Crux fetched (uBlock annoyances, AdGuard Base and Annoyances); their files are deleted. */
+private val RETIRED_LIST_IDS = listOf("ubo-annoyances", "adguard-base", "adguard-annoyances")
+
+/**
+ * True when [list] should be fetched now. Turning the switch on ([force]) fetches every list once,
+ * whatever the network; after that each waits its own interval, and a large one an unmetered network.
+ */
+internal fun isListDue(
+    list: CommunityList,
+    fetchedAtMs: Long,
+    nowMs: Long,
+    metered: Boolean,
+    force: Boolean,
+): Boolean {
+    if (force) return true
+    if (list.wifiOnly && metered) return false
+    if (fetchedAtMs <= 0L || fetchedAtMs > nowMs) return true
+    return nowMs - fetchedAtMs >= list.everyHours * 60L * 60L * 1000L
+}
+
+/** Whether a large list is due but was left for an unmetered network. */
+internal fun listsWaitingForWifi(
+    metered: Boolean,
+    nowMs: Long,
+    fetchedAtMs: (CommunityList) -> Long,
+): Boolean =
+    metered &&
+        CommunityList.entries.any { it.wifiOnly && isListDue(it, fetchedAtMs(it), nowMs, metered = false, force = false) }
 
 private const val PREFS_NAME = "crux_community_lists"
 private const val KEY_LAST_CHECKED_AT_MS = "last_checked_at_ms"
 private const val KEY_ETAG_PREFIX = "etag_"
+private const val KEY_FETCHED_AT_PREFIX = "fetched_at_"
 private const val DIRECTORY = "community_lists"
 
 private fun listsDirectory(context: Context): File = File(context.applicationContext.filesDir, DIRECTORY)
@@ -47,20 +117,56 @@ private fun listFile(
 private fun preferences(context: Context): SharedPreferences =
     context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
-/** The community rules in force, by site. Empty unless the person turned "Get site fixes" on. */
+/**
+ * The list rules in force, by site: the public lists' and Crux's own published lines
+ * ([SiteRulesOverlay.listRules]), read together so an exception in either applies to both.
+ * Empty while "Get site fixes" is off.
+ */
 internal object CommunityRulesStore {
     private val state = MutableStateFlow<Map<LiveWebSite, CommunityRules>>(emptyMap())
 
     val rules: StateFlow<Map<LiveWebSite, CommunityRules>> = state.asStateFlow()
 
+    private var listSources: List<ListLines> = emptyList()
+    private var ownLines: List<String> = emptyList()
+
     /** Reads the saved lines, if any. Only this app's own filtered copies, so it is quick. */
     fun load(context: Context) {
         if (!SiteRulesPrefs.get(context).enabled.value) return
-        val lines =
-            CommunityList.entries.flatMap { list ->
-                runCatching { listFile(context, list).takeIf { it.isFile }?.readLines() }.getOrNull().orEmpty()
+        val sources =
+            CommunityList.entries.map { list ->
+                val lines = runCatching { listFile(context, list).takeIf { it.isFile }?.readLines() }.getOrNull().orEmpty()
+                ListLines(lines, list.trusted)
             }
-        publish(rulesBySite(lines))
+        synchronized(this) {
+            listSources = sources
+            rebuild()
+        }
+    }
+
+    /** Crux's own published lines changed; they never count as a trusted list. */
+    fun setOwnLines(lines: List<String>) {
+        synchronized(this) {
+            if (lines == ownLines) return
+            ownLines = lines
+            rebuild()
+        }
+    }
+
+    /** Forgets the public lists' lines, as when the person turns the lists off. */
+    fun clearLists() {
+        synchronized(this) {
+            listSources = emptyList()
+            rebuild()
+        }
+    }
+
+    private fun rebuild() {
+        // Crux's own lines go first, so the per-site cap can never push a published fix out.
+        val sources = (listOf(ListLines(ownLines, trusted = false, ownFile = true)) + listSources).filter { it.lines.isNotEmpty() }
+        // Reads the catalog if it is not read yet (App starts that in the background first), so the
+        // rules a page starts with already hold their scriptlets and never change under it.
+        state.value = if (sources.isEmpty()) emptyMap() else rulesBySite(sources, ScriptletCatalogStore.catalog)
     }
 
     internal fun publish(rules: Map<LiveWebSite, CommunityRules>) {
@@ -69,23 +175,31 @@ internal object CommunityRulesStore {
 }
 
 internal fun rulesBySite(lines: List<String>): Map<LiveWebSite, CommunityRules> =
+    rulesBySite(listOf(ListLines(lines, trusted = false)), catalog = null)
+
+/** Hide rules from every list, and scriptlet rules when the scriptlet catalog is loaded. */
+internal fun rulesBySite(
+    sources: List<ListLines>,
+    catalog: ScriptletCatalog?,
+): Map<LiveWebSite, CommunityRules> =
     LiveWebSite.entries
-        .associateWith { parseCommunityRules(lines.asSequence(), it) }
-        .filterValues { !it.isEmpty }
+        .associateWith { site ->
+            val hide = parseCommunityRules(sources.asSequence().flatMap { it.lines.asSequence() }, site)
+            val scriptlets = catalog?.let { parseListScriptlets(sources, site, it) }.orEmpty()
+            hide.copy(scriptlets = scriptlets)
+        }.filterValues { !it.isEmpty }
 
 internal object CommunityListsUpdater {
-    const val CHECK_INTERVAL_MS: Long = 7L * 24L * 60L * 60L * 1000L
+    /** How often the lists are looked at; each list then waits its own [CommunityList.everyHours]. */
+    const val CHECK_INTERVAL_MS: Long = 12L * 60L * 60L * 1000L
 
-    private const val RETRY_INTERVAL_MS: Long = 24L * 60L * 60L * 1000L
+    private const val RETRY_INTERVAL_MS: Long = 3L * 60L * 60L * 1000L
 
-    private val ALLOWED_HOSTS = setOf("ublockorigin.github.io", "filters.adtidy.org")
+    private val ALLOWED_HOSTS = setOf("ublockorigin.github.io", "raw.githubusercontent.com")
     private const val TIMEOUT_MS = 20_000
     private const val USER_AGENT = "Crux-Android-App"
     private const val MAX_LIST_CHARS = 12 * 1024 * 1024
     private const val MAX_LINE_CHARS = 4_000
-
-    /** Fewer lines than this is an error page or a truncated file, not a filter list. */
-    private const val MIN_LIST_LINES = 500
 
     private val refreshMutex = Mutex()
     private val applyLock = Any()
@@ -118,9 +232,13 @@ internal object CommunityListsUpdater {
                 return@withContext RefreshResult.Skipped
             }
             refreshMutex.withLock {
+                RETIRED_LIST_IDS.forEach { id -> runCatching { File(listsDirectory(context), "$id.txt").delete() } }
+                val metered = isMetered(context)
                 val failures =
                     CommunityList.entries.mapNotNull { list ->
                         if (!switch.value) return@mapNotNull null
+                        val fetchedAt = prefs.getLong(KEY_FETCHED_AT_PREFIX + list.id, 0L)
+                        if (!isListDue(list, fetchedAt, now, metered, force)) return@mapNotNull null
                         try {
                             fetch(context, list, prefs)
                             null
@@ -132,8 +250,10 @@ internal object CommunityListsUpdater {
                             "${list.id}: ${e.localizedMessage ?: "Network error"}"
                         }
                     }
-                // A failed check comes round again in a day rather than a week.
-                val checkedAt = if (failures.isEmpty()) now else now - CHECK_INTERVAL_MS + RETRY_INTERVAL_MS
+                // A failed check, or a large list still waiting for Wi-Fi, comes round again in a few
+                // hours, so someone who mostly starts the app on mobile data still gets it.
+                val waiting = switch.value && !force && listsWaitingForWifi(metered, now) { prefs.getLong(KEY_FETCHED_AT_PREFIX + it.id, 0L) }
+                val checkedAt = if (failures.isEmpty() && !waiting) now else now - CHECK_INTERVAL_MS + RETRY_INTERVAL_MS
                 synchronized(applyLock) {
                     if (!switch.value) return@withLock RefreshResult.Skipped
                     // New rules rebuild open pages, so a background check waits for the next start;
@@ -149,12 +269,19 @@ internal object CommunityListsUpdater {
             }
         }
 
+    /** Metered (mobile data, a hotspot) or unknown counts as metered. */
+    private fun isMetered(context: Context): Boolean =
+        runCatching {
+            val manager = context.applicationContext.getSystemService(ConnectivityManager::class.java)
+            manager?.isActiveNetworkMetered ?: true
+        }.getOrDefault(true)
+
     /** Turns the lists off: removes the saved copies and forgets their ETags. */
     fun clear(context: Context) {
         synchronized(applyLock) {
             runCatching { listsDirectory(context).deleteRecursively() }
             preferences(context).edit { clear() }
-            CommunityRulesStore.publish(emptyMap())
+            CommunityRulesStore.clearLists()
         }
     }
 
@@ -175,9 +302,17 @@ internal object CommunityListsUpdater {
             if (etag != null && file.isFile) connection.setRequestProperty("If-None-Match", etag)
             val code = connection.responseCode
             check(connection.url.protocol == "https" && connection.url.host.lowercase() in ALLOWED_HOSTS) { "Unexpected host" }
-            if (code == HttpURLConnection.HTTP_NOT_MODIFIED) return
+            if (code == HttpURLConnection.HTTP_NOT_MODIFIED) {
+                synchronized(applyLock) {
+                    // Lists turned off meanwhile: do not mark a deleted copy as fresh.
+                    if (SiteRulesPrefs.get(context).enabled.value && file.isFile) {
+                        prefs.edit { putLong(KEY_FETCHED_AT_PREFIX + list.id, System.currentTimeMillis()) }
+                    }
+                }
+                return
+            }
             check(code == HttpURLConnection.HTTP_OK) { "Server returned code $code" }
-            val kept = connection.inputStream.bufferedReader().use { keptLines(it.lineSequence()) }
+            val kept = connection.inputStream.bufferedReader().use { keptLines(it.lineSequence(), list.minLines) }
             val newTag = connection.getHeaderField("ETag")
             synchronized(applyLock) {
                 // The person may have turned the lists off while this one downloaded.
@@ -185,6 +320,7 @@ internal object CommunityListsUpdater {
                 writeAtomically(file, kept)
                 prefs.edit {
                     if (newTag != null) putString(KEY_ETAG_PREFIX + list.id, newTag) else remove(KEY_ETAG_PREFIX + list.id)
+                    putLong(KEY_FETCHED_AT_PREFIX + list.id, System.currentTimeMillis())
                 }
             }
         } finally {
@@ -193,7 +329,10 @@ internal object CommunityListsUpdater {
     }
 
     /** The lines for the five sites, read as a stream so a large list never sits in memory whole. */
-    internal fun keptLines(lines: Sequence<String>): List<String> {
+    internal fun keptLines(
+        lines: Sequence<String>,
+        minLines: Int = 500,
+    ): List<String> {
         var count = 0
         var chars = 0L
         val kept = ArrayList<String>()
@@ -203,7 +342,7 @@ internal object CommunityListsUpdater {
             require(chars <= MAX_LIST_CHARS) { "List is too large" }
             if (line.length <= MAX_LINE_CHARS && isForOurSites(line)) kept.add(line)
         }
-        require(count >= MIN_LIST_LINES) { "Not a filter list" }
+        require(count >= minLines) { "Not a filter list" }
         return kept
     }
 

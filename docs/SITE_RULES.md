@@ -2,11 +2,11 @@
 
 Crux hides parts of Instagram, X, Reddit, LinkedIn and Mastodon with built-in rules. When a site changes its page, a rule can go stale. The overlay lets us fix that without an app release.
 
-It is a small JSON file served from GitHub Pages. The app fetches it only if the user turned on the switch. Apps check at most every 12 hours.
+It is a small JSON file served from GitHub Pages. The app fetches it while the "Get site fixes" switch is on, which it is by default; a person who turned it off keeps it off. Apps check at most every 12 hours.
 
 ## Why it is declarative only
 
-The file can add or remove selectors, add labels, or switch a tweak off. It cannot carry JavaScript or raw CSS. The app rejects the whole file if it tries. So if the file were ever tampered with, the worst case is that it hides content on these sites.
+The file can add or remove selectors, add labels, or switch a tweak off. It cannot carry JavaScript or raw CSS. The app rejects the whole file if it tries. Its `listRules` are filter list lines, read like a public list's: they can hide things or name one of uBlock Origin's scriptlets built into the app, with its settings, but never one uBlock Origin keeps for its own trusted lists. So if the file were ever tampered with, the worst case is that it hides content, prunes or edits site data, or turns off some of a page's own scripts on these sites, with the uBlock Origin scriptlets listed below; it cannot add code.
 
 ## Format
 
@@ -23,7 +23,11 @@ The file can add or remove selectors, add labels, or switch a tweak off. It cann
       "addPostLabels": ["Ad"],
       "disable": false
     }
-  }
+  },
+  "listRules": [
+    "x.com##+js(json-edit-fetch-response, '..items[?..promotedMetadata!=null]', propsToMatch, graphql)",
+    "reddit.com#@#+js(addEventListener-defuser, touchmove, .preventDefault())"
+  ]
 }
 ```
 
@@ -31,7 +35,8 @@ The file can add or remove selectors, add labels, or switch a tweak off. It cann
 - Fields: `disable`, `addCss`, `removeCss`, `addPostLabels`, `addHeadingLabels`, `addTabLabels`, `addPromptLabels`, `addButtonLabels`.
 - `removeCss` matches a built-in selector by exact text.
 - Selectors may not contain `{ } < @ ; \` or a backtick, nor `url(`, `expression(` or `javascript:`.
-- Limits: 64 KiB file, 100 tweaks, 40 entries per list, 300 chars per selector, 60 per label.
+- `listRules`: uBlock Origin filter syntax. Each line must name one of the five sites. An exception (`#@#`) also switches off the same rule from the public lists, so a list rule that breaks a site can be turned off here. Apps before 2.2.0 ignore this field.
+- Limits: 64 KiB file, 100 tweaks, 40 entries per list, 300 chars per selector, 60 per label, 200 list rules of 2,000 chars.
 - Any problem rejects the whole file. The app keeps its last good file.
 
 ## Ship a fix
@@ -39,7 +44,7 @@ The file can add or remove selectors, add labels, or switch a tweak off. It cann
 1. Edit `web/rules/site-rules.json`.
 2. Bump `version`.
 3. Push to `main`. GitHub Pages deploys it at `https://tejalogs.github.io/crux/rules/site-rules.json`.
-4. Apps that opted in pick it up within 12 hours.
+4. Apps with "Get site fixes" on (the default) pick it up within 12 hours.
 
 ## Kill a broken switch remotely
 
@@ -51,9 +56,42 @@ Set `"disable": true` for that tweak and bump `version`. The tweak turns off for
 
 ## Public block lists
 
-The same "Get site fixes" switch downloads four public lists weekly (uBlock Origin filters and
-annoyances, EasyList, AdGuard annoyances) and keeps only the lines for the five sites. Nothing from
-them ships in the app. Plain selectors become CSS; `:has-text`, `:upward` and nested `:has` run in the
-page. Scriptlets and style rewrites are ignored. A list rule is dropped on a page when it would hide
-what someone wrote, most of the feed or the page. A text step on a post matches a whole short label
-only. Downloads made in the background apply at the next app start.
+The same "Get site fixes" switch downloads four lists Brave turns on by default (uBlock Origin turns on
+three of them too):
+uBlock Origin's quick fixes (every 12 hours) and filters (daily), EasyList (every 3 days) and Brave's
+first-party list (daily). Annoyance and AdGuard lists, off by default in uBlock Origin too, are left
+out: on signed-in accounts they lifted Reddit's 18+ gate, collapsed X's timeline cells, hid an
+Instagram style class and wrote site storage. On mobile data only the quick fixes and Brave's list
+are fetched, except when the switch is turned on, which fetches all four once. On Instagram and
+LinkedIn the lists only hide things (no scriptlets), and on a site set to Standard no list scriptlet
+may block a request. No list scriptlet may click, close or navigate, write cookies or site storage,
+or add HTML on any of the five sites. Crux keeps only the lines for the five sites. Nothing
+from them ships in the app. Plain selectors become CSS; `:has-text`, `:upward` and nested `:has` run
+in the page. Style rewrites are ignored. A list rule is dropped on a page when it would hide what
+someone wrote, most of the feed or the page. A text step on a post matches a whole short label only.
+Downloads made in the background apply at the next app start.
+
+### Scriptlets
+
+`+js(...)` rules run uBlock Origin's own scriptlets, the same code Brave runs. The code is built into
+the app (`app/src/main/assets/ubo-scriptlets.json`, GPL-3.0, from uBlock Origin's
+`src/js/resources`); a list only picks a scriptlet by name and gives its settings. As in uBlock
+Origin, the `trusted-*` scriptlets run only from uBlock Origin's own lists, `#@#+js(...)` turns one
+off, and `#@#+js()` turns them all off on a site. Scriptlets run before the site's code, in the page.
+
+To update them: set `UBO_TAG` and `UBO_COMMIT` in `tools/ubo-scriptlets/build.mjs` (the commit from
+`git ls-remote https://github.com/gorhill/uBlock refs/tags/<tag>`), run
+`node tools/ubo-scriptlets/build.mjs` from the repository root, and read the diff of the asset. Then
+update the asset's sha256 in the build.mjs comment and in `ListScriptletsTest`, the version in the
+uBlock Origin credit in `OpenSourceLibrary.kt`, and run the unit tests.
+
+Crux's own `listRules` file is not signed, so its `+js(...)` lines may only name scriptlets that hide
+or edit what a page shows: `json-prune`, `json-prune-fetch-response`, `json-prune-xhr-response`,
+`json-edit`, `json-edit-fetch-response`, `json-edit-xhr-response`, `remove-class`, `remove-attr`,
+`remove-node-text`, `set-constant`, `abort-current-script`, `abort-on-property-read`,
+`abort-on-property-write`, `prevent-addEventListener`, `prevent-setTimeout`, `prevent-setInterval` and
+`proxy-apply-config` (aliases such as `set` and `aeld` count). Any other is ignored. `set-constant` on a browser API the
+WebView lacks (such as `Notification`) is skipped, so a site's own checks for it keep working.
+
+The "Remove ads from X's data" switch uses the same scriptlets with Crux's own rule
+(`X_AD_SCRIPTLETS`), so it works without the lists.

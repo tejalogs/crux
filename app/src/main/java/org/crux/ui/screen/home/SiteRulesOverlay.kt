@@ -10,8 +10,11 @@ import kotlinx.serialization.json.intOrNull
 
 /**
  * A small, signed-by-nothing, declarative patch on top of the built-in tweak rules. It can add or
- * remove selectors, add labels, or switch a tweak off. It never carries JavaScript or raw CSS, so
- * the worst a tampered file can do is hide content on these sites.
+ * remove selectors, add labels, or switch a tweak off. It never carries JavaScript or raw CSS. Its
+ * [SiteRulesOverlay.listRules] are filter list lines, read like a public list's: they can name one of
+ * the uBlock Origin scriptlets allowed for this file (OWN_FILE_SCRIPTLETS), never code of their own.
+ * So the worst a tampered file can do is hide content, prune or edit site data, or turn off some of
+ * a page's own scripts on these sites.
  */
 internal data class TweakPatch(
     val disable: Boolean = false,
@@ -27,6 +30,8 @@ internal data class TweakPatch(
 internal data class SiteRulesOverlay(
     val version: String,
     val patches: Map<SiteTweak, TweakPatch>,
+    /** Filter list lines for the five sites, in uBlock Origin's syntax; exceptions apply to the public lists too. */
+    val listRules: List<String> = emptyList(),
 ) {
     fun patchFor(tweak: SiteTweak): TweakPatch? = patches[tweak]
 
@@ -64,6 +69,8 @@ internal sealed interface OverlayParseResult {
 private const val SUPPORTED_SCHEMA = 1
 internal const val OVERLAY_MAX_CHARS = 64 * 1024
 private const val MAX_TWEAKS = 100
+private const val MAX_LIST_RULES = 200
+private const val MAX_LIST_RULE_LENGTH = 2_000
 private const val MAX_LIST_ENTRIES = 40
 private const val MAX_VERSION_LENGTH = 40
 private const val MAX_SELECTOR_LENGTH = 300
@@ -119,7 +126,21 @@ private fun parseOrThrow(
     if ((min != null && appVersionCode < min) || (max != null && appVersionCode > max)) {
         reject("not for this app version")
     }
-    return SiteRulesOverlay(version, parseTweaks(root["tweaks"]))
+    return SiteRulesOverlay(version, parseTweaks(root["tweaks"]), parseListRules(root["listRules"]))
+}
+
+private fun parseListRules(element: JsonElement?): List<String> {
+    if (element == null) return emptyList()
+    val array = element as? JsonArray ?: reject("listRules must be a list")
+    if (array.size > MAX_LIST_RULES) reject("listRules has too many entries")
+    return array.map { item ->
+        val primitive = item as? JsonPrimitive ?: reject("listRules entries must be text")
+        if (!primitive.isString) reject("listRules entries must be text")
+        val line = primitive.content.trim()
+        if (line.length > MAX_LIST_RULE_LENGTH || line.any { it.isISOControl() }) reject("listRules entry is too long")
+        if (!isForOurSites(line)) reject("listRules entry is not for one of the sites: ${line.take(MAX_LABEL_LENGTH)}")
+        line
+    }
 }
 
 private fun JsonObject.optionalInt(key: String): Int? {

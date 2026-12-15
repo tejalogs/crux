@@ -72,8 +72,12 @@ class App :
             }
         }
         // Site rule fixes published after this release: the saved file loads first, then a check
-        // runs only if the person turned rule updates on (refresh skips otherwise).
+        // runs while "Get site fixes" is on (on by default; refresh skips otherwise).
         // The saved file is at most 64 KiB, so it loads before any page builds its scripts.
+        // uBlock Origin's scriptlets, shipped in the app (about 260 KB): reading starts in the
+        // background now; the rule loads below wait for it rather than read it twice.
+        org.crux.ui.screen.home.ScriptletCatalogStore.init(this)
+        CoroutineScope(Dispatchers.IO).launch { org.crux.ui.screen.home.ScriptletCatalogStore.load(this@App) }
         org.crux.ui.screen.home.SiteRulesStore.load(this)
         // The public block lists: only the saved lines for the five sites, a small read.
         org.crux.ui.screen.home.CommunityRulesStore.load(this)

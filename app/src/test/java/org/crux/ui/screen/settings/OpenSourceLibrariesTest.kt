@@ -63,10 +63,12 @@ class OpenSourceLibrariesTest {
     fun bundledDataCreditsNameTheSourceAndInventNoLicense() {
         assertTrue(BUNDLED_DATA_CREDITS.isNotEmpty())
         BUNDLED_DATA_CREDITS.forEach {
-            assertTrue(it.usedWithCreditOnly)
-            assertTrue(it.licenses.isEmpty())
+            // A data list is used with credit and no licence of its own; shipped code names its licence.
+            assertTrue(it.name, it.usedWithCreditOnly == it.licenses.isEmpty())
             assertTrue(it.website.orEmpty().startsWith("https://"))
         }
+        val scriptlets = BUNDLED_DATA_CREDITS.single { it.id == "asset:ubo-scriptlets.json" }
+        assertEquals(listOf("GNU General Public License v3.0 or later"), scriptlets.licenses)
     }
 
     @Test
@@ -84,8 +86,8 @@ class OpenSourceLibrariesTest {
     }
 
     @Test
-    fun everyBundledTextAssetIsCredited() {
-        val assets = File("src/main/assets").listFiles { f -> f.extension == "txt" }.orEmpty()
+    fun everyBundledAssetIsCredited() {
+        val assets = File("src/main/assets").listFiles { f -> f.isFile && !f.name.startsWith(".") }.orEmpty()
         assertTrue(assets.isNotEmpty())
         assets.forEach { file ->
             assertNotNull(

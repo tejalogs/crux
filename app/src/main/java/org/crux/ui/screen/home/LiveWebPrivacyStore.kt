@@ -29,8 +29,9 @@ internal const val KEY_WEB_PRIVACY_SCHEMA = "web_privacy_schema"
 /**
  * 2 (1.0.13): Reddit NSFW unblur became opt-in and Reddit/LinkedIn became tap-to-play.
  * 3 (1.0.16): X became tap-to-play so video-heavy timelines stay smooth while scrolling.
+ * 4 (2.2.0): "Remove ads from X's data" became on by default, as in Brave.
  */
-internal const val WEB_PRIVACY_SCHEMA_VERSION = 3
+internal const val WEB_PRIVACY_SCHEMA_VERSION = 4
 
 /**
  * What Crux does when the person taps a site's own bookmark or save button (X, Reddit). Crux only
@@ -100,6 +101,10 @@ internal fun migrateWebPrivacyPrefs(prefs: SharedPreferences) {
         }
         if (stored < 3) {
             remove(autoplayKey(LiveWebSite.X))
+        }
+        if (stored < 4) {
+            // "Remove ads from X's data" became on by default (December 2026, as in Brave).
+            remove(tweakKey(SiteTweak.XFilterAdData))
         }
         putInt(KEY_WEB_PRIVACY_SCHEMA, WEB_PRIVACY_SCHEMA_VERSION)
     }
