@@ -1,0 +1,4 @@
+X ads removed from its data, as Brave does
+- X ads, including ads among replies, are now taken out of X's data before X draws them. On by default, also for anyone who had it off; this wraps X's network calls, which X could notice.
+- Get site fixes is now on by default, with four lists Brave uses: uBlock Origin (2), EasyList, Brave.
+- On Instagram and LinkedIn the lists only hide things. On Standard no list blocks a request.
