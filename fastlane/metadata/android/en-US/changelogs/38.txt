@@ -1,0 +1,4 @@
+Ad addresses skipped
+- Some posts link keyword domains (like whatwentviraltoday.com) that only redirect to another company's page with tracking tags. When you tap one, Crux now opens the real page directly, without the tags it knows, and tells you whose ad address it was.
+- Links showing a known ad address get a small "ad address for ..." label.
+- Only on a tap, with Clean outgoing links on: Crux asks that site where it goes first. Sign-in pages are left alone.
