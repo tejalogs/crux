@@ -217,6 +217,7 @@ internal data class LiveWebConfig(
         listOfNotNull(
             scriptletScriptFor(site, catalog),
             buildSiteScript(site, tweaks, hideEngagementCounts, bridgeToken, rulesOverlay, communityRules),
+            forwardLabelScript(KNOWN_FORWARDING_DOMAINS + rulesOverlay.forwardingDomains),
             gpcScript().takeIf { protection == ProtectionLevel.Strict && sendGpc },
             pinchZoomViewportScript().takeIf { allowPinchZoom },
             tapToPlayScript().takeIf { blockAutoplay },

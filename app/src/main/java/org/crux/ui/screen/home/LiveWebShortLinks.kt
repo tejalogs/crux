@@ -51,7 +51,7 @@ internal const val SHORT_LINK_PAGE_MAX_BYTES = 64 * 1024
 
 private const val LINKEDIN_SHORT_HOST = "lnkd.in"
 
-private val REDIRECT_STATUSES = setOf(301, 302, 303, 307, 308)
+internal val REDIRECT_STATUSES = setOf(301, 302, 303, 307, 308)
 
 /** True when [url] is an http(s) link on one of [SHORT_LINK_HOSTS]. */
 internal fun isShortLinkUrl(url: String): Boolean = shortLinkHostOf(url) != null
@@ -261,7 +261,7 @@ private suspend fun fetchOrNull(
         null
     }
 
-private fun safeCheck(
+internal fun safeCheck(
     url: String,
     isSafe: (String) -> Boolean,
 ): Boolean = runCatching { isSafe(url) }.getOrDefault(false)
@@ -368,6 +368,9 @@ internal class PendingShortLinks(
     private val lookup: suspend (String) -> String = { expandOutboundLink(it, clean = true) },
 ) {
     private var pending: Pair<String, Job>? = null
+
+    /** Whether the pending lookup is a per-tap [open] lookupOverride; a tap only joins the same kind. */
+    private var pendingOverridden = false
     private var shownFeedback: ShortLinkFeedback? = null
 
     /** The short link being looked up now, or null. */
@@ -383,16 +386,19 @@ internal class PendingShortLinks(
         shortUrl: String,
         feedback: ShortLinkFeedback,
         isForeground: () -> Boolean,
+        lookupOverride: (suspend (String) -> String)? = null,
         open: (target: String) -> Unit,
     ) {
         val key = shortUrl.trim()
+        val lookup = lookupOverride ?: lookup
         pending?.let { (pendingKey, job) ->
-            if (pendingKey == key && job.isActive) {
+            if (pendingKey == key && job.isActive && pendingOverridden == (lookupOverride != null)) {
                 showFeedback(feedback)
                 return
             }
         }
         cancel()
+        pendingOverridden = lookupOverride != null
         // Started lazily so the lookup is registered as pending before it can finish.
         val job =
             scope.launch(start = CoroutineStart.LAZY) {

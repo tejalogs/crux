@@ -1,6 +1,15 @@
 {
   "schema": 1,
-  "version": "2026-12-10.1",
+  "version": "2026-12-16.1",
   "minAppVersionCode": 34,
-  "tweaks": {}
+  "tweaks": {},
+  "forwardingDomains": {
+    "whatwentviraltoday.com": "tryvolume.app",
+    "outlierposts.com": "tryvolume.app",
+    "whypostsgoviral.com": "tryvolume.app",
+    "viralpostexamples.com": "tryvolume.app",
+    "viralformatexamples.com": "tryvolume.app",
+    "viralhookexamples.com": "tryvolume.app",
+    "winningadexamples.com": "tryvolume.app"
+  }
 }

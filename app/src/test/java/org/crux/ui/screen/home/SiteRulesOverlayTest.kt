@@ -201,11 +201,29 @@ class SiteRulesOverlayTest {
     }
 
     @Test
+    fun forwardingDomainsAreReadAndChecked() {
+        val overlay = ok(file(extra = "\"forwardingDomains\":{\"WWW.WhatWentViralToday.com\":\"tryvolume.app\"},"))
+        assertEquals(mapOf("whatwentviraltoday.com" to "tryvolume.app"), overlay.forwardingDomains)
+        listOf(
+            "{\"a.com\":\"a.com\"}",
+            "{\"www.a.com\":\"shop.a.com\"}",
+            "{\"a.com\":\"b.com</style>\"}",
+            "{\"a.com\":\"b.com\\\"}\"}",
+            "{\"localhost\":\"b.com\"}",
+            "{\"a.com\":1}",
+            "[\"a.com\"]",
+        ).forEach { bad ->
+            assertTrue(bad, parse(file(extra = "\"forwardingDomains\":$bad,")) is OverlayParseResult.Rejected)
+        }
+    }
+
+    @Test
     fun publishedRulesFileIsValid() {
         val published = File("../web/rules/site-rules.json")
         assertTrue("missing ${published.absolutePath}", published.isFile)
         val result = parseSiteRulesOverlay(published.readText(), appVersionCode = 10_000)
         assertTrue("published file rejected: $result", result is OverlayParseResult.Ok)
+        assertEquals("tryvolume.app", (result as OverlayParseResult.Ok).overlay.forwardingDomains["whatwentviraltoday.com"])
     }
 
     @Test

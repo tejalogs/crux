@@ -258,7 +258,9 @@ internal fun isReaderEligibleUrl(url: String): Boolean {
 }
 
 /**
- * Opens a link that a live web page does not keep for itself. A link to another social site goes to
+ * Opens a link that a live web page does not keep for itself. With [clean] set, a bare-domain link
+ * that forwards to another site (a forwarding address, see [resolveForwardingAddress]) opens at its
+ * real target, cleaned, with a short notice naming both sites. A link to another social site goes to
  * Crux's own screen for it, through the app's crux:// link so the home navigation shows it. When
  * [openInReader] is true, eligible HTTP(S) article links open in Crux's distraction-free reader;
  * otherwise links go to the phone's default browser with tracking removed when [clean] is set.
@@ -276,8 +278,9 @@ internal fun openLinkOutsideWebView(
     openInReader: Boolean = LiveWebPrivacyStore.get(context).settings.value.openLinksInReader,
     anchorExpansion: String? = null,
     shortLinkLookups: PendingShortLinks = appShortLinkLookups,
+    checkForwarding: Boolean = false,
 ) {
-    when (val plan = planOutboundOpen(url, clean, anchorExpansion)) {
+    when (val plan = planOutboundOpen(url, clean, anchorExpansion, checkForwarding)) {
         is OutboundOpen.Now -> {
             shortLinkLookups.cancel()
             openLinkNow(context, plan.url, clean, openInReader, countedFrom = plan.countedFrom)
@@ -286,12 +289,22 @@ internal fun openLinkOutsideWebView(
         is OutboundOpen.AfterLookup -> {
             // The application context, so a lookup never keeps the tapped page's activity alive.
             val appContext = context.applicationContext ?: context
+            // Set by this tap's own lookup and read by its own open, both on the main thread.
+            var notice: ForwardNotice? = null
+            val forwardLookup: (suspend (String) -> String)? =
+                if (checkForwarding) {
+                    { link -> lookupOutboundLink(link, clean = true).also { notice = it.notice }.url }
+                } else {
+                    null
+                }
             shortLinkLookups.open(
                 shortUrl = plan.shortUrl,
                 feedback = ToastShortLinkFeedback(appContext),
                 isForeground = { isAppInForeground(appContext) },
+                lookupOverride = forwardLookup,
             ) { target ->
-                openLinkNow(appContext, target, clean = true, openInReader = openInReader, countedFrom = plan.shortUrl)
+                notice?.let { showForwardNotice(appContext, it) }
+                openLinkNow(appContext, target, clean = true, openInReader = openInReader, countedFrom = plan.countedFrom)
             }
         }
     }
@@ -305,9 +318,10 @@ internal sealed interface OutboundOpen {
         val countedFrom: String,
     ) : OutboundOpen
 
-    /** Ask the shortener where [shortUrl] goes first. */
+    /** Ask the shortener (or the bare domain) where [shortUrl] goes first; [countedFrom] as for [Now]. */
     data class AfterLookup(
         val shortUrl: String,
+        val countedFrom: String = shortUrl,
     ) : OutboundOpen
 }
 
@@ -320,9 +334,14 @@ internal fun planOutboundOpen(
     url: String,
     clean: Boolean,
     anchorExpansion: String?,
+    checkForwarding: Boolean = false,
 ): OutboundOpen {
-    if (!clean || !isShortLinkUrl(url)) return OutboundOpen.Now(url, url)
+    if (!clean) return OutboundOpen.Now(url, url)
+    // On a tap, a site's bare front page may be a forwarding address ([isBareDomainLink]): ask it first.
+    val forwardCheck = checkForwarding && isBareDomainLink(url)
+    if (!isShortLinkUrl(url)) return if (forwardCheck) OutboundOpen.AfterLookup(url.trim()) else OutboundOpen.Now(url, url)
     val expanded = expandedShortLinkFromAnchor(url, anchorExpansion) ?: return OutboundOpen.AfterLookup(url.trim())
+    if (checkForwarding && isBareDomainLink(expanded)) return OutboundOpen.AfterLookup(expanded.trim(), countedFrom = url)
     return OutboundOpen.Now(cleanOutgoingLink(expanded), url)
 }
 
@@ -403,17 +422,18 @@ internal fun WebView.openTappedLinkOutsideWebView(
     url: String,
     clean: Boolean,
     openInReader: Boolean,
+    hasGesture: Boolean,
 ) {
     val pageContext = context
     if (!clean || !isShortLinkUrl(url) || !anchorExpansionTrustedOn(this.url)) {
-        openLinkOutsideWebView(pageContext, url, clean, openInReader)
+        openLinkOutsideWebView(pageContext, url, clean, openInReader, checkForwarding = hasGesture)
         return
     }
     var opened = false
     fun open(anchorText: String?) {
         if (opened) return
         opened = true
-        openLinkOutsideWebView(pageContext, url, clean, openInReader, anchorExpansion = anchorText)
+        openLinkOutsideWebView(pageContext, url, clean, openInReader, anchorExpansion = anchorText, checkForwarding = hasGesture)
     }
     val mainLooper = Looper.getMainLooper()
     val replies =
@@ -451,6 +471,19 @@ private const val ANCHOR_TEXT_WAIT_MS = 150L
  */
 private val appShortLinkLookups by lazy {
     PendingShortLinks(CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate))
+}
+
+private fun showForwardNotice(
+    context: Context,
+    notice: ForwardNotice,
+) {
+    val text =
+        context.getString(
+            R.string.web_link_ad_address,
+            notice.from,
+            notice.to,
+        )
+    Toast.makeText(context, text, Toast.LENGTH_LONG).show()
 }
 
 /** "Opening link…" as a short toast, cancelled the moment the link opens. Main thread only. */

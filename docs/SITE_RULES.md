@@ -27,7 +27,10 @@ The file can add or remove selectors, add labels, or switch a tweak off. It cann
   "listRules": [
     "x.com##+js(json-edit-fetch-response, '..items[?..promotedMetadata!=null]', propsToMatch, graphql)",
     "reddit.com#@#+js(addEventListener-defuser, touchmove, .preventDefault())"
-  ]
+  ],
+  "forwardingDomains": {
+    "whatwentviraltoday.com": "tryvolume.app"
+  }
 }
 ```
 
@@ -36,6 +39,7 @@ The file can add or remove selectors, add labels, or switch a tweak off. It cann
 - `removeCss` matches a built-in selector by exact text.
 - Selectors may not contain `{ } < @ ; \` or a backtick, nor `url(`, `expression(` or `javascript:`.
 - `listRules`: uBlock Origin filter syntax. Each line must name one of the five sites. An exception (`#@#`) also switches off the same rule from the public lists, so a list rule that breaks a site can be turned off here. Apps before 2.2.0 ignore this field.
+- `forwardingDomains`: known forwarding addresses, keyword domains that only redirect to another company's page with tracking tags. Each key is the domain a post shows, each value the site it forwards to. Links whose visible text is one of these get an "ad address for …" label in the page; nothing is fetched and the link is not changed. Both must be plain host names on different sites; at most 500. Apps before 2.3.0 ignore this field.
 - Limits: 64 KiB file, 100 tweaks, 40 entries per list, 300 chars per selector, 60 per label, 200 list rules of 2,000 chars.
 - Any problem rejects the whole file. The app keeps its last good file.
 

@@ -792,7 +792,7 @@
     <string name="web_tweaks_cleared">Cleared %1$s data</string>
     <string name="web_tweaks_global_header">All sites</string>
     <string name="web_tweaks_clean_links">Clean outgoing links</string>
-    <string name="web_tweaks_clean_links_description">Follow tracking redirects and drop tracking parameters on links that leave a web tab. Shortened links (t.co, lnkd.in, bit.ly) and Reddit share links are looked up by Crux without your cookies first.</string>
+    <string name="web_tweaks_clean_links_description">Follow tracking redirects and drop tracking parameters on links that leave a web tab. Shortened links (t.co, lnkd.in, bit.ly), Reddit share links and tapped links to a bare domain (which may only be an ad address for another company\'s page) are looked up by Crux without your cookies first, so the browser opens the real address.</string>
     <string name="web_tweaks_open_in_reader">Open links in Crux Reader</string>
     <string name="web_tweaks_open_in_reader_description">Read shared articles in Crux\'s distraction-free reader instead of leaving to your browser.</string>
     <string name="web_tweaks_block_third_party_cookies">Block third-party cookies</string>
@@ -1148,6 +1148,7 @@
     <string name="web_tweak_x_promo_replies">Hide promo replies</string>
     <string name="web_tweak_x_promo_replies_description">On a post\'s page, hides replies with Telegram, WhatsApp, OnlyFans or bio links, \"link in bio\" pitches or crypto contract addresses. It can miss some and may hide a genuine one.</string>
     <string name="web_opening_link">Opening link…</string>
+    <string name="web_link_ad_address">%1$s is an ad address for %2$s. Opened %2$s directly, without the tracking tags Crux knows.</string>
     <string name="web_close_screen">Close</string>
     <string name="live_web_show_dock">Show dock</string>
     <string name="live_web_opening_site">Opening %1$s…</string>

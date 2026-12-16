@@ -32,6 +32,11 @@ internal data class SiteRulesOverlay(
     val patches: Map<SiteTweak, TweakPatch>,
     /** Filter list lines for the five sites, in uBlock Origin's syntax; exceptions apply to the public lists too. */
     val listRules: List<String> = emptyList(),
+    /**
+     * Known forwarding addresses: a keyword domain to the site it redirects to (a registrable
+     * domain). Links showing one of them get an "ad address for …" label in the page; data only.
+     */
+    val forwardingDomains: Map<String, String> = emptyMap(),
 ) {
     fun patchFor(tweak: SiteTweak): TweakPatch? = patches[tweak]
 
@@ -126,7 +131,32 @@ private fun parseOrThrow(
     if ((min != null && appVersionCode < min) || (max != null && appVersionCode > max)) {
         reject("not for this app version")
     }
-    return SiteRulesOverlay(version, parseTweaks(root["tweaks"]), parseListRules(root["listRules"]))
+    return SiteRulesOverlay(
+        version,
+        parseTweaks(root["tweaks"]),
+        parseListRules(root["listRules"]),
+        parseForwardingDomains(root["forwardingDomains"]),
+    )
+}
+
+private const val MAX_FORWARDING_DOMAINS = 500
+
+/** A lowercase host name: labels of letters, digits and inner hyphens, a letter-only top level. */
+private val HOST_NAME = Regex("^(?=.{4,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,63}$")
+
+private fun parseForwardingDomains(element: JsonElement?): Map<String, String> {
+    if (element == null) return emptyMap()
+    val obj = element as? JsonObject ?: reject("forwardingDomains must be an object")
+    if (obj.size > MAX_FORWARDING_DOMAINS) reject("forwardingDomains has too many entries")
+    return obj.entries.associate { (from, value) ->
+        val primitive = value as? JsonPrimitive ?: reject("forwardingDomains values must be text")
+        if (!primitive.isString) reject("forwardingDomains values must be text")
+        val key = from.trim().lowercase().removePrefix("www.")
+        val to = primitive.content.trim().lowercase()
+        if (!HOST_NAME.matches(key) || !HOST_NAME.matches(to)) reject("forwardingDomains has a bad host: ${from.take(MAX_LABEL_LENGTH)}")
+        if (registrableDomain(key) == registrableDomain(to)) reject("forwardingDomains entry points to itself: ${key.take(MAX_LABEL_LENGTH)}")
+        key to to
+    }
 }
 
 private fun parseListRules(element: JsonElement?): List<String> {

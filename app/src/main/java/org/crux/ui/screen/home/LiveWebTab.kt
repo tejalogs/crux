@@ -1919,6 +1919,8 @@ internal sealed interface MainFrameUrlAction {
 
     data class OpenOutside(
         val url: String,
+        /** A user tap started it; only then may Crux ask the link's site anything first. */
+        val hasGesture: Boolean = true,
     ) : MainFrameUrlAction
 
     data class OpenDialOrMail(
@@ -1961,7 +1963,7 @@ internal fun decideMainFrameUrlAction(
         }
     }
     return when {
-        scheme == "https" || scheme == "http" -> MainFrameUrlAction.OpenOutside(trimmed)
+        scheme == "https" || scheme == "http" -> MainFrameUrlAction.OpenOutside(trimmed, hasGesture)
         scheme in DIAL_AND_MAIL_SCHEMES && hasGesture -> MainFrameUrlAction.OpenDialOrMail(trimmed)
         else -> MainFrameUrlAction.Block
     }
@@ -1991,7 +1993,7 @@ internal fun handleMainFrameUrlOverride(
         }
 
         is MainFrameUrlAction.OpenOutside -> {
-            view.openTappedLinkOutsideWebView(action.url, config.cleanLinks, config.openInReader)
+            view.openTappedLinkOutsideWebView(action.url, config.cleanLinks, config.openInReader, action.hasGesture)
             true
         }
 
@@ -2035,7 +2037,7 @@ internal fun handleCreateWindow(
             }
 
             is MainFrameUrlAction.OpenOutside -> {
-                parentWebView.openTappedLinkOutsideWebView(action.url, config.cleanLinks, config.openInReader)
+                parentWebView.openTappedLinkOutsideWebView(action.url, config.cleanLinks, config.openInReader, action.hasGesture)
                 return false
             }
 
@@ -2123,7 +2125,7 @@ internal fun handleCreateWindow(
                             }
 
                             is MainFrameUrlAction.OpenOutside -> {
-                                parentWebView.openTappedLinkOutsideWebView(action.url, config.cleanLinks, config.openInReader)
+                                parentWebView.openTappedLinkOutsideWebView(action.url, config.cleanLinks, config.openInReader, action.hasGesture)
                             }
 
                             is MainFrameUrlAction.OpenDialOrMail -> {
