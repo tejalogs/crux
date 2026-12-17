@@ -85,21 +85,68 @@ internal fun isListDue(
     nowMs: Long,
     metered: Boolean,
     force: Boolean,
+    mirrorFresh: Boolean = false,
 ): Boolean {
     if (force) return true
     if (list.wifiOnly && metered) return false
     if (fetchedAtMs <= 0L || fetchedAtMs > nowMs) return true
-    return nowMs - fetchedAtMs >= list.everyHours * 60L * 60L * 1000L
+    // While Crux's mirror is current it carries these lists' lines, so the full files are only a
+    // weekly backstop.
+    val hours = if (mirrorFresh) maxOf(list.everyHours, BACKSTOP_HOURS) else list.everyHours
+    return nowMs - fetchedAtMs >= hours * 60L * 60L * 1000L
 }
+
+/** How often a list is fetched whole while [ListMirror] is current. */
+private const val BACKSTOP_HOURS = 7 * 24
 
 /** Whether a large list is due but was left for an unmetered network. */
 internal fun listsWaitingForWifi(
     metered: Boolean,
     nowMs: Long,
+    mirrorFresh: Boolean = false,
     fetchedAtMs: (CommunityList) -> Long,
 ): Boolean =
     metered &&
-        CommunityList.entries.any { it.wifiOnly && isListDue(it, fetchedAtMs(it), nowMs, metered = false, force = false) }
+        CommunityList.entries.any {
+            it.wifiOnly && isListDue(it, fetchedAtMs(it), nowMs, metered = false, force = false, mirrorFresh = mirrorFresh)
+        }
+
+/**
+ * Crux's mirror of the four lists: only their lines for the five sites, rebuilt by Crux's website
+ * build every half hour (tools/list-mirror). A few kilobytes instead of about 1.4 MB, so it is
+ * checked on any network, and a fix uBlock Origin, Brave or EasyList publish reaches the app within
+ * hours. Its lines are read like Crux's own file: they may hide things and run only
+ * [OWN_FILE_SCRIPTLETS]. When it is missing or stale, the lists are read directly as before.
+ */
+internal object ListMirror {
+    const val URL = "https://tejalogs.github.io/crux/rules/list-lines.txt"
+    const val ID = "crux-mirror"
+    private const val GENERATED_PREFIX = "! Generated-At:"
+    private const val FRESH_FOR_MS = 48L * 60L * 60L * 1000L
+    private const val CLOCK_SLACK_MS = 60L * 60L * 1000L
+    const val MIN_LINES = 20
+
+    /** When the mirror was built, from its header, in milliseconds; 0 when it has no valid stamp. */
+    fun generatedAtMs(lines: List<String>): Long =
+        lines
+            .asSequence()
+            .take(HEADER_LINES)
+            .firstOrNull { it.startsWith(GENERATED_PREFIX) }
+            ?.removePrefix(GENERATED_PREFIX)
+            ?.trim()
+            ?.toLongOrNull()
+            ?.takeIf { it in 1..MAX_EPOCH_SECONDS }
+            ?.times(1000L) ?: 0L
+
+    /** Built within the last two days (a clock a little behind the server's is allowed). */
+    fun isFresh(
+        generatedAtMs: Long,
+        nowMs: Long,
+    ): Boolean = generatedAtMs > 0L && generatedAtMs <= nowMs + CLOCK_SLACK_MS && nowMs - generatedAtMs <= FRESH_FOR_MS
+
+    private const val HEADER_LINES = 20
+    private const val MAX_EPOCH_SECONDS = 99_999_999_999L
+}
 
 private const val PREFS_NAME = "crux_community_lists"
 private const val KEY_LAST_CHECKED_AT_MS = "last_checked_at_ms"
@@ -113,6 +160,17 @@ private fun listFile(
     context: Context,
     list: CommunityList,
 ): File = File(listsDirectory(context), "${list.id}.txt")
+
+private fun mirrorFile(context: Context): File = File(listsDirectory(context), "${ListMirror.ID}.txt")
+
+/** The saved mirror's lines when it is current, else null. */
+private fun freshMirrorLines(
+    context: Context,
+    nowMs: Long,
+): List<String>? {
+    val lines = runCatching { mirrorFile(context).takeIf { it.isFile }?.readLines() }.getOrNull() ?: return null
+    return lines.takeIf { ListMirror.isFresh(ListMirror.generatedAtMs(it), nowMs) }
+}
 
 private fun preferences(context: Context): SharedPreferences =
     context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -133,10 +191,15 @@ internal object CommunityRulesStore {
     /** Reads the saved lines, if any. Only this app's own filtered copies, so it is quick. */
     fun load(context: Context) {
         if (!SiteRulesPrefs.get(context).enabled.value) return
+        val mirror = freshMirrorLines(context, System.currentTimeMillis())
         val sources =
-            CommunityList.entries.map { list ->
-                val lines = runCatching { listFile(context, list).takeIf { it.isFile }?.readLines() }.getOrNull().orEmpty()
-                ListLines(lines, list.trusted)
+            if (mirror != null) {
+                listOf(ListLines(mirror, trusted = false, ownFile = true))
+            } else {
+                CommunityList.entries.map { list ->
+                    val lines = runCatching { listFile(context, list).takeIf { it.isFile }?.readLines() }.getOrNull().orEmpty()
+                    ListLines(lines, list.trusted)
+                }
             }
         synchronized(this) {
             listSources = sources
@@ -190,12 +253,16 @@ internal fun rulesBySite(
         }.filterValues { !it.isEmpty }
 
 internal object CommunityListsUpdater {
-    /** How often the lists are looked at; each list then waits its own [CommunityList.everyHours]. */
-    const val CHECK_INTERVAL_MS: Long = 12L * 60L * 60L * 1000L
+    /**
+     * How often the mirror is looked at, at a start or when the app comes back; each full list then
+     * waits its own [CommunityList.everyHours].
+     */
+    const val CHECK_INTERVAL_MS: Long = 2L * 60L * 60L * 1000L
 
-    private const val RETRY_INTERVAL_MS: Long = 3L * 60L * 60L * 1000L
+    private const val RETRY_INTERVAL_MS: Long = 1L * 60L * 60L * 1000L
 
-    private val ALLOWED_HOSTS = setOf("ublockorigin.github.io", "raw.githubusercontent.com")
+    private val ALLOWED_HOSTS = setOf("ublockorigin.github.io", "raw.githubusercontent.com", "tejalogs.github.io")
+    private const val MAX_MIRROR_CHARS = 512 * 1024
     private const val TIMEOUT_MS = 20_000
     private const val USER_AGENT = "Crux-Android-App"
     private const val MAX_LIST_CHARS = 12 * 1024 * 1024
@@ -232,13 +299,30 @@ internal object CommunityListsUpdater {
                 return@withContext RefreshResult.Skipped
             }
             refreshMutex.withLock {
+                // Another caller (the start, the app coming back) may have just checked.
+                if (!shouldCheck(switch.value, prefs.getLong(KEY_LAST_CHECKED_AT_MS, 0L), now, force)) {
+                    return@withLock RefreshResult.Skipped
+                }
                 RETIRED_LIST_IDS.forEach { id -> runCatching { File(listsDirectory(context), "$id.txt").delete() } }
                 val metered = isMetered(context)
+                val mirrorFailure =
+                    try {
+                        fetchMirror(context, prefs)
+                        null
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (
+                        @Suppress("TooGenericExceptionCaught") e: Exception,
+                    ) {
+                        "${ListMirror.ID}: ${e.localizedMessage ?: "Network error"}"
+                    }
+                val mirrorFresh = freshMirrorLines(context, now) != null
                 val failures =
+                    listOfNotNull(mirrorFailure) +
                     CommunityList.entries.mapNotNull { list ->
                         if (!switch.value) return@mapNotNull null
                         val fetchedAt = prefs.getLong(KEY_FETCHED_AT_PREFIX + list.id, 0L)
-                        if (!isListDue(list, fetchedAt, now, metered, force)) return@mapNotNull null
+                        if (!isListDue(list, fetchedAt, now, metered, force, mirrorFresh)) return@mapNotNull null
                         try {
                             fetch(context, list, prefs)
                             null
@@ -252,7 +336,9 @@ internal object CommunityListsUpdater {
                     }
                 // A failed check, or a large list still waiting for Wi-Fi, comes round again in a few
                 // hours, so someone who mostly starts the app on mobile data still gets it.
-                val waiting = switch.value && !force && listsWaitingForWifi(metered, now) { prefs.getLong(KEY_FETCHED_AT_PREFIX + it.id, 0L) }
+                val waiting =
+                    switch.value && !force &&
+                        listsWaitingForWifi(metered, now, mirrorFresh) { prefs.getLong(KEY_FETCHED_AT_PREFIX + it.id, 0L) }
                 val checkedAt = if (failures.isEmpty() && !waiting) now else now - CHECK_INTERVAL_MS + RETRY_INTERVAL_MS
                 synchronized(applyLock) {
                     if (!switch.value) return@withLock RefreshResult.Skipped
@@ -284,6 +370,66 @@ internal object CommunityListsUpdater {
             CommunityRulesStore.clearLists()
         }
     }
+
+    /** Fetches Crux's mirror when it changed; a mirror that fails a check keeps the last good copy. */
+    private fun fetchMirror(
+        context: Context,
+        prefs: SharedPreferences,
+    ) {
+        val file = mirrorFile(context)
+        val connection = URL(ListMirror.URL).openConnection() as HttpURLConnection
+        try {
+            connection.requestMethod = "GET"
+            connection.connectTimeout = TIMEOUT_MS
+            connection.readTimeout = TIMEOUT_MS
+            connection.instanceFollowRedirects = false
+            connection.setRequestProperty("User-Agent", USER_AGENT)
+            val etag = prefs.getString(KEY_ETAG_PREFIX + ListMirror.ID, null)
+            if (etag != null && file.isFile) connection.setRequestProperty("If-None-Match", etag)
+            val code = connection.responseCode
+            check(connection.url.protocol == "https" && connection.url.host.lowercase() == "tejalogs.github.io") { "Unexpected host" }
+            // Not published (yet): the lists are read directly, which is no error.
+            if (code == HttpURLConnection.HTTP_NOT_MODIFIED || code == HttpURLConnection.HTTP_NOT_FOUND) return
+            check(code == HttpURLConnection.HTTP_OK) { "Server returned code $code" }
+            val lines = connection.inputStream.bufferedReader().use { mirrorLines(it.lineSequence()) }
+            val newTag = connection.getHeaderField("ETag")
+            synchronized(applyLock) {
+                if (!SiteRulesPrefs.get(context).enabled.value) return
+                writeAtomically(file, lines)
+                prefs.edit {
+                    if (newTag != null) putString(KEY_ETAG_PREFIX + ListMirror.ID, newTag) else remove(KEY_ETAG_PREFIX + ListMirror.ID)
+                }
+            }
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    /**
+     * The mirror's lines: its header, then only lines for the five sites. It must carry a build
+     * stamp and enough rules, or it is a broken build and the last good copy stays.
+     */
+    internal fun mirrorLines(lines: Sequence<String>): List<String> {
+        var chars = 0L
+        val kept = ArrayList<String>()
+        var rules = 0
+        lines.forEach { line ->
+            chars += line.length
+            require(chars <= MAX_MIRROR_CHARS) { "Mirror is too large" }
+            when {
+                line.startsWith("!") && kept.size < HEADER_KEEP -> kept.add(line)
+                line.length <= MAX_LINE_CHARS && isForOurSites(line) -> {
+                    kept.add(line)
+                    rules++
+                }
+            }
+        }
+        require(ListMirror.generatedAtMs(kept) > 0L) { "Mirror has no build stamp" }
+        require(rules >= ListMirror.MIN_LINES) { "Mirror is too short" }
+        return kept
+    }
+
+    private const val HEADER_KEEP = 20
 
     private fun fetch(
         context: Context,

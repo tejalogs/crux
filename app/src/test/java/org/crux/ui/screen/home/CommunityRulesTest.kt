@@ -54,7 +54,8 @@ class CommunityRulesTest {
                 "reddit.com##+js(remove-class, m-blurred, .m-blurred)",
                 "reddit.com##^script:has-text(ad)",
                 "reddit.com##body:style(overflow: auto !important;)",
-                "reddit.com##.x:remove()",
+                "reddit.com##.x:remove-class(y)",
+                "reddit.com##.x:remove-attr(y)",
                 "reddit.com##div:xpath(//a)",
                 "reddit.com##a{display:block}",
                 "reddit.com##body",
@@ -158,9 +159,9 @@ class CommunityRulesTest {
     }
 
     @Test
-    fun listsAreLookedAtTwiceADayAndOnlyWhenTurnedOn() {
+    fun listsAreLookedAtEveryTwoHoursAndOnlyWhenTurnedOn() {
         val every = CommunityListsUpdater.CHECK_INTERVAL_MS
-        assertEquals(12L * 60 * 60 * 1000, every)
+        assertEquals(2L * 60 * 60 * 1000, every)
         assertFalse(CommunityListsUpdater.shouldCheck(enabled = false, lastCheckedAtMs = 0, nowMs = every, force = true))
         assertTrue(CommunityListsUpdater.shouldCheck(enabled = true, lastCheckedAtMs = 0, nowMs = 5, force = false))
         assertFalse(CommunityListsUpdater.shouldCheck(enabled = true, lastCheckedAtMs = 5, nowMs = every, force = false))

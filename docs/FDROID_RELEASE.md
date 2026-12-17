@@ -1,6 +1,6 @@
 # Crux: F-Droid release plan and pending steps
 
-Updated 28 Nov 2026. App ID `org.crux.social`, version 1.0.16 (versionCode 17), AGPL-3.0-only.
+Updated 17 Dec 2026. App ID `org.crux.social`, version 2.3.0 (versionCode 38), AGPL-3.0-only.
 
 **Who does what**
 - **Teja:** anything involving accounts, passwords, publishing or pushing. That covers GitHub, GitLab, signing keys and the merge request itself.
@@ -16,12 +16,12 @@ Updated 28 Nov 2026. App ID `org.crux.social`, version 1.0.16 (versionCode 17), 
 - [x] The only non-free Gradle plugin (the foojay toolchain resolver) sits between `// START/END Non-FOSS component` markers in `settings.gradle.kts`, and the recipe's prebuild strips it.
 - [x] Unicode data is vendored in `third_party/unicode-ucd-16.0.0`, so the build downloads nothing beyond Maven.
 - [x] JDK 17 is enough. The toolchain is set to 17, and the recipe deletes `gradle/gradle-daemon-jvm.properties`.
-- [x] Version lives in `fdroid.properties` (`versionName=1.0.16`, `versionCode=17`).
-- [x] Store text in `fastlane/metadata/android/en-US/`: title, short and full description, `changelogs/1.txt`, `images/icon.png`.
+- [x] Version lives in `fdroid.properties` (`versionName=2.3.0`, `versionCode=38`).
+- [x] Store text in `fastlane/metadata/android/en-US/`: title, short and full description, a changelog for every release (`changelogs/1.txt` to `38.txt`), `images/icon.png`.
 - [x] Draft fdroiddata recipe at `docs/fdroid/org.crux.social.yml`, with the NonFreeNet anti-feature declared.
 - [x] Privacy policy at `docs/PRIVACY.md`. About screen with an open-source licenses screen.
 - [x] Backups are off (`allowBackup=false`, and the data extraction rules exclude everything).
-- [x] Release APK builds (about 66.1 MB). Unit tests pass: app, shared, subscription, agent, compose-ui.
+- [x] Release APK builds (about 18.8 MB since 2.0, ARM only). 1,308 app unit tests pass at v2.3.0.
 
 ### Status
 - [x] Unshallowed and pushed repository to **https://github.com/tejalogs/crux** (AGPL-3.0)
@@ -36,12 +36,13 @@ Updated 28 Nov 2026. App ID `org.crux.social`, version 1.0.16 (versionCode 17), 
 - [ ] **Closed on 2026-11-08 by linsui (F-Droid), not merged.** The reasons given:
   1. The merge request template was not followed.
   2. The app had not been maintained for more than 3 months (inclusion policy). The first release was v1.0.0 on 2026-11-08, so the earliest new request is about **2027-02-08**.
-  3. "This app doesn't provide unique features." A new request has to say plainly what Crux does that others (Nora, Native Alpha, SlimSocial) do not: one app for five sites with a separate WebView profile per site, plus a native RSS/OPML reader with a paged view, and on-device writing help.
+  3. "This app doesn't provide unique features." A new request has to say plainly what Crux does that others (Nora, Native Alpha, SlimSocial) do not: one app for five sites with a separate WebView profile per site; uBlock Origin scriptlets and filter lists that remove X ads from its own data; link cleaning that also skips ad-address redirects; a native RSS/OPML reader with a paged view; and on-device writing help.
 
 ### Before a new request (not before 2027-02-08)
 - Fill in fdroiddata's merge request template completely.
-- Add a `fdroid` build flavor without the GitHub update check and REQUEST_INSTALL_PACKAGES.
-- Update `docs/fdroid/org.crux.social.yml` to the current version, the flavor and NonFreeNet only.
+- [ ] Add a `fdroid` build flavor without the GitHub update check and REQUEST_INSTALL_PACKAGES. Not started; the app still has one build.
+- [x] `docs/fdroid/org.crux.social.yml` points at v2.3.0 and lists the four proprietary sites under NonFreeNet (Mastodon is free software). Point it at the flavor once it exists, and test the recipe again (step 5); it was last built at 1.0.0.
+- By 8 Feb 2027 the repository will have three months of releases (v1.0.0 to v2.3.0 and later), which meets the maintenance rule.
 - Expect a question about LiteRT-LM's prebuilt native library; have a variant without on-device AI ready.
 
 ---
@@ -112,7 +113,7 @@ Optional: create a GitHub Release for `v1.0.0` and attach an APK signed with you
 1. Sign in to GitLab and fork **gitlab.com/fdroid/fdroiddata**.
 2. Push a branch `org.crux.social` that contains only `metadata/org.crux.social.yml`.
 3. Open the merge request with the "App inclusion" template. Fill in:
-   - **Summary:** "Crux is a privacy-focused, web-only social reader for Instagram, X, LinkedIn and Reddit in isolated WebView profiles, plus an RSS reader. Fork of Flare (AGPL-3.0)."
+   - **Summary:** "Crux is a privacy-focused social reader for X, Reddit, Instagram, LinkedIn and Mastodon in isolated WebView profiles, with uBlock Origin scriptlets and public filter lists, plus an RSS reader. Fork of Flare (AGPL-3.0)."
    - **Anti-features:** NonFreeNet, already declared.
    - **Confirmations:** the app has no trackers, no proprietary libraries and no ads.
 4. Reply to reviewer comments. Claude can draft the replies and make code changes. Expect a few rounds, typically 1 to 4 weeks.

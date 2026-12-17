@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "version": "2026-12-16.1",
+  "version": "2026-12-17.1",
   "minAppVersionCode": 34,
   "tweaks": {},
   "forwardingDomains": {
@@ -11,5 +11,12 @@
     "viralformatexamples.com": "tryvolume.app",
     "viralhookexamples.com": "tryvolume.app",
     "winningadexamples.com": "tryvolume.app"
-  }
+  },
+  "listRules": [
+    "x.com#@#div[data-testid=\"placementTracking\"]:has(div[data-testid$=\"-impression-pixel\"])",
+    "reddit.com#@#.XPromoBlockingModal",
+    "reddit.com#@#xpromo-new-nsfw-blocking-modal",
+    "linkedin.com#@#.feed-shared-update-v2:has(a[aria-label*=\"Promo\"])",
+    "linkedin.com#@?#.msg-overlay-list-bubble__conversations-list:has-text(/Anzeige|Sponsored|Promoted|Dipromosikan|Propagováno|Promoveret|Gesponsert|Promocionado|促銷內容|Post sponsorisé|프로모션|Post sponsorizzato|广告|プロモーション|Treść promowana|Patrocinado|Promovat|Продвигается|Marknadsfört|Nai-promote|ได้รับการโปรโมท|Öne çıkarılan içerik|Gepromoot|الترويج/)"
+  ]
 }

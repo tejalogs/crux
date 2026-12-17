@@ -943,9 +943,17 @@
     <string name="settings_auto_check_updates">Auto-check for updates</string>
     <string name="settings_auto_check_updates_description">Show a popup on launch when a new release is published</string>
     <string name="settings_site_fixes">Get site fixes</string>
-    <string name="settings_site_fixes_description">On by default, as in Brave. Downloads Crux\'s own fixes from GitHub, and four public block lists Brave turns on by default (uBlock Origin, EasyList, Brave) for the five sites. On X, Reddit and mastodon.social the lists can also run uBlock Origin\'s built-in scriptlets; on Instagram and LinkedIn they only hide things. On mobile data it gets only the two small lists, about 100 KB a day; the other two, about 1.3 MB, wait for Wi-Fi. Turning this back on downloads all four at once.</string>
+    <string name="settings_site_fixes_description">On by default, as in Brave. Downloads Crux\'s own fixes from GitHub, and four public block lists Brave turns on by default (uBlock Origin, EasyList, Brave) for the five sites. On X, Reddit and mastodon.social the lists can also run uBlock Origin\'s built-in scriptlets; on Instagram and LinkedIn they only hide things. Every couple of hours it also checks Crux\'s small copy of the lists\' lines for the five sites (a few KB), so their fixes arrive within hours. While that copy is current, the four full lists are only a weekly backstop. Otherwise, on mobile data it gets only the two small lists, about 100 KB a day; the other two, about 1.3 MB, wait for Wi-Fi. Turning this back on downloads all four at once.</string>
     <string name="settings_site_fixes_version">On. Using fixes %1$s</string>
     <string name="web_tweaks_paused_title">Some switches are paused</string>
+    <string name="web_tweaks_leak_title">%1$s may have changed its data</string>
+    <plurals name="web_tweaks_leak_body">
+        <item quantity="one">%1$d ad got past "Remove ads from %2$s\'s data" this session. Crux\'s page check hid it, so you are still covered, but the data filter may need a fix. With Get site fixes on, fixes from uBlock Origin and Crux arrive without an app update.</item>
+        <item quantity="other">%1$d ads got past "Remove ads from %2$s\'s data" this session. Crux\'s page check hid them, so you are still covered, but the data filter may need a fix. With Get site fixes on, fixes from uBlock Origin and Crux arrive without an app update.</item>
+    </plurals>
+    <string name="web_tweaks_report_note">Still seeing ads or clutter here? A report helps Crux fix it for everyone. It opens a GitHub issue that holds only the app and Android versions, this site\'s protection level and switches, whether Get site fixes is on and its version, and how many ads got past the data filter this session; you check it and decide whether to send it.</string>
+    <string name="web_tweaks_report_button">I still see ads</string>
+    <string name="web_tweaks_report_no_browser">No browser found to open the report</string>
     <string name="web_tweaks_paused_body">%1$s changed its page, so Crux paused these to keep the site working: %2$s. They are tried again next time you open Crux. With Get site fixes on in About, a repair arrives without an app update.</string>
     <string name="settings_checking_for_updates">Checking for updates…</string>
     <string name="settings_up_to_date">Crux is up to date (%1$s)</string>

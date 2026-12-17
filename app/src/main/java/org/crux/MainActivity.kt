@@ -236,6 +236,7 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         AppLock.onActivityStarted(lockEnabled = privacySettingsRepository.settings().value.requireAppLock)
+        org.crux.ui.screen.home.SiteFixesRefresher.onAppStarted(this)
     }
 
     override fun onResume() {

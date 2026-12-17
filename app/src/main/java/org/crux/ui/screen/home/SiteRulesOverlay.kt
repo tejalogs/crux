@@ -268,8 +268,11 @@ private fun validSelector(
 internal fun isBalanced(selector: String): Boolean {
     val open = ArrayDeque<Char>()
     var quote: Char? = null
+    var escaped = false
     for (ch in selector) {
         when {
+            escaped -> escaped = false
+            quote != null && ch == '\\' -> escaped = true
             quote != null -> if (ch == quote) quote = null
             ch == '"' || ch == '\'' -> quote = ch
             ch == '[' || ch == '(' -> open.addLast(ch)

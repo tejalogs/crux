@@ -58,6 +58,14 @@ private const val MAX_TEXT_PATTERN = 2_000
 private const val MAX_UPWARD = 10
 
 private val COMMUNITY_FORBIDDEN_CHARS = setOf('{', '}', '<', ';', '\\', '`')
+
+/**
+ * Inside a quoted attribute value a `;` is only text (uBlock Origin's Instagram and Reddit rules
+ * match inline styles that hold one), and a backslash may escape the quote that is open. Braces,
+ * `<`, backticks and every other backslash stay refused everywhere, so a rule can never close its
+ * own CSS block or smuggle in a hex escape.
+ */
+private val ALLOWED_IN_QUOTES = setOf(';')
 private val COMMUNITY_FORBIDDEN_WORDS = listOf("url(", "expression(", "javascript:", "/*", "*/")
 
 /** A bare tag or the page itself: far too broad to take from a list nobody here has read. */
@@ -80,6 +88,29 @@ private val X_PREMIUM_MARKERS =
     listOf("/i/premium", "premium_sign_up", "/i/verified", "/verified-orgs-signup", "Get Premium", "premium-signup-tab")
 
 private val X_LIST_ITEM = Regex("cellInnerDiv|\\barticle\\b|style[\\^*]?=\"transform|inlinePrompt")
+
+/** A rule uBlock Origin writes as `selector:remove()`: here it is hidden like any other rule. */
+private const val REMOVE_SUFFIX = ":remove()"
+
+/**
+ * List rules Crux never takes, whatever a list says, because Crux decides these itself:
+ * - X: anything keyed on an impression pixel. X removes and re-adds those while an ad is on screen,
+ *   so such a rule flips the cell and makes the feed jump (see [X_PROMOTED_CELL]).
+ * - Reddit: the 18+ gate, which stays until "Show NSFW without the app prompt" is turned on.
+ * - LinkedIn: `aria-label*="Promo"`, which also matches people named Promod or Promise, and
+ *   text rules on the whole message list, which hide every conversation for one sponsored one.
+ */
+private val LIST_VETOES: Map<LiveWebSite, (String) -> Boolean> =
+    mapOf(
+        LiveWebSite.X to { selector -> selector.contains("impression-pixel") },
+        LiveWebSite.Reddit to { selector ->
+            selector.contains("XPromoBlockingModal") || selector.contains("nsfw-blocking-modal", ignoreCase = true)
+        },
+        LiveWebSite.LinkedIn to { selector ->
+            selector.contains("aria-label*=\"Promo\"]") ||
+                (selector.startsWith(".msg-overlay-list-bubble__conversations-list") && TEXT_OPS.any { selector.contains(it) })
+        },
+    )
 
 private val LINE = Regex("^([^#\\s]*)(#@?\\??#)(.+)$")
 private val REGEX_ARGUMENT = Regex("^/(.*)/([imu]*)$", RegexOption.DOT_MATCHES_ALL)
@@ -147,35 +178,67 @@ internal fun parseCommunityRules(
             return@forEach
         }
         if (selector.startsWith("+js(") || selector.startsWith("^")) return@forEach
+        val rule = selector.removeSuffix(REMOVE_SUFFIX)
+        if (LIST_VETOES[site]?.invoke(rule) == true) return@forEach
         // On X a Premium link can be the action of a limit or payment notice, so Crux's own
         // Premium switch handles those, never a list (see X_PREMIUM_LINK_SELECTOR).
-        if (site == LiveWebSite.X && X_PREMIUM_MARKERS.any { selector.contains(it) }) return@forEach
-        if (UNSUPPORTED_OPS.any { selector.contains(it) }) return@forEach
-        if (PROCEDURAL_MARKERS.any { selector.contains(it) }) {
-            parseProcedural(selector, depth = 0)?.let { procedural[selector] = it }
-        } else if (isSafeCommunityCss(selector)) {
+        if (site == LiveWebSite.X && X_PREMIUM_MARKERS.any { rule.contains(it) }) return@forEach
+        if (UNSUPPORTED_OPS.any { rule.contains(it) }) return@forEach
+        if (PROCEDURAL_MARKERS.any { rule.contains(it) }) {
+            parseProcedural(rule, depth = 0)?.let { procedural[rule] = it }
+        } else if (isSafeCommunityCss(rule)) {
             // X draws its feed as a virtual list: display:none on a cell or a post makes it jump, so
             // those go through the engine's own hide, which collapses a cell and waits off screen.
-            if (site == LiveWebSite.X && X_LIST_ITEM.containsMatchIn(selector)) {
-                procedural[selector] = ProceduralRule(selector, emptyList())
+            if (site == LiveWebSite.X && X_LIST_ITEM.containsMatchIn(rule)) {
+                procedural[rule] = ProceduralRule(rule, emptyList())
             } else {
-                css.add(selector)
+                css.add(rule)
             }
         }
     }
     return CommunityRules(
-        css = css.filterNot { it in exceptions }.take(MAX_CSS_RULES),
-        procedural = procedural.filterKeys { it !in exceptions }.values.take(MAX_PROCEDURAL_RULES),
+        css = css.filterNot { it in exceptions || "$it$REMOVE_SUFFIX" in exceptions }.take(MAX_CSS_RULES),
+        procedural =
+            procedural
+                .filterKeys { it !in exceptions && "$it$REMOVE_SUFFIX" !in exceptions }
+                .values
+                .take(MAX_PROCEDURAL_RULES),
     )
 }
 
 internal fun isSafeCommunityCss(selector: String): Boolean =
     selector.isNotBlank() &&
         selector.length <= MAX_COMMUNITY_SELECTOR &&
-        selector.none { it in COMMUNITY_FORBIDDEN_CHARS || it.isISOControl() } &&
+        hasNoForbiddenChars(selector) &&
         COMMUNITY_FORBIDDEN_WORDS.none { selector.contains(it, ignoreCase = true) } &&
         isBalanced(selector) &&
         selector.split(',').none { TOO_BROAD.matches(it.trim()) }
+
+/**
+ * True when [selector] holds none of [COMMUNITY_FORBIDDEN_CHARS] outside what [ALLOWED_IN_QUOTES]
+ * lets a quoted value hold, and no control characters. Inside quotes a backslash may only escape
+ * the open quote character.
+ */
+internal fun hasNoForbiddenChars(selector: String): Boolean {
+    var quote: Char? = null
+    var i = 0
+    while (i < selector.length) {
+        val ch = selector[i]
+        if (ch.isISOControl()) return false
+        when {
+            quote != null && ch == '\\' -> {
+                if (selector.getOrNull(i + 1) != quote) return false
+                i++
+            }
+            quote != null && ch == quote -> quote = null
+            quote != null -> if (ch in COMMUNITY_FORBIDDEN_CHARS && ch !in ALLOWED_IN_QUOTES) return false
+            ch == '"' || ch == '\'' -> quote = ch
+            ch in COMMUNITY_FORBIDDEN_CHARS -> return false
+        }
+        i++
+    }
+    return quote == null
+}
 
 /** Where the first operator needing a script starts, ignoring text inside brackets and quotes. */
 private fun firstProceduralOp(selector: String): Pair<Int, String>? {
@@ -184,7 +247,8 @@ private fun firstProceduralOp(selector: String): Pair<Int, String>? {
     for (i in selector.indices) {
         val ch = selector[i]
         when {
-            quote != null -> if (ch == quote) quote = null
+            quote != null && ch == '\\' -> continue
+            quote != null -> if (ch == quote && selector.getOrNull(i - 1) != '\\') quote = null
             ch == '"' || ch == '\'' -> quote = ch
             ch == '(' || ch == '[' -> depth++
             ch == ')' || ch == ']' -> depth--
@@ -258,7 +322,7 @@ private fun isSafeBase(
     if (checked.isEmpty() || base.startsWith("+") || base.startsWith("~")) return false
     // A tag alone is fine here, since the operators that follow narrow it.
     return checked.length <= MAX_COMMUNITY_SELECTOR &&
-        checked.none { it in COMMUNITY_FORBIDDEN_CHARS || it.isISOControl() } &&
+        hasNoForbiddenChars(checked) &&
         COMMUNITY_FORBIDDEN_WORDS.none { checked.contains(it, ignoreCase = true) } &&
         isBalanced(checked) &&
         checked != "*"

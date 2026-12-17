@@ -1295,6 +1295,21 @@ internal val X_DISCOVER_MORE_JS =
     })();
     """.trimIndent()
 
+/**
+ * Instagram's "Sponsored" label in the languages uBlock Origin's Instagram rule lists (uAssets
+ * filters, GPL-3.0). The engine matches a label only as a whole line outside the caption and media,
+ * so a word in a caption never hides a post.
+ */
+private val INSTAGRAM_SPONSORED_LABELS =
+    listOf(
+        "Anzeige", "Gesponsert", "Geborg", "Maksettu kumppanuus", "Sponzorováno", "Sponsoreret", "Χορηγούμενη",
+        "Publicidad", "Sponsoroitu", "Sponsorisé", "Bersponsor", "Sponsorizzato", "広告", "광고", "Ditaja", "Sponset",
+        "Gesponsord", "Sponsorowane", "Patrocinado", "Реклама", "Sponsrad", "ได้รับการสนับสนุน", "May Sponsor",
+        "Sponsorlu", "赞助内容", "贊助", "প্রযোজিত", "પ્રાયોજિત", "स्पॉन्सर्ड", "Sponzorirano", "ಪ್ರಾಯೋಜಿತ",
+        "സ് പോൺസർ ചെയ് തത്", "पुरस् कृत", "प्रायोजित", "ਪ੍ਰਾਯੋਜਿਤ", "Sponzorované", "விளம்பரதாரர்கள்", "స్పాన్సర్ చేసింది",
+        "Được tài trợ", "Спонсорирано", "Commandité", "Sponsorizat", "Спонзорисано",
+    )
+
 private val USE_APP_LABELS =
     listOf("Use the app", "Use app", "Open app", "Open in app", "Get the app", "Open the app", "Continue in app")
 
@@ -1305,7 +1320,7 @@ internal val SiteTweak.rule: TweakRule
             SiteTweak.InstagramAds -> {
                 TweakRule(
                     css = listOf("article:has(a[href*=\"/ads/\"])", "article:has(a[href*=\"ig_redirect\"])"),
-                    postLabels = listOf("Sponsored", "Paid partnership"),
+                    postLabels = listOf("Sponsored", "Paid partnership") + INSTAGRAM_SPONSORED_LABELS,
                 )
             }
 

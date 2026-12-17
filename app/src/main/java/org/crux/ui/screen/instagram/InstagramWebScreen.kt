@@ -1020,7 +1020,10 @@ internal fun InstagramWebScreen(
                             if (pausedTweak != null) {
                                 // Page script can post this too, so it counts only from Instagram's own host.
                                 val host = webViewRef.value?.url?.let { runCatching { java.net.URI(it).host }.getOrNull() }
-                                if (LiveWebSite.Instagram.allows(host)) SiteRuleHealth.reportPaused(pausedTweak)
+                                if (LiveWebSite.Instagram.allows(host)) {
+                                    SiteRuleHealth.reportPaused(pausedTweak)
+                                    org.crux.ui.screen.home.SiteFixesRefresher.onProblemSeen(context.applicationContext)
+                                }
                                 return true
                             }
                             // Page messages can carry URLs and data from a signed-in session: debug builds only.

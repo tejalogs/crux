@@ -146,7 +146,7 @@ internal sealed interface RefreshResult {
 
 internal object SiteRulesUpdater {
     const val RULES_URL = "https://tejalogs.github.io/crux/rules/site-rules.json"
-    const val CHECK_INTERVAL_MS: Long = 12L * 60L * 60L * 1000L
+    const val CHECK_INTERVAL_MS: Long = 2L * 60L * 60L * 1000L
 
     private const val ALLOWED_HOST = "tejalogs.github.io"
     private const val TIMEOUT_MS = 10_000
@@ -188,7 +188,18 @@ internal object SiteRulesUpdater {
             }
             val result =
                 try {
-                    refreshMutex.withLock { fetchAndApply(context, prefs, publishNow = force) }
+                    refreshMutex.withLock {
+                        // Another caller (the start, the app coming back) may have just checked.
+                        if (!shouldCheck(prefs.enabled.value, prefs.lastCheckedAtMs, now, force)) {
+                            return@withContext RefreshResult.Skipped
+                        }
+                        try {
+                            fetchAndApply(context, prefs, publishNow = force)
+                        } finally {
+                            // Inside the lock, so a caller waiting on it sees this check.
+                            prefs.recordChecked(now)
+                        }
+                    }
                 } catch (e: CancellationException) {
                     throw e
                 } catch (
@@ -196,7 +207,6 @@ internal object SiteRulesUpdater {
                 ) {
                     RefreshResult.Failed(e.localizedMessage ?: "Network error")
                 }
-            prefs.recordChecked(now)
             when (result) {
                 is RefreshResult.Failed -> prefs.recordError(result.reason)
                 else -> prefs.recordError(null)

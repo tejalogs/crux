@@ -218,6 +218,10 @@ internal data class LiveWebConfig(
             scriptletScriptFor(site, catalog),
             buildSiteScript(site, tweaks, hideEngagementCounts, bridgeToken, rulesOverlay, communityRules),
             forwardLabelScript(KNOWN_FORWARDING_DOMAINS + rulesOverlay.forwardingDomains),
+            xAdLeakScript(bridgeToken).takeIf {
+                site == LiveWebSite.X &&
+                    listOf(SiteTweak.XFilterAdData, SiteTweak.XPromoted).all { it in tweaks && !rulesOverlay.disables(it) }
+            },
             gpcScript().takeIf { protection == ProtectionLevel.Strict && sendGpc },
             pinchZoomViewportScript().takeIf { allowPinchZoom },
             tapToPlayScript().takeIf { blockAutoplay },

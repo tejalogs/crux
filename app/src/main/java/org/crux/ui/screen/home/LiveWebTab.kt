@@ -772,11 +772,24 @@ internal class LiveWebPage(
                             if (site.allows(host) && lastSessionState != false) setUnread(badge = badgeCount)
                             return true
                         }
+                        val leaked = parseAdLeakMessage(consoleMessage?.message(), bridgeToken)
+                        if (leaked != null) {
+                            // Page script can post this too, so it counts only from the site's own host.
+                            val host = this@LiveWebPage.webView.url?.let { runCatching { java.net.URI(it).host }.getOrNull() }
+                            if (site.allows(host)) {
+                                SiteRuleHealth.reportLeaks(site, leaked)
+                                SiteFixesRefresher.onProblemSeen(appContext)
+                            }
+                            return true
+                        }
                         val pausedTweak = parseRulePausedMessage(consoleMessage?.message(), bridgeToken, site)
                         if (pausedTweak != null) {
                             // Page script can post this too, so it counts only from the site's own host.
                             val host = this@LiveWebPage.webView.url?.let { runCatching { java.net.URI(it).host }.getOrNull() }
-                            if (site.allows(host)) SiteRuleHealth.reportPaused(pausedTweak)
+                            if (site.allows(host)) {
+                                SiteRuleHealth.reportPaused(pausedTweak)
+                                SiteFixesRefresher.onProblemSeen(appContext)
+                            }
                             return true
                         }
                         when (consoleMessage?.message()) {

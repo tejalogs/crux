@@ -2,7 +2,7 @@
 
 Crux hides parts of Instagram, X, Reddit, LinkedIn and Mastodon with built-in rules. When a site changes its page, a rule can go stale. The overlay lets us fix that without an app release.
 
-It is a small JSON file served from GitHub Pages. The app fetches it while the "Get site fixes" switch is on, which it is by default; a person who turned it off keeps it off. Apps check at most every 12 hours.
+It is a small JSON file served from GitHub Pages. The app fetches it while the "Get site fixes" switch is on, which it is by default; a person who turned it off keeps it off. Apps check at start, when they come back to the screen, and when a page reports a problem, at most every two hours. New rules apply at the next app start, so a page never rebuilds under someone.
 
 ## Why it is declarative only
 
@@ -48,7 +48,7 @@ The file can add or remove selectors, add labels, or switch a tweak off. It cann
 1. Edit `web/rules/site-rules.json`.
 2. Bump `version`.
 3. Push to `main`. GitHub Pages deploys it at `https://tejalogs.github.io/crux/rules/site-rules.json`.
-4. Apps with "Get site fixes" on (the default) pick it up within 12 hours.
+4. Apps with "Get site fixes" on (the default) download it within about two hours of their next use and apply it at their next start.
 
 ## Kill a broken switch remotely
 
@@ -74,6 +74,26 @@ from them ships in the app. Plain selectors become CSS; `:has-text`, `:upward` a
 in the page. Style rewrites are ignored. A list rule is dropped on a page when it would hide what
 someone wrote, most of the feed or the page. A text step on a post matches a whole short label only.
 Downloads made in the background apply at the next app start.
+
+### The list mirror (since 2.4.0)
+
+`tools/list-mirror/build.py` keeps only the four lists' lines that name the five sites and writes them
+to `web/rules/list-lines.txt` (about 17 KB, 4 KB compressed), with a `! Generated-At:` stamp. The
+Pages workflow runs it on every deploy and every half hour, and redeploys only when the lines changed
+or the live copy is nearly a day old. Apps fetch it on any network with the fixes file. While its
+stamp is under two days old the app reads its rules instead of the full lists, and fetches the full
+lists only weekly on Wi-Fi as a backstop; if the mirror stops updating, the app goes back to the full
+lists on their own schedule. Mirror lines are read like Crux's own file: they may hide things and run
+only the scriptlets Crux's own file may name, and Instagram and LinkedIn stay hide-only.
+
+### Lines Crux reads and refuses
+
+Crux reads `;` inside a quoted attribute value and a backslash that escapes the open quote (uBlock
+Origin's Instagram sponsored-post rule and EasyList's Reddit promoted rule need both), and treats
+`selector:remove()` as a hide. Some list rules are refused in code, because Crux decides these
+itself: on X anything keyed on an impression pixel (it makes the feed jump), on Reddit the 18+ gate
+(Crux's own NSFW switch decides), and on LinkedIn `aria-label*="Promo"` and text rules on the whole
+message list (both hide far more than ads).
 
 ### Scriptlets
 

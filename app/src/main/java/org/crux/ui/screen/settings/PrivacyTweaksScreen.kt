@@ -37,6 +37,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -44,6 +45,11 @@ import androidx.compose.ui.unit.dp
 import compose.icons.FontAwesomeIcons
 import compose.icons.fontawesomeicons.Solid
 import compose.icons.fontawesomeicons.solid.ChevronRight
+import android.content.Intent
+import android.os.Build
+import android.widget.Toast
+import androidx.core.net.toUri
+import org.crux.BuildConfig
 import org.crux.R
 import org.crux.ui.component.BackButton
 import org.crux.ui.component.CruxLargeFlexibleTopAppBar
@@ -56,7 +62,11 @@ import org.crux.ui.screen.home.LiveWebPrivacyCounters
 import org.crux.ui.screen.home.LiveWebPrivacyStore
 import org.crux.ui.screen.home.LiveWebSite
 import org.crux.ui.screen.home.ProtectionLevel
+import org.crux.ui.screen.home.SiteReportInfo
 import org.crux.ui.screen.home.SiteRuleHealth
+import org.crux.ui.screen.home.SiteRulesPrefs
+import org.crux.ui.screen.home.SiteRulesStore
+import org.crux.ui.screen.home.siteReportUrl
 import org.crux.ui.screen.home.SiteTweak
 import org.crux.ui.screen.home.WebPrivacySettings
 import org.crux.ui.theme.screenHorizontalPadding
@@ -153,6 +163,7 @@ internal fun PrivacyTweaksScreen(
             )
             MovedNote(onOpenRoute = onOpenRoute)
             PausedNotes()
+            LeakNotes()
             CruxPlatform.entries
                 .mapNotNull { platform -> platform.site?.let { platform to it } }
                 .forEach { (platform, site) ->
@@ -310,6 +321,7 @@ private fun SiteCard(
                     ) {
                         Text(text = stringResource(R.string.web_tweaks_ai_privacy_button))
                     }
+                    ReportAdsRow(site = site, settings = settings)
                 }
             }
         }
@@ -385,6 +397,81 @@ private fun PausedNotes() {
                 }
             }
         }
+}
+
+/** One note per site whose ads got past its data filter this session (only X has one). */
+@Composable
+private fun LeakNotes() {
+    val leaksBySite by SiteRuleHealth.leaks.collectAsState()
+    CruxPlatform.entries
+        .mapNotNull { platform -> platform.site?.let { site -> leaksBySite[site]?.takeIf { it > 0 }?.let { platform to it } } }
+        .forEach { (platform, count) ->
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.tertiaryContainer,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        text = stringResource(R.string.web_tweaks_leak_title, platform.displayName),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onTertiaryContainer,
+                    )
+                    Text(
+                        text = pluralStringResource(R.plurals.web_tweaks_leak_body, count, count, platform.displayName),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onTertiaryContainer,
+                    )
+                }
+            }
+        }
+}
+
+/**
+ * "I still see ads": opens a filled-in GitHub issue in the browser. It carries only the app
+ * and Android versions, the site's protection and switches, the fixes setting and version, and the
+ * session's ad-leak count; the person reads it and decides to send it.
+ */
+@Composable
+private fun ReportAdsRow(
+    site: LiveWebSite,
+    settings: WebPrivacySettings,
+) {
+    val context = LocalContext.current
+    val leaks by SiteRuleHealth.leaks.collectAsState()
+    val siteSettings = settings.site(site)
+    Text(
+        text = stringResource(R.string.web_tweaks_report_note),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    OutlinedButton(
+        onClick = {
+            val prefs = SiteRulesPrefs.get(context)
+            val url =
+                siteReportUrl(
+                    SiteReportInfo(
+                        site = site,
+                        appVersion = BuildConfig.VERSION_NAME,
+                        appVersionCode = BuildConfig.VERSION_CODE,
+                        androidSdk = Build.VERSION.SDK_INT,
+                        protection = siteSettings.protection,
+                        switchesOn = SiteTweak.forSite(site).filter { siteSettings.isOn(it) },
+                        siteFixesOn = prefs.enabled.value,
+                        siteFixesVersion = SiteRulesStore.overlay.value.version,
+                        leaksThisSession = leaks[site] ?: 0,
+                    ),
+                )
+            runCatching {
+                context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            }.onFailure {
+                Toast.makeText(context, R.string.web_tweaks_report_no_browser, Toast.LENGTH_SHORT).show()
+            }
+        },
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Text(text = stringResource(R.string.web_tweaks_report_button))
+    }
 }
 
 @Composable
