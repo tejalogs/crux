@@ -27,6 +27,20 @@ jobs:
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          # Full history so the tag check can read earlier releases' version codes.
+          fetch-depth: 0
+
+      # Stop a mis-tagged release before spending an hour building it.
+      - name: Check tag against fdroid.properties
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: bash .github/scripts/check_tag_version.sh "$GITHUB_REF_NAME"
+
+      # Some unit tests run node scripts, so node must be on the runner.
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
 
       - name: Set up JDK
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
@@ -41,6 +55,19 @@ jobs:
 
       - name: Run tests
         run: ./gradlew :app:testDebugUnitTest
+
+      # Compile only: nothing runs these on a device yet, but they should not rot.
+      - name: Compile instrumentation tests
+        run: ./gradlew :app:compileDebugAndroidTestKotlin
+
+      - name: Upload test reports
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: unit-test-results
+          path: app/build/test-results
+          if-no-files-found: ignore
+          retention-days: 7
 
       # Version comes from fdroid.properties; BUILD_VERSION/BUILD_NUMBER override it if set.
       # Built unsigned and in a job that holds no secrets: signing happens in the separate
@@ -74,12 +101,14 @@ jobs:
       BUILD_TOOLS_VERSION: "36.0.0"
 
     steps:
-      - name: Check out signing script only
+      - name: Check out signing script and version file only
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
           sparse-checkout: |
             .github/sign_apk.sh
+            .github/scripts/verify_release_apk.sh
+            fdroid.properties
           sparse-checkout-cone-mode: false
 
       - name: Set up JDK
@@ -114,11 +143,11 @@ jobs:
           fi
           bash ./.github/sign_apk.sh "${APKS[0]}" dist/app-release.apk
 
-      # Set the repository variable RELEASE_CERT_SHA256 (lowercase hex, no colons) to also pin
-      # the expected release certificate; without it only debug-key signing is rejected.
       - name: Verify release APK signing
         env:
-          EXPECTED_CERT_SHA256: ${{ vars.RELEASE_CERT_SHA256 }}
+          # The digest is public (README, SECURITY.md, website), so it is the default pin.
+          # The repository variable RELEASE_CERT_SHA256 overrides it (for example after a key change).
+          EXPECTED_CERT_SHA256: ${{ vars.RELEASE_CERT_SHA256 || '572ecc66d30cc356f7af0abe5b9bd9183ef417b41ed19b18af7de69f4d981c7c' }}
         run: |
           APK=dist/app-release.apk
           SDK_DIR="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
@@ -142,6 +171,16 @@ jobs:
           fi
           (cd dist && sha256sum app-release.apk > SHA256SUMS && cat SHA256SUMS)
 
+      # Reads the signed APK itself, so a wrong version, a debuggable flag or a stray exported
+      # component fails here before anything is published.
+      - name: Verify APK contents
+        run: |
+          SDK_DIR="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          NAME=$(grep -E '^versionName=' fdroid.properties | cut -d= -f2 | tr -d ' \r')
+          CODE=$(grep -E '^versionCode=' fdroid.properties | cut -d= -f2 | tr -d ' \r')
+          AAPT2="${SDK_DIR}/build-tools/${BUILD_TOOLS_VERSION}/aapt2" \
+            bash .github/scripts/verify_release_apk.sh dist/app-release.apk "$NAME" "$CODE"
+
       - name: Upload signed APK
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
@@ -150,6 +189,79 @@ jobs:
             dist/app-release.apk
             dist/SHA256SUMS
           if-no-files-found: error
+
+  # Starts the real R8 release APK on an emulator. It is signed with a throwaway key made
+  # here, so the real key never leaves the `sign` job. Not yet required by `publish`: make it
+  # required (add it to publish's `needs`) after about three green runs.
+  smoke:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: [ubuntu-latest]
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    env:
+      BUILD_TOOLS_VERSION: "36.0.0"
+
+    steps:
+      - name: Check out smoke script only
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            .github/scripts/smoke_launch.sh
+          sparse-checkout-cone-mode: false
+
+      - name: Set up JDK
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
+        with:
+          distribution: "temurin"
+          java-version: 17
+
+      - name: Setup Android build-tools
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
+        with:
+          packages: build-tools;${{ env.BUILD_TOOLS_VERSION }}
+
+      - name: Download unsigned APK
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: crux-unsigned-apk
+          path: unsigned-apk
+
+      - name: Sign with a throwaway key
+        run: |
+          shopt -s nullglob
+          APKS=(unsigned-apk/*-unsigned.apk)
+          if [[ ${#APKS[@]} -ne 1 ]]; then
+            echo "ERROR: expected exactly one unsigned APK, found ${#APKS[@]}" >&2
+            exit 1
+          fi
+          SDK_DIR="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          keytool -genkeypair -keystore "$RUNNER_TEMP/smoke.jks" -storepass smoke-pass \
+            -keypass smoke-pass -alias smoke -keyalg RSA -keysize 2048 -validity 1 \
+            -dname "CN=crux-smoke"
+          "${SDK_DIR}/build-tools/${BUILD_TOOLS_VERSION}/apksigner" sign \
+            --ks "$RUNNER_TEMP/smoke.jks" --ks-pass pass:smoke-pass --key-pass pass:smoke-pass \
+            --out smoke.apk "${APKS[0]}"
+
+      # The emulator needs KVM; this is the documented way to enable it on GitHub runners.
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \
+            | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      # API 30+ x86_64 google_apis can run ARM code; the APK is ARM-only (arm64-v8a, armeabi-v7a).
+      - name: Launch the release APK on an emulator
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 30
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          script: bash .github/scripts/smoke_launch.sh smoke.apk
 
   publish:
     needs: sign
@@ -197,3 +309,6 @@ jobs:
           name: Crux ${{ github.ref_name }}
           body_path: ${{ steps.changelog.outputs.path }}
           generate_release_notes: true
+          # A tag with a dash (v2.4.0-rc1) is a pre-release, so releases/latest and the
+          # in-app updater never pick it.
+          prerelease: ${{ contains(github.ref_name, '-') }}
