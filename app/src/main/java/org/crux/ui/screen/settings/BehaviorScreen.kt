@@ -30,7 +30,6 @@ import kotlinx.collections.immutable.persistentMapOf
 import moe.tlaster.precompose.molecule.producePresenter
 import org.crux.R
 import org.crux.data.datastore.model.AppSettings
-import org.crux.data.datastore.model.TimelineAutoRefreshInterval
 import org.crux.data.model.appearance.AppearanceKeys
 import org.crux.ui.component.BackButton
 import org.crux.ui.component.CruxDropdownMenu
@@ -103,7 +102,6 @@ internal fun BehaviorScreen(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp),
             )
-            RefreshSection(appSettings = appSettings, state = state)
             LinksSection(
                 web = web,
                 webStore = webStore,
@@ -118,54 +116,6 @@ internal fun BehaviorScreen(
             GeneralSection(state = state)
         }
     }
-}
-
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-private fun RefreshSection(
-    appSettings: AppSettings,
-    state: SettingsPresenter.State,
-) {
-    SettingsSectionHeader(text = stringResource(id = R.string.settings_browser_refresh_header))
-    SwitchListItem(
-        modifier = Modifier.settingsSearchTarget("refresh_on_launch"),
-        checked = appSettings.refreshHomeTimelineOnLaunch,
-        onCheckedChange = state::updateRefreshHomeTimelineOnLaunch,
-        shapes = ListItemDefaults.first(),
-        supportingContent = {
-            Text(text = stringResource(id = R.string.settings_refresh_home_timeline_on_launch_description))
-        },
-        content = {
-            Text(text = stringResource(id = R.string.settings_refresh_home_timeline_on_launch))
-        },
-    )
-    SingleChoiceSettingsItem(
-        modifier = Modifier.settingsSearchTarget("auto_refresh"),
-        headline = {
-            Text(text = stringResource(id = R.string.settings_home_timeline_auto_refresh_interval))
-        },
-        supporting = {
-            Text(text = stringResource(id = R.string.settings_home_timeline_auto_refresh_interval_description))
-        },
-        items =
-            persistentMapOf(
-                TimelineAutoRefreshInterval.DISABLED to
-                    stringResource(id = R.string.settings_auto_refresh_disabled),
-                TimelineAutoRefreshInterval.ONE_MINUTE to
-                    stringResource(id = R.string.settings_auto_refresh_one_minute),
-                TimelineAutoRefreshInterval.FIVE_MINUTES to
-                    stringResource(id = R.string.settings_auto_refresh_five_minutes),
-                TimelineAutoRefreshInterval.FIFTEEN_MINUTES to
-                    stringResource(id = R.string.settings_auto_refresh_fifteen_minutes),
-                TimelineAutoRefreshInterval.THIRTY_MINUTES to
-                    stringResource(id = R.string.settings_auto_refresh_thirty_minutes),
-                TimelineAutoRefreshInterval.ONE_HOUR to
-                    stringResource(id = R.string.settings_auto_refresh_one_hour),
-            ),
-        selected = appSettings.homeTimelineAutoRefreshInterval,
-        onSelected = state::updateHomeTimelineAutoRefreshInterval,
-        shapes = ListItemDefaults.last(),
-    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)

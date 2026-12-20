@@ -55,7 +55,6 @@ import kotlinx.collections.immutable.persistentMapOf
 import moe.tlaster.precompose.molecule.producePresenter
 import org.crux.BuildConfig
 import org.crux.R
-import org.crux.data.model.AvatarShape
 import org.crux.data.model.Theme
 import org.crux.data.model.appearance.AppearanceKeys
 import org.crux.ui.component.BackButton
@@ -63,7 +62,6 @@ import org.crux.ui.component.CruxLargeFlexibleTopAppBar
 import org.crux.ui.component.CruxScaffold
 import org.crux.ui.component.FAIcon
 import org.crux.ui.component.LocalGlobalAppearance
-import org.crux.ui.component.LocalTimelineAppearance
 import org.crux.ui.component.toggleRowSemantics
 import org.crux.ui.screen.rss.ReaderFont
 import org.crux.ui.screen.rss.ReaderMode
@@ -176,7 +174,6 @@ internal fun AppearanceThemeContent(
 ) {
     val hapticFeedback = LocalHapticFeedback.current
     val globalAppearance = LocalGlobalAppearance.current
-    val timelineAppearance = LocalTimelineAppearance.current
 
     Column(
         verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -306,22 +303,6 @@ internal fun AppearanceThemeContent(
                     },
                 )
             }
-            SingleChoiceSettingsItem(
-                modifier = Modifier.settingsSearchTarget("avatar_shape"),
-                headline = { Text(text = stringResource(id = R.string.settings_appearance_avatar_shape)) },
-                supporting = { Text(text = stringResource(id = R.string.settings_appearance_avatar_shape_description)) },
-                items =
-                    persistentMapOf(
-                        AvatarShape.CIRCLE to stringResource(id = R.string.settings_appearance_avatar_shape_round),
-                        AvatarShape.SQUARE to stringResource(id = R.string.settings_appearance_avatar_shape_square),
-                    ),
-                selected = timelineAppearance.avatarShape,
-                onSelected = {
-                    state.update(AppearanceKeys.AvatarShape, it)
-                },
-                shapes = ListItemDefaults.item(),
-            )
-
             val fontSizeState =
                 rememberSliderState(
                     value = globalAppearance.fontSizeDiff,

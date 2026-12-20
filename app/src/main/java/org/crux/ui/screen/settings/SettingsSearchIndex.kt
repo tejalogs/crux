@@ -70,12 +70,13 @@ private fun SettingsSearchEntry.rank(
 
 /**
  * Builds the leaf index from string resources. [text] resolves a string id (Resources::getString in the
- * app, a fake in tests). [sdkInt] and [isDebug] hide entries whose rows are hidden on this device/build.
+ * app, a fake in tests). [sdkInt], [isDebug] and [isBigScreen] hide entries whose rows are hidden on this device/build.
  */
 internal fun buildSettingsSearchIndex(
     text: (Int) -> String,
     sdkInt: Int,
     isDebug: Boolean,
+    isBigScreen: Boolean = false,
 ): List<SettingsSearchEntry> {
     val accS = text(R.string.settings_accounts_sites_title)
     val app = text(R.string.settings_appearance_hub_title)
@@ -89,7 +90,6 @@ internal fun buildSettingsSearchIndex(
     val tabLayout = text(AppearanceStudioTab.Layout.labelRes)
     val tabMedia = text(AppearanceStudioTab.Media.labelRes)
     val tabReader = text(AppearanceStudioTab.Reader.labelRes)
-    val refresh = text(R.string.settings_browser_refresh_header)
     val links = text(R.string.settings_section_links)
     val webTabs = text(R.string.settings_section_web_tabs)
     val general = text(R.string.settings_section_general)
@@ -128,14 +128,12 @@ internal fun buildSettingsSearchIndex(
         add(entry("pure_black", R.string.settings_appearance_theme_pure_color, listOf(app, tabTheme), Route.Settings.AppearanceTheme, "oled", "amoled", tab = AppearanceStudioTab.Theme))
         if (sdkInt >= API_DYNAMIC_THEME) add(entry("dynamic_theme", R.string.settings_appearance_dynamic_theme, listOf(app, tabTheme), Route.Settings.AppearanceTheme, "material you", "wallpaper", tab = AppearanceStudioTab.Theme))
         add(entry("theme_color", R.string.settings_appearance_theme_color, listOf(app, tabTheme), Route.Settings.AppearanceTheme, "accent", tab = AppearanceStudioTab.Theme))
-        add(entry("avatar_shape", R.string.settings_appearance_avatar_shape, listOf(app, tabTheme), Route.Settings.AppearanceTheme, "round", "square", tab = AppearanceStudioTab.Theme))
         add(entry("font_size", R.string.settings_appearance_font_size_diff, listOf(app, tabTheme), Route.Settings.AppearanceTheme, "text size", tab = AppearanceStudioTab.Theme))
         add(entry("dock_style", R.string.settings_appearance_bottombar_style, listOf(app, tabLayout), Route.Settings.AppearanceTheme, "dock", "navigation bar", "floating", tab = AppearanceStudioTab.Layout))
         add(entry("dock_behavior", R.string.settings_appearance_bottombar_behavior, listOf(app, tabLayout), Route.Settings.AppearanceTheme, "dock", "hide on scroll", tab = AppearanceStudioTab.Layout))
         add(entry("dock_labels", R.string.settings_appearance_show_bottom_bar_labels, listOf(app, tabLayout), Route.Settings.AppearanceTheme, "dock", "labels", tab = AppearanceStudioTab.Layout))
-        add(entry("deck_mode", R.string.settings_appearance_deck_mode, listOf(app, tabLayout), Route.Settings.AppearanceTheme, "columns", "tablet", tab = AppearanceStudioTab.Layout))
+        if (isBigScreen) add(entry("deck_mode", R.string.settings_appearance_deck_mode, listOf(app, tabLayout), Route.Settings.AppearanceTheme, "columns", "tablet", tab = AppearanceStudioTab.Layout))
         add(entry("timeline_display", R.string.settings_appearance_timeline_display_mode, listOf(app, tabLayout), Route.Settings.AppearanceTheme, "card", "plain", "gallery", "feed", tab = AppearanceStudioTab.Layout))
-        add(entry("absolute_timestamp", R.string.settings_appearance_absolute_timestamp, listOf(app, tabLayout), Route.Settings.AppearanceTheme, "time", "date", "feed", tab = AppearanceStudioTab.Layout))
         add(entry("lite_mode", R.string.settings_lite_mode_title, listOf(app, tabMedia), Route.Settings.AppearanceTheme, "data saver", "images", tab = AppearanceStudioTab.Media))
         add(entry("save_location", R.string.settings_media_save_location, listOf(app, tabMedia), Route.Settings.AppearanceTheme, "download", "folder", tab = AppearanceStudioTab.Media))
         add(entry("reader_text_size", R.string.settings_search_reader_text_size, listOf(app, tabReader), Route.Settings.AppearanceTheme, "font size", "kindle", tab = AppearanceStudioTab.Reader))
@@ -143,9 +141,7 @@ internal fun buildSettingsSearchIndex(
         add(entry("reader_theme", R.string.reader_theme, listOf(app, tabReader), Route.Settings.AppearanceTheme, "sepia", "paper", tab = AppearanceStudioTab.Reader))
         add(entry("reader_font", R.string.reader_font, listOf(app, tabReader), Route.Settings.AppearanceTheme, "serif", "typeface", tab = AppearanceStudioTab.Reader))
         add(entry("reader_spacing", R.string.reader_spacing, listOf(app, tabReader), Route.Settings.AppearanceTheme, "line height", tab = AppearanceStudioTab.Reader))
-        add(entry("browsing", R.string.settings_browsing_title, emptyList(), Route.Settings.Behavior, "browser", "links", "refresh"))
-        add(entry("refresh_on_launch", R.string.settings_refresh_home_timeline_on_launch, listOf(br, refresh), Route.Settings.Behavior, "launch", "startup"))
-        add(entry("auto_refresh", R.string.settings_home_timeline_auto_refresh_interval, listOf(br, refresh), Route.Settings.Behavior, "interval", "minutes"))
+        add(entry("browsing", R.string.settings_browsing_title, emptyList(), Route.Settings.Behavior, "browser", "links"))
         add(entry("link_opening", R.string.settings_link_open_defaults_title, listOf(br, links), Route.Settings.LinkOpenDefaults, "default browser", "open with"))
         add(entry("open_in_reader", R.string.web_tweaks_open_in_reader, listOf(br, links), Route.Settings.Behavior, "reader", "articles"))
         add(entry("unread_dots", R.string.settings_unread_dots_title, listOf(br, webTabs), Route.Settings.Behavior, "notifications", "badge"))
