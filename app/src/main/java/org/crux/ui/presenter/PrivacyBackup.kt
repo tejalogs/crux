@@ -8,6 +8,7 @@ import org.crux.ui.screen.home.NativeBookmarkMode
 import org.crux.ui.screen.home.ProtectionLevel
 import org.crux.ui.screen.home.SiteTweak
 import org.crux.ui.screen.home.SiteWebSettings
+import org.crux.ui.screen.home.TWEAKS_FOLLOWING_AN_EARLIER_OFF
 import org.crux.ui.screen.home.WEB_PRIVACY_SCHEMA_VERSION
 import org.crux.ui.screen.home.WebPrivacySettings
 
@@ -125,8 +126,13 @@ internal fun WebPrivacySettings.mergedWith(backup: WebPrivacyBackup): WebPrivacy
         val level = ProtectionLevel.entries.firstOrNull { it.name == saved.protection }
         val allowed = SiteTweak.forSite(site).associateBy { it.name }
         val on = saved.tweaks.mapNotNull { allowed[it] }.toSet()
-        val oldDefaults = TWEAKS_TURNED_ON_BY_SCHEMA.filterValues { (backup.schema ?: 0) < it }.keys
-        val off = saved.offTweaks.mapNotNull { allowed[it] }.toSet() - on - oldDefaults
+        val schema = backup.schema ?: 0
+        val oldDefaults = TWEAKS_TURNED_ON_BY_SCHEMA.filterValues { schema < it }.keys
+        val followingOff =
+            TWEAKS_FOLLOWING_AN_EARLIER_OFF
+                .filter { schema < it.schema && it.earlier.name in saved.offTweaks && it.earlier.name !in saved.tweaks }
+                .mapNotNull { allowed[it.tweak.name] }
+        val off = (saved.offTweaks.mapNotNull { allowed[it] } + followingOff).toSet() - on - oldDefaults
         next =
             next.updateSite(site) { local: SiteWebSettings ->
                 local.copy(

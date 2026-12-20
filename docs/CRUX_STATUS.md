@@ -3,7 +3,7 @@
 **Repository:** `https://github.com/tejalogs/crux` (`main` branch, AGPL-3.0, fork of Flare)
 **Website:** `https://tejalogs.github.io/crux/`
 **Latest release:** `v2.4.0` (`versionCode=39`, 20 Dec 2026), signed `app-release.apk` (about 17.4 MB, ARM only) plus `SHA256SUMS`
-**Release history:** 39 releases from `v1.0.0` (8 Nov 2026) to `v2.4.0`. Each one's notes are in `fastlane/metadata/android/en-US/changelogs/<versionCode>.txt` and on GitHub Releases.
+**Release history:** 39 releases from `v1.0.0` (8 Nov 2026) to `v2.4.0`. Their notes are in `fastlane/metadata/android/en-US/changelogs/<versionCode>.txt` (none for 19, 20, 23 and 24) and on GitHub Releases.
 
 ## Distribution and updates
 - **GitHub Releases** is the official channel. CI (`.github/workflows/android.yml`) builds, tests, signs with the Crux release key (SHA-256 `572ecc66…1c7c`) and publishes on every `v*` tag. The release text is that version's changelog.
@@ -15,10 +15,10 @@
 ## New in 2.4.0 (17–20 Dec)
 - **Leaning on the lists** (17 Dec): the list mirror, checks every two hours, the X ad-leak alert and the "I still see ads" report.
 - **Crash safety** (20 Dec): a tab whose WebView renderer dies rebuilds on its own at most once in 30 minutes; after that it shows "Page stopped" and loads nothing until you tap Reload. Hidden tabs never reload by themselves. Every WebView client handles a dead renderer, so the app no longer closes. A broken saved rules file can't crash the launch, and a clock set backwards can't stop the update checks.
-- **Links from other apps** (20 Dec): "Open in Crux" in the share sheet, and x.com, reddit.com, instagram.com, linkedin.com and mastodon.social links open in their tab once allowed under Settings > Browsing > Links from other apps (Android 12+). A system dark-mode switch no longer reloads every tab.
+- **Links from other apps** (20 Dec): "Open in Crux" in the share sheet, and x.com, reddit.com, instagram.com, linkedin.com and mastodon.social links open in their tab once allowed under Settings > Browsing and feeds > Links from other apps (Android 12+); on Android 11 and older, Android asks whether to open them in Crux or the browser. A system dark-mode switch no longer reloads every tab.
 - **English only** (20 Dec): the 30 inherited Flare languages covered about a third of the strings and none of Crux's own screens, so the app now ships English only until translations exist.
 - **Smaller changes** (20 Dec): the RSS reader no longer loads read-receipt pixels; release logs keep saved titles and feed URLs out; exported backups blank leftover API keys; settings that did nothing are hidden; onboarding and the store text say what is on by default and that Get site fixes contacts GitHub.
-- **Instagram ad data, LinkedIn and Reddit hiding** (20 Dec): Instagram's story, Reels and feed ads are taken out of the data its page reads (two switches, both on by default); LinkedIn hides sponsored posts by their "sponsored" tracking scope in any language; Reddit hides comment ad slots, the right-rail promoted post, ad trackers and the divider before an ad.
+- **Instagram ad data, LinkedIn and Reddit hiding** (20 Dec): Instagram's story, Reels and feed ads are taken out of the data its page reads (two switches, both on by default, but off for anyone who had turned off Instagram's ad hiding before: settings schema 5 and backup imports); LinkedIn hides sponsored posts by their "sponsored" tracking scope in any language; Reddit hides comment ad slots, the right-rail promoted post, ad trackers and the divider before an ad.
 - **Gates** (20 Dec): Pages deploys a changed `site-rules.json` only after Android CI passed for it (checked against every released app's parser), and the mirror must keep a minimum number of lines per site. A `v*` tag must match `fdroid.properties`; the release APK is checked for package, version, signer, debuggable flag and exported components; tags with `-` publish as pre-releases; an emulator launch test runs on tags without blocking the release. Tests pin every control Crux once hid by mistake as must-stay-visible.
 
 ## What Crux is now
@@ -37,7 +37,7 @@ Android only. **Five sites in live web tabs**, each with its own browser profile
 - **Ad addresses** (since 2.3.0): when you tap a bare domain that redirects to another company's page as an ad address, Crux opens the real page directly. Known ones are also labelled in the feed.
 
 ## Testing and release gate
-- `./gradlew :app:testDebugUnitTest` (1,396 tests at v2.4.0) and `./gradlew :app:assembleRelease`.
+- `./gradlew :app:testDebugUnitTest` (1,399 tests at v2.4.0) and `./gradlew :app:assembleRelease`.
 - Before tagging, regenerate the compat fixture: `python3 -I tools/site-rules-compat/extract.py <earlier tags…> HEAD` (see `docs/RELEASE_AND_PACKAGING.md`).
 - Before tagging: an independent review, CI green on the release commit, and a check of the APK's version, signer and that it is not debuggable.
 - After bumping `fdroid.properties`, confirm the built APK's `versionCode`. Gradle's configuration cache can miss the change, so rebuild with `--no-configuration-cache` if the version is stale.

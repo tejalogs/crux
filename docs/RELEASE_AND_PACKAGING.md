@@ -24,7 +24,7 @@ Create `signing.properties` in the project root (`storeFile`, `storePassword`, `
 2. Run the tests: `./gradlew :app:testDebugUnitTest`.
 3. Regenerate the site-rules compatibility fixture with the bump commit as the last argument, then commit it: `python3 -I tools/site-rules-compat/extract.py <earlier tags...> HEAD` (see the script's header). Do this before tagging so the tagged commit carries the new entry.
 4. Tag `v<versionName>` and push the tag. Every tag, release candidates included, needs a higher `versionCode` than every earlier `v*` tag (checked by `.github/scripts/check_tag_version.sh`).
-5. Attach the signed APK to the GitHub release.
+5. CI signs, verifies and publishes the release (`app-release.apk`, `SHA256SUMS`, provenance attestation) from the tag run. Check the Android CI tag run, its emulator smoke job and the release page; do not upload assets by hand.
 
 ## F-Droid
 

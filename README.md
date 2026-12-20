@@ -100,7 +100,7 @@ They overlap. [Nora](https://github.com/nonbili/Nora) covers more networks (incl
 
 ## How do I install Crux on Android?
 
-Crux runs on **Android 8.0 (API 26)** and newer. The APK is about 19 MB.
+Crux runs on **Android 8.0 (API 26)** and newer. The APK is about 17 MB.
 
 1. **[Download the latest Crux APK](https://github.com/tejalogs/crux/releases/latest/download/app-release.apk)** from GitHub ([all releases](https://github.com/tejalogs/crux/releases)).
 2. Allow your browser or files app to install it when Android asks.
@@ -126,10 +126,13 @@ The website is at **[tejalogs.github.io/crux](https://tejalogs.github.io/crux/)*
 No. Crux shows each site's own mobile web page in a private tab. It is independent and not affiliated with or endorsed by Meta, X Corp., Reddit, LinkedIn or Mastodon.
 
 ### Can Crux hide Reels on Instagram?
-Yes. Turn on "Hide Reels tab, links and Suggested reels" in Instagram's switches. You can also hide video and Reel posts in the feed and the Explore grid.
+Yes, and it is on by default: "Hide Reels tab, links and Suggested reels" in Instagram's switches. You can also hide video and Reel posts in the feed and the Explore grid.
 
 ### Does Crux make Instagram or X ad-free?
 Not completely. On X and Instagram, Crux takes the ads it recognises out of the site's data before they are drawn (on by default); on LinkedIn and Reddit it hides promoted posts on screen. Crux itself shows no ads. Signed in, the site still chooses and sends its ads and sees what you do.
+
+### Can links from other apps open in Crux?
+Yes. Share a link to "Open in Crux". On Android 12 and newer, links to the five sites open in their Crux tab once you allow them under Settings > Browsing and feeds > Links from other apps. On Android 11 and older, Android asks whether to open them in Crux or your browser until you pick one. Other links open in your browser.
 
 ### Does Crux store my password?
 No. You sign in on each site's real login page inside its own tab. Crux never asks for or reads your password.

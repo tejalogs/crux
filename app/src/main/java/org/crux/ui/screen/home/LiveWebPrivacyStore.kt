@@ -31,7 +31,7 @@ internal const val KEY_WEB_PRIVACY_SCHEMA = "web_privacy_schema"
  * 3 (1.0.16): X became tap-to-play so video-heavy timelines stay smooth while scrolling.
  * 4 (2.2.0): "Remove ads from X's data" became on by default, as in Brave.
  */
-internal const val WEB_PRIVACY_SCHEMA_VERSION = 4
+internal const val WEB_PRIVACY_SCHEMA_VERSION = 5
 
 /**
  * What Crux does when the person taps a site's own bookmark or save button (X, Reddit). Crux only
@@ -80,6 +80,27 @@ private fun autoplayKey(site: LiveWebSite) = "block_autoplay_v2.${site.name}"
 
 private fun tweakKey(tweak: SiteTweak) = "tweak_v2.${tweak.name}"
 
+/**
+ * A switch added later that starts off where the switch it extends had been turned off, with the
+ * schema that added it.
+ */
+internal data class FollowsEarlierOff(
+    val tweak: SiteTweak,
+    val earlier: SiteTweak,
+    val schema: Int,
+)
+
+/**
+ * Instagram's ad-data switches (2.4.0) are on by default, but someone who had turned off Instagram's
+ * "Hide ads and sponsored posts" did not choose to have Crux handle Instagram's ads, so for them they
+ * start off. Used by the settings migration and by backup imports.
+ */
+internal val TWEAKS_FOLLOWING_AN_EARLIER_OFF =
+    listOf(
+        FollowsEarlierOff(SiteTweak.InstagramStoryReelAdData, earlier = SiteTweak.InstagramAds, schema = 5),
+        FollowsEarlierOff(SiteTweak.InstagramFeedAdData, earlier = SiteTweak.InstagramAds, schema = 5),
+    )
+
 /** Sites whose saved autoplay value is reset once by the schema 2 migration. */
 private val SCHEMA_2_AUTOPLAY_RESET = listOf(LiveWebSite.Reddit, LiveWebSite.LinkedIn)
 
@@ -106,6 +127,10 @@ internal fun migrateWebPrivacyPrefs(prefs: SharedPreferences) {
             // "Remove ads from X's data" became on by default (December 2026, as in Brave).
             remove(tweakKey(SiteTweak.XFilterAdData))
         }
+        // Reads here see the saved state: edits apply only on commit.
+        TWEAKS_FOLLOWING_AN_EARLIER_OFF
+            .filter { stored < it.schema && !prefs.getBoolean(tweakKey(it.earlier), true) }
+            .forEach { putBoolean(tweakKey(it.tweak), false) }
         putInt(KEY_WEB_PRIVACY_SCHEMA, WEB_PRIVACY_SCHEMA_VERSION)
     }
 }

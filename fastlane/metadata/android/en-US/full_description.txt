@@ -2,14 +2,14 @@ Crux puts Instagram, X, LinkedIn, Reddit and mastodon.social in one calm app, ea
 
 <b>How it works</b>
 
-Crux does not reimplement these services. Each site runs in its own isolated WebView profile, so the cookies, logins and storage of one site never touch another. You sign in on the site's own page, and your session stays inside that WebView on your device. Crux does not keep your passwords, and it has no Crux account or server.
+Crux does not reimplement these services. Each site runs in its own isolated WebView profile, so on a current Android System WebView the cookies, logins and storage of one site stay apart from another. You sign in on the site's own page, and your session stays inside that WebView on your device. Crux does not keep your passwords, and it has no Crux account or server.
 
 <b>Privacy &amp; Tweaks</b>
 * Per-site protection level: Standard hides unwanted page elements; Strict also blocks known trackers.
 * Focus toggles: hide Reels and Explore, "Who to follow" and trends, promoted posts and app-install nags.
 * Block autoplay, clear one site's data, screenshot protection, Global Privacy Control, tracking-parameter removal on links.
 * Links open in your default browser with tracking removed first (links to the supported sites open in their Crux tab).
-* On by default: Crux hides the ads and promoted posts it recognises (not every ad is caught), and Instagram Reels and Explore. Turn any back on per site.
+* On by default: Crux hides the ads and promoted posts it recognises (not every ad is caught), Who to follow and trends, AI features, app prompts, and Instagram Reels and Explore. Turn any back on per site.
 
 Important: the tweaks on logged-in sites change only what you see on the page: they hide things and, with uBlock Origin's scriptlets as in Brave, take ads out of what the site sends to the page. They do not stop the site itself from seeing your activity. The sites you use are still proprietary services and still know who you are when you are signed in.
 
@@ -25,7 +25,7 @@ Important: the tweaks on logged-in sites change only what you see on the page: t
 * The AI model is downloaded from Hugging Face only when you choose to; Hugging Face sees that download. Your text never leaves the phone.
 
 <b>Network</b>
-Crux talks only to the sites you open and, with "Get site fixes" on (the default), to GitHub every couple of hours for its rule fixes and the block lists Brave uses (uBlock Origin, EasyList, Brave). The optional update check and the optional AI model download are off until you choose them. Crux doesn't notify you about messages or mentions.
+Crux talks to the sites and feeds you open (and the hosts they load from) and, with "Get site fixes" on (the default), to GitHub every couple of hours for its rule fixes and the block lists Brave uses (uBlock Origin, EasyList, Brave). The optional update check and the optional AI model download are off until you choose them. Crux doesn't notify you about messages or mentions.
 
 No ads of its own, no analytics, no crash reporting, no Crux server.
 
