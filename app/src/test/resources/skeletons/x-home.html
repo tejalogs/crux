@@ -1,0 +1,38 @@
+<!-- X home timeline, shaped like the page after the Nov 26 incident (f8337b123): organic text and
+     video posts sit in cells with placementTracking INSIDE the article; an ad has it AROUND the article. -->
+<html><body><div id="react-root">
+<header><nav role="navigation" aria-label="Primary">
+  <a data-keep="home-nav" href="/home" aria-label="Home"></a>
+  <a data-keep="explore-nav" href="/explore" aria-label="Search and explore"></a>
+  <a data-keep="notifications-nav" href="/notifications" aria-label="Notifications"></a>
+  <a data-keep="messages-nav" href="/messages" aria-label="Chat"></a>
+  <a data-keep="profile-nav" data-testid="AppTabBar_Profile_Link" href="/someone" aria-label="Profile"></a>
+  <a data-ad="premium-nav" href="/i/premium_sign_up" aria-label="Premium"></a>
+</nav></header>
+<main>
+<div data-testid="primaryColumn" data-keep="primary-column">
+  <div role="tablist" data-keep="home-tabs">
+    <a role="tab" href="/home" data-keep="for-you-tab">For you</a>
+    <a role="tab" href="/home" data-keep="following-tab">Following</a>
+  </div>
+  <div data-testid="cellInnerDiv" data-keep="organic-text-cell"><div><div class="r-a">
+    <article data-testid="tweet" tabindex="0"><div data-testid="User-Name">Ann</div><div data-testid="tweetText">Good morning</div>
+      <div data-testid="reply"></div><div data-testid="like"></div>
+    </article></div></div></div>
+  <div data-testid="cellInnerDiv" data-keep="organic-video-cell"><div><div class="r-b">
+    <article data-testid="tweet" tabindex="0"><div data-testid="User-Name">Bo</div><div data-testid="tweetText">Watch this</div>
+      <div data-testid="placementTracking" data-keep="video-player-wrapper"><div data-testid="videoPlayer"><video></video></div></div>
+    </article></div></div></div>
+  <div data-testid="cellInnerDiv" data-ad="promoted-post-cell"><div data-testid="placementTracking">
+    <article data-testid="tweet" tabindex="0"><div data-testid="User-Name">Brand</div><div>Ad</div></article></div></div>
+  <div data-testid="cellInnerDiv" data-keep="opened-post-cell"><div><div>
+    <article data-testid="tweet" tabindex="-1"><div data-testid="tweetText">The post you opened</div>
+      <a role="tab" href="/ann/status/1/likes" data-keep="likes-tab">Likes</a></article></div></div></div>
+</div>
+<div data-testid="sidebarColumn">
+  <div data-keep="search-box"><form role="search"><input data-testid="SearchBox_Search_Input" aria-label="Search" type="text"></form></div>
+  <div aria-label="Timeline: Trending now" data-ad="trends-box-off-explore"></div>
+  <aside aria-label="Who to follow" data-ad="who-to-follow"></aside>
+</div>
+</main>
+</div></body></html>

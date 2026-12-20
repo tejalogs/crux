@@ -1,0 +1,17 @@
+<!-- Reddit feed and community page (4535c2d59, 123d3cc50): the header with menu and search, and the Join button, stay. -->
+<html><body>
+<header data-keep="site-header">
+  <button aria-label="Open menu" data-keep="menu-button"></button>
+  <a href="/" data-keep="home-link">reddit</a>
+  <faceplate-search-input data-keep="search-input"><form role="search"><input type="search" name="q" placeholder="Search Reddit"></form></faceplate-search-input>
+</header>
+<main>
+  <section data-keep="community-header"><h1>r/android</h1><shreddit-join-button data-keep="join-button"><button data-keep="join-text-button">Join</button></shreddit-join-button></section>
+  <shreddit-post view-type="community" data-keep="feed-post" permalink="/r/android/comments/1/a/"><a slot="title" href="/r/android/comments/1/a/">A post</a></shreddit-post>
+  <shreddit-post view-type="feed" data-keep="feed-post-2"><a slot="title" href="/r/android/comments/2/b/">Another</a></shreddit-post>
+  <shreddit-ad-post data-ad="ad-post"><a href="https://ads.example.com">Sponsored</a></shreddit-ad-post>
+  <shreddit-post view-type="recommendation" data-ad="recommended-post"></shreddit-post>
+  <xpromo-bottom-bar data-ad="app-bar"></xpromo-bottom-bar>
+  <faceplate-banner data-ad="app-banner"><a href="https://reddit.app.link/x">Use the app</a></faceplate-banner>
+</main>
+</body></html>

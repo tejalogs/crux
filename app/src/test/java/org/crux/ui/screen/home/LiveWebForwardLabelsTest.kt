@@ -4,7 +4,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
-import org.junit.Assume.assumeTrue
 import org.junit.Test
 import java.io.File
 import java.util.concurrent.TimeUnit
@@ -29,8 +28,7 @@ class LiveWebForwardLabelsTest {
 
     @Test
     fun linksShowingAForwardingAddressAreLabelled() {
-        val node = listOf("node", "/usr/local/bin/node", "/opt/homebrew/bin/node").firstOrNull { canRun(it) }
-        assumeTrue("node is not installed", node != null)
+        val node = NodeHarness.require()
         val js = requireNotNull(forwardLabelScript(domains))
         val attr = PageMarkers.attr("forward")
         val harness =
@@ -90,11 +88,4 @@ class LiveWebForwardLabelsTest {
             dir.deleteRecursively()
         }
     }
-
-    private fun canRun(command: String): Boolean =
-        runCatching {
-            val p = ProcessBuilder(command, "--version").redirectErrorStream(true).start()
-            p.inputStream.readBytes()
-            p.waitFor(10, TimeUnit.SECONDS) && p.exitValue() == 0
-        }.getOrDefault(false)
 }

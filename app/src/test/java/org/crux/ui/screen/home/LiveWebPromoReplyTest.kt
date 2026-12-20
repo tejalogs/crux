@@ -5,7 +5,6 @@ import java.util.concurrent.TimeUnit
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
-import org.junit.Assume.assumeTrue
 
 /** Runs the X promo-reply script in node against a small mock of a post's page. */
 class LiveWebPromoReplyTest {
@@ -41,8 +40,7 @@ class LiveWebPromoReplyTest {
     }
 
     private fun run(path: String, openedMounted: Boolean = true): String {
-        val node = listOf("node", "/usr/local/bin/node", "/opt/homebrew/bin/node").firstOrNull { canRun(it) }
-        assumeTrue("node is not installed", node != null)
+        val node = NodeHarness.require()
         val file = File.createTempFile("promo_replies", ".js")
         try {
             file.writeText(harness(path, openedMounted))
@@ -54,9 +52,6 @@ class LiveWebPromoReplyTest {
             file.delete()
         }
     }
-
-    private fun canRun(command: String): Boolean =
-        runCatching { ProcessBuilder(command, "--version").start().waitFor() == 0 }.getOrDefault(false)
 
     private fun harness(path: String, openedMounted: Boolean): String =
         """

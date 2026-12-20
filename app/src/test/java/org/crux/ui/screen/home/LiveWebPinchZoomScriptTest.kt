@@ -4,7 +4,6 @@ import java.io.File
 import java.util.concurrent.TimeUnit
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
-import org.junit.Assume.assumeTrue
 import org.junit.Test
 
 /**
@@ -38,8 +37,7 @@ class LiveWebPinchZoomScriptTest {
     }
 
     private fun run(content: String?): String {
-        val node = listOf("node", "/usr/local/bin/node", "/opt/homebrew/bin/node").firstOrNull { canRun(it) }
-        assumeTrue("node is not installed", node != null)
+        val node = NodeHarness.require()
         val attr = if (content == null) "null" else "'" + content + "'"
         val program =
             """
@@ -78,11 +76,4 @@ class LiveWebPinchZoomScriptTest {
                 .replace("\n", "\\n")
                 .replace("\r", "") +
             "\""
-
-    private fun canRun(command: String): Boolean =
-        runCatching {
-            val p = ProcessBuilder(command, "--version").redirectErrorStream(true).start()
-            p.inputStream.readBytes()
-            p.waitFor(10, TimeUnit.SECONDS) && p.exitValue() == 0
-        }.getOrDefault(false)
 }

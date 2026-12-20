@@ -11,7 +11,6 @@ import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
-import org.junit.Assume.assumeTrue
 import org.junit.Test
 
 /**
@@ -112,8 +111,7 @@ class LiveWebDockLiftTest {
     private fun cases(): JsonObject = sharedCases
 
     private fun runCases(): JsonObject {
-        val node = listOf("node", "/usr/local/bin/node", "/opt/homebrew/bin/node").firstOrNull { canRun(it) }
-        assumeTrue("node is not installed", node != null)
+        val node = NodeHarness.require()
         val dir = kotlin.io.path.createTempDirectory("docklift").toFile()
         try {
             // 72dp at a 2.75 density: what the dock covers on a typical phone.
@@ -133,13 +131,6 @@ class LiveWebDockLiftTest {
             dir.deleteRecursively()
         }
     }
-
-    private fun canRun(command: String): Boolean =
-        runCatching {
-            val p = ProcessBuilder(command, "--version").redirectErrorStream(true).start()
-            p.inputStream.readBytes()
-            p.waitFor(10, TimeUnit.SECONDS) && p.exitValue() == 0
-        }.getOrDefault(false)
 
     private companion object {
         // One node run serves every test.
