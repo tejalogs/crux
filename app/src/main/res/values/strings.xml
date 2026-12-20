@@ -708,7 +708,7 @@
     <string name="crux_compose_add_link">Add a link</string>
     <string name="crux_compose_post_to">Post to</string>
     <string name="crux_compose_no_platforms">No platforms that support posting are set up yet.</string>
-    <string name="crux_compose_footnote">Each app opens with your text filled in and you tap Post yourself. Crux never posts behind your back, which keeps your accounts safe from being flagged.</string>
+    <string name="crux_compose_footnote">Each app opens with your text filled in and you tap Post yourself. Crux never posts for you, which lowers the chance of your account being flagged.</string>
     <string name="crux_compose_post">Post</string>
     <string name="crux_compose_post_count">Post to %1$d</string>
     <string name="live_share_instagram_hint">Caption copied. Tap + in Instagram, pick a photo and paste.</string>
@@ -748,7 +748,7 @@
     <string name="crux_onboarding_rss_selected_count">%1$d selected</string>
     <string name="crux_onboarding_rss_added">Already in your feeds</string>
     <string name="crux_onboarding_protection_title">Protection is already on</string>
-    <string name="crux_onboarding_protection_body">Each site gets its own private profile, tracking is stripped from links you open, and Reddit trackers are blocked. Hide Reels, promoted posts and suggestions in Site protection and tweaks.</string>
+    <string name="crux_onboarding_protection_body">Each site gets its own private profile, tracking is stripped from links you open, and Reddit trackers are blocked. Already hidden: ads, promoted posts, and Instagram Reels and Explore. Turn any back on, or hide more, in Site protection. Get site fixes is on too: every couple of hours Crux asks GitHub for rule fixes and the block lists Brave uses, so GitHub sees your IP address. Turn it off in About. Crux doesn\'t notify you about messages or mentions; open the site to see them.</string>
     <string name="crux_onboarding_rss_select_all">Select all</string>
     <string name="crux_onboarding_rss_deselect_all">Clear</string>
     <string name="crux_onboarding_sovereign_pill">No Crux account • No tracking by Crux</string>
@@ -1232,7 +1232,7 @@
     <string name="live_web_shared_store_note_update">Update WebView</string>
     <string name="privacy_web_sessions_desc_shared">This phone\'s WebView has no separate profiles, so all sites share one cookie store and saved site data inside Crux. Update Android System WebView to give each site its own profile.</string>
     <string name="crux_onboarding_signin_privacy_shared">Crux never sees your password. On this phone all sites share one cookie store inside Crux; update Android System WebView to keep them separate.</string>
-    <string name="crux_onboarding_protection_body_shared">Tracking is stripped from links you open, and Reddit trackers are blocked. This phone\'s WebView cannot give each site its own profile, so the sites share one cookie store until you update Android System WebView. Hide Reels, promoted posts and suggestions in Site protection and tweaks.</string>
+    <string name="crux_onboarding_protection_body_shared">Tracking is stripped from links you open, and Reddit trackers are blocked. This phone\'s WebView cannot give each site its own profile, so the sites share one cookie store until you update Android System WebView. Already hidden: ads, promoted posts, and Instagram Reels and Explore. Turn any back on, or hide more, in Site protection. Get site fixes is on too: every couple of hours Crux asks GitHub for rule fixes and the block lists Brave uses, so GitHub sees your IP address. Turn it off in About. Crux doesn\'t notify you about messages or mentions; open the site to see them.</string>
     <string name="tab_settings_move_up">Move up</string>
     <string name="tab_settings_move_down">Move down</string>
     <string name="tab_settings_reorder">Reorder</string>

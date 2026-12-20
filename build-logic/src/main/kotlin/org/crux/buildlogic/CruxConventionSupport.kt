@@ -88,7 +88,11 @@ class CruxAndroidApplicationSpec internal constructor(
                 disable.add("MissingTranslation")
             }
             androidResources {
-                generateLocaleConfig = true
+                // English only until translations exist: the 30 inherited Flare locales covered about a
+                // third of the strings and none of Crux's own screens, so people saw a mix of languages.
+                // The values-* files stay for a future translation effort.
+                generateLocaleConfig = false
+                localeFilters += "en"
             }
             configure()
         }
