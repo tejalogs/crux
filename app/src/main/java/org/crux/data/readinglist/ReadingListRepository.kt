@@ -15,6 +15,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import okio.Path
+import org.crux.common.SafeLog
 import org.crux.data.io.FileStorage
 import org.koin.core.annotation.Single
 import java.io.IOException
@@ -121,7 +122,7 @@ public class ReadingListRepository internal constructor(
         return try {
             decode(fileStorage.read(path).decodeToString())
         } catch (e: Exception) {
-            Log.e(TAG, "Could not decode ${path.name}; moving it aside", e)
+            Log.e(TAG, "Could not decode ${path.name}; moving it aside (${SafeLog.describe(e)})", SafeLog.error(e))
             reportLoadProblem(path, ReadingListLoadProblem.MovedAside)
             setAside(path, fileStorage.dataStoreFile(corruptName(System.currentTimeMillis())))
             fallback
@@ -138,10 +139,10 @@ public class ReadingListRepository internal constructor(
     ) {
         val moved = runCatching { fileStorage.move(path, corruptPath) }
         if (moved.isSuccess) return
-        Log.e(TAG, "Could not move corrupt ${path.name} aside", moved.exceptionOrNull())
+        Log.e(TAG, "Could not move corrupt ${path.name} aside (${SafeLog.describe(moved.exceptionOrNull())})", SafeLog.error(moved.exceptionOrNull()))
         val copied =
             runCatching { fileStorage.writeAtomically(corruptPath, fileStorage.read(path)) }
-                .onFailure { Log.e(TAG, "Could not copy corrupt ${path.name} aside", it) }
+                .onFailure { Log.e(TAG, "Could not copy corrupt ${path.name} aside (${SafeLog.describe(it)})", SafeLog.error(it)) }
         if (copied.isFailure) {
             blockedPaths.add(path)
             reportLoadProblem(path, ReadingListLoadProblem.Blocked)
@@ -165,7 +166,7 @@ public class ReadingListRepository internal constructor(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            Log.e(TAG, "Could not write ${path.name}", e)
+            Log.e(TAG, "Could not write ${path.name} (${SafeLog.describe(e)})", SafeLog.error(e))
             false
         }
     }
