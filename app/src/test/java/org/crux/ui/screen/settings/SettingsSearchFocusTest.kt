@@ -59,7 +59,8 @@ class SettingsSearchFocusTest {
         val tagged =
             dir.listFiles { f -> f.extension == "kt" }.orEmpty()
                 .flatMap { f -> tagRegex.findAll(f.readText()).map { it.groupValues[1] }.toList() }
-        val index = buildSettingsSearchIndex(text = { "t$it" }, sdkInt = 99, isDebug = true)
+        // Big screen, so the index holds every row that can be shown anywhere (Deck mode is big-screen only).
+        val index = buildSettingsSearchIndex(text = { "t$it" }, sdkInt = 99, isDebug = true, isBigScreen = true)
         val expected = index.filter { it.scrollsToRow() }.map { it.id }.toSet()
         val allIds = index.map { it.id }.toSet()
 

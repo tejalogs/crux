@@ -1,6 +1,7 @@
 package org.crux.ui.screen.home
 
 import org.junit.Assume.assumeTrue
+import java.util.concurrent.TimeUnit
 
 /**
  * Finds node for the tests that run injected scripts against a fake page. On a developer machine
@@ -27,4 +28,10 @@ internal object NodeHarness {
         return requireNotNull(node)
     }
 
+    private fun canRun(command: String): Boolean =
+        runCatching {
+            val p = ProcessBuilder(command, "--version").redirectErrorStream(true).start()
+            p.inputStream.readBytes()
+            p.waitFor(VERSION_TIMEOUT_SECONDS, TimeUnit.SECONDS) && p.exitValue() == 0
+        }.getOrDefault(false)
 }

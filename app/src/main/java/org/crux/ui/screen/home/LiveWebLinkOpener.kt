@@ -2,8 +2,10 @@ package org.crux.ui.screen.home
 
 import android.app.ActivityManager
 import android.content.ActivityNotFoundException
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.os.Handler
 import android.os.Looper
 import android.os.Message
@@ -573,6 +575,35 @@ internal fun Route.initialLink(): String? =
     }
 
 /** The explicit "open in browser" buttons: the page's own URL goes to the default browser, never back into Crux. */
+private const val SYSTEM_PICKER_PACKAGE = "android"
+
+/**
+ * Crux can be chosen as the app for x.com, reddit.com and the other sites' links. A site link Crux
+ * itself sends to the browser (a sign-in or help page, say) must not come straight back to Crux,
+ * or the two would bounce forever. When Android would hand [view] to Crux, ask with a chooser that
+ * leaves Crux's link receiver out.
+ */
+private fun withoutCruxAsHandler(
+    context: Context,
+    view: Intent,
+): Intent {
+    val pm = context.packageManager
+    // Only links to the five sites can reach Crux; every other link opens exactly as before.
+    val cruxCanHandle =
+        runCatching {
+            pm.queryIntentActivities(view, PackageManager.MATCH_DEFAULT_ONLY).any { it.activityInfo.packageName == context.packageName }
+        }.getOrDefault(false)
+    if (!cruxCanHandle) return view
+    val handler = runCatching { pm.resolveActivity(view, PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo?.packageName }.getOrNull()
+    // "android" is the system's own picker, shown when no default is set: it would list Crux too.
+    if (handler != null && handler != context.packageName && handler != SYSTEM_PICKER_PACKAGE) return view
+    val ownReceiver = ComponentName(context, org.crux.OpenLinkActivity::class.java)
+    return Intent
+        .createChooser(view, null)
+        .putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, arrayOf(ownReceiver))
+        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+}
+
 internal fun openInSystemBrowser(
     context: Context,
     url: String,
@@ -585,11 +616,11 @@ internal fun openInSystemBrowser(
         return
     }
     try {
-        context.startActivity(
+        val view =
             Intent(Intent.ACTION_VIEW, link.toUri())
                 .putExtra(Browser.EXTRA_APPLICATION_ID, context.packageName)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-        )
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        context.startActivity(withoutCruxAsHandler(context, view))
         LiveWebPrivacyCounters.get(context).recordLinkCleaned(url.trim(), link)
     } catch (_: ActivityNotFoundException) {
         Toast.makeText(context, R.string.unable_to_open_link, Toast.LENGTH_SHORT).show()

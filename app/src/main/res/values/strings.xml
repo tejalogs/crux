@@ -1286,4 +1286,9 @@
     <string name="settings_site_tweaks_subtitle">Per-site protection level and focus tweaks for Instagram, X, LinkedIn, Reddit and Mastodon</string>
     <string name="settings_ai_engine_moved_note">Hardware backend, multi-token prediction, the Ollama endpoint and the summary prompt are in Settings › Advanced.</string>
     <string name="settings_search_reader_text_size">Reader text size</string>
+    <string name="live_web_renderer_stopped_title">Page stopped</string>
+    <string name="live_web_renderer_stopped_subtitle">%1$s stopped working. Tap Reload to open it again from the start.</string>
+    <string name="live_web_webview_unavailable">Android System WebView is unavailable or updating. Try again in a moment.</string>
+    <string name="hardened_browser_renderer_stopped">The page stopped working. Tap Reload to open it again.</string>
+    <string name="open_in_crux_share_label">Open in Crux</string>
 </resources>

@@ -570,330 +570,330 @@ internal fun LiveWebScreen(
                 stoppedWaitingForTap = false
                 crashGeneration += 1
             }
-            return@key
-        }
-        val page =
-            remember(site, startUrl, pages, crashGeneration, buildAttempt) {
-                try {
-                    if (!ownsPage && pages != null) {
-                        pages.page(site, context)
-                    } else {
-                        LiveWebPage(site, context, startUrl = startUrl)
-                    }
-                } catch (e: RuntimeException) {
-                    null
-                }
-            }
-        if (page == null) {
-            RendererStoppedScreen(site = site, onBack = onBack, unavailable = true) { buildAttempt += 1 }
-            return@key
-        }
-        LaunchedEffect(page.rendererCrashed) {
-            if (page.rendererCrashed) {
-                val action =
-                    if (!ownsPage && pages != null) {
-                        pages.onRendererGone(site, page.rendererDidCrash)
-                    } else {
-                        page.destroy()
-                        val nowMs = System.currentTimeMillis()
-                        ownCrashTimes = RendererRecovery.record(ownCrashTimes, nowMs)
-                        RendererRecovery.decide(ownCrashTimes, nowMs, page.rendererDidCrash)
-                    }
-                // The first loss rebuilds the screen the person is looking at; a repeat waits for a tap.
-                if (action == RendererRecoveryAction.Rebuild) {
-                    crashGeneration += 1
-                } else {
-                    stoppedWaitingForTap = true
-                }
-            }
-        }
-        LaunchedEffect(page, site, forSignIn) {
-            if (forSignIn && !site.hasSession()) {
-                val current = page.webView.url
-                if (!LiveWebSessionState.isAuthOrLoginUrl(current) || isExternalOAuthUrl(current)) {
-                    page.webView.loadUrl(site.loginUrl)
-                }
-            }
-        }
-        LaunchedEffect(site, page, autoReturnOnSignIn) {
-            if (!autoReturnOnSignIn) return@LaunchedEffect
-            // getCookie sees cookies as soon as the page sets them, so the poll needs no flush.
-            while (true) {
-                if (site.hasSession()) {
-                    // Once, so the new sign-in reaches disk even if the app is killed right away.
-                    runCatching { site.cookieManager().flush() }
-                    delay(350L)
-                    // A page this screen owns is destroyed on the way out, which reloads the
-                    // home tab because the signed-in state changed.
-                    if (!ownsPage) page.webView.loadUrl(site.homeUrl)
-                    connections?.refresh()
-                    Toast.makeText(context, "Signed in to ${site.label}", Toast.LENGTH_SHORT).show()
-                    onBack()
-                    break
-                }
-                delay(SIGN_IN_POLL_MS)
-            }
-        }
-        var pendingBookmarkPost by remember { mutableStateOf<ExtractedSocialPost?>(null) }
-        val privacyStore = remember(context) { LiveWebPrivacyStore.get(context) }
-        val privacySettings by privacyStore.settings.collectAsState()
-        val nativeBookmarkMode by rememberUpdatedState(privacySettings.nativeBookmarkMode)
-        val bookmarkRepository = koinInject<ReadingListRepository>()
-        val bookmarkScope = rememberCoroutineScope()
-        val savedToCruxMsg = stringResource(R.string.linkedin_reading_list_saved)
-        val saveFailedMsg = stringResource(R.string.reading_list_save_failed)
-        DisposableEffect(page, site) {
-            // Same Ask / Always / Off rule as home tabs; Ask opens the sheet here (no snackbar host).
-            val trigger = {
-                val reaction = nativeBookmarkReactionFor(site, nativeBookmarkMode)
-                if (reaction != NativeBookmarkReaction.Ignore) {
-                    extractPostFromWebView(site, page.webView) { extracted ->
-                        if (!AppLock.isUnlocked) return@extractPostFromWebView
-                        if (reaction == NativeBookmarkReaction.SaveSilently) {
-                            bookmarkScope.launch {
-                                val saved =
-                                    saveNativeBookmarkSilently(
-                                        repository = bookmarkRepository,
-                                        prefetcher = OfflineMediaPrefetcher(context),
-                                        post = extracted,
-                                    )
-                                Toast.makeText(context, if (saved) savedToCruxMsg else saveFailedMsg, Toast.LENGTH_SHORT).show()
-                            }
+        } else {
+            val page =
+                remember(site, startUrl, pages, crashGeneration, buildAttempt) {
+                    try {
+                        if (!ownsPage && pages != null) {
+                            pages.page(site, context)
                         } else {
-                            pendingBookmarkPost = extracted
+                            LiveWebPage(site, context, startUrl = startUrl)
+                        }
+                    } catch (e: RuntimeException) {
+                        null
+                    }
+                }
+            if (page == null) {
+                RendererStoppedScreen(site = site, onBack = onBack, unavailable = true) { buildAttempt += 1 }
+            } else {
+                LaunchedEffect(page.rendererCrashed) {
+                    if (page.rendererCrashed) {
+                        val action =
+                            if (!ownsPage && pages != null) {
+                                pages.onRendererGone(site, page.rendererDidCrash)
+                            } else {
+                                page.destroy()
+                                val nowMs = System.currentTimeMillis()
+                                ownCrashTimes = RendererRecovery.record(ownCrashTimes, nowMs)
+                                RendererRecovery.decide(ownCrashTimes, nowMs, page.rendererDidCrash)
+                            }
+                        // The first loss rebuilds the screen the person is looking at; a repeat waits for a tap.
+                        if (action == RendererRecoveryAction.Rebuild) {
+                            crashGeneration += 1
+                        } else {
+                            stoppedWaitingForTap = true
                         }
                     }
                 }
-            }
-            page.onNativeBookmarkTap = trigger
-            onDispose {
-                if (page.onNativeBookmarkTap === trigger) page.onNativeBookmarkTap = null
-            }
-        }
-        val smartReply = rememberSmartReplyAction(site, page)
-        pendingBookmarkPost?.let { postToSave ->
-            SaveToBookmarkFolderSheet(
-                post = postToSave,
-                onDismiss = { pendingBookmarkPost = null },
-                onSmartReply = if (site.smartReplies) smartReply else null,
-            )
-        }
-        CruxScaffold(
-            topBar = {
-                CruxTopAppBar(
-                    title = {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            PlatformBadge(platform = CruxPlatform.forSite(site), size = 28.dp)
-                            Column {
-                                Text(
-                                    text = if (autoReturnOnSignIn) "Sign in to ${site.label}" else site.label,
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                val subtitle =
-                                    if (autoReturnOnSignIn) {
-                                        "Returns automatically once signed in"
-                                    } else {
-                                        formatCompactHostPath(page.currentUrl)
+                LaunchedEffect(page, site, forSignIn) {
+                    if (forSignIn && !site.hasSession()) {
+                        val current = page.webView.url
+                        if (!LiveWebSessionState.isAuthOrLoginUrl(current) || isExternalOAuthUrl(current)) {
+                            page.webView.loadUrl(site.loginUrl)
+                        }
+                    }
+                }
+                LaunchedEffect(site, page, autoReturnOnSignIn) {
+                    if (!autoReturnOnSignIn) return@LaunchedEffect
+                    // getCookie sees cookies as soon as the page sets them, so the poll needs no flush.
+                    while (true) {
+                        if (site.hasSession()) {
+                            // Once, so the new sign-in reaches disk even if the app is killed right away.
+                            runCatching { site.cookieManager().flush() }
+                            delay(350L)
+                            // A page this screen owns is destroyed on the way out, which reloads the
+                            // home tab because the signed-in state changed.
+                            if (!ownsPage) page.webView.loadUrl(site.homeUrl)
+                            connections?.refresh()
+                            Toast.makeText(context, "Signed in to ${site.label}", Toast.LENGTH_SHORT).show()
+                            onBack()
+                            break
+                        }
+                        delay(SIGN_IN_POLL_MS)
+                    }
+                }
+                var pendingBookmarkPost by remember { mutableStateOf<ExtractedSocialPost?>(null) }
+                val privacyStore = remember(context) { LiveWebPrivacyStore.get(context) }
+                val privacySettings by privacyStore.settings.collectAsState()
+                val nativeBookmarkMode by rememberUpdatedState(privacySettings.nativeBookmarkMode)
+                val bookmarkRepository = koinInject<ReadingListRepository>()
+                val bookmarkScope = rememberCoroutineScope()
+                val savedToCruxMsg = stringResource(R.string.linkedin_reading_list_saved)
+                val saveFailedMsg = stringResource(R.string.reading_list_save_failed)
+                DisposableEffect(page, site) {
+                    // Same Ask / Always / Off rule as home tabs; Ask opens the sheet here (no snackbar host).
+                    val trigger = {
+                        val reaction = nativeBookmarkReactionFor(site, nativeBookmarkMode)
+                        if (reaction != NativeBookmarkReaction.Ignore) {
+                            extractPostFromWebView(site, page.webView) { extracted ->
+                                if (!AppLock.isUnlocked) return@extractPostFromWebView
+                                if (reaction == NativeBookmarkReaction.SaveSilently) {
+                                    bookmarkScope.launch {
+                                        val saved =
+                                            saveNativeBookmarkSilently(
+                                                repository = bookmarkRepository,
+                                                prefetcher = OfflineMediaPrefetcher(context),
+                                                post = extracted,
+                                            )
+                                        Toast.makeText(context, if (saved) savedToCruxMsg else saveFailedMsg, Toast.LENGTH_SHORT).show()
                                     }
-                                if (subtitle != null) {
-                                    Text(
-                                        text = subtitle,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
+                                } else {
+                                    pendingBookmarkPost = extracted
                                 }
                             }
                         }
-                    },
-                    navigationIcon = {
-                        BackButton(
-                            onBack = {
-                                if (page.customVideoView != null) {
-                                    page.exitFullscreenVideo()
-                                } else if (isExternalOAuthUrl(page.webView.url)) {
-                                    page.goBack()
+                    }
+                    page.onNativeBookmarkTap = trigger
+                    onDispose {
+                        if (page.onNativeBookmarkTap === trigger) page.onNativeBookmarkTap = null
+                    }
+                }
+                val smartReply = rememberSmartReplyAction(site, page)
+                pendingBookmarkPost?.let { postToSave ->
+                    SaveToBookmarkFolderSheet(
+                        post = postToSave,
+                        onDismiss = { pendingBookmarkPost = null },
+                        onSmartReply = if (site.smartReplies) smartReply else null,
+                    )
+                }
+                CruxScaffold(
+                    topBar = {
+                        CruxTopAppBar(
+                            title = {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
+                                    PlatformBadge(platform = CruxPlatform.forSite(site), size = 28.dp)
+                                    Column {
+                                        Text(
+                                            text = if (autoReturnOnSignIn) "Sign in to ${site.label}" else site.label,
+                                            style = MaterialTheme.typography.titleMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        val subtitle =
+                                            if (autoReturnOnSignIn) {
+                                                "Returns automatically once signed in"
+                                            } else {
+                                                formatCompactHostPath(page.currentUrl)
+                                            }
+                                        if (subtitle != null) {
+                                            Text(
+                                                text = subtitle,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
+                                    }
+                                }
+                            },
+                            navigationIcon = {
+                                BackButton(
+                                    onBack = {
+                                        if (page.customVideoView != null) {
+                                            page.exitFullscreenVideo()
+                                        } else if (isExternalOAuthUrl(page.webView.url)) {
+                                            page.goBack()
+                                        } else {
+                                            onBack()
+                                        }
+                                    },
+                                )
+                            },
+                            actions = {
+                                if (autoReturnOnSignIn) {
+                                    IconButton(onClick = { page.webView.reload() }) {
+                                        FAIcon(
+                                            imageVector = FontAwesomeIcons.Solid.RotateRight,
+                                            contentDescription = stringResource(R.string.web_nav_reload),
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                    }
                                 } else {
-                                    onBack()
+                                    if (site.smartReplies) {
+                                        IconButton(onClick = smartReply) {
+                                            FAIcon(
+                                                imageVector = FontAwesomeIcons.Solid.WandMagicSparkles,
+                                                contentDescription = stringResource(R.string.live_web_smart_reply),
+                                                modifier = Modifier.size(18.dp),
+                                            )
+                                        }
+                                    }
+                                    IconButton(
+                                        onClick = {
+                                            extractPostFromWebView(site, page.webView) { extracted ->
+                                                pendingBookmarkPost = extracted
+                                            }
+                                        },
+                                    ) {
+                                        FAIcon(
+                                            imageVector = FontAwesomeIcons.Solid.Bookmark,
+                                            contentDescription = "Save to Bookmark Folder",
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                    }
                                 }
                             },
                         )
                     },
-                    actions = {
-                        if (autoReturnOnSignIn) {
-                            IconButton(onClick = { page.webView.reload() }) {
-                                FAIcon(
-                                    imageVector = FontAwesomeIcons.Solid.RotateRight,
-                                    contentDescription = stringResource(R.string.web_nav_reload),
-                                    modifier = Modifier.size(18.dp),
-                                )
-                            }
+                ) { contentPadding ->
+                    BindFileChooser(page)
+                    WebSessionLifecycleSuspender(webView = page.webView, isVisible = true)
+                    val webBackgroundColor = MaterialTheme.colorScheme.background.toArgb()
+                    LaunchedEffect(page, webBackgroundColor) {
+                        page.webView.setBackgroundColor(webBackgroundColor)
+                    }
+                    BackHandler(enabled = page.customVideoView != null || page.canGoBack) {
+                        if (page.customVideoView != null) {
+                            page.exitFullscreenVideo()
                         } else {
-                            if (site.smartReplies) {
-                                IconButton(onClick = smartReply) {
-                                    FAIcon(
-                                        imageVector = FontAwesomeIcons.Solid.WandMagicSparkles,
-                                        contentDescription = stringResource(R.string.live_web_smart_reply),
-                                        modifier = Modifier.size(18.dp),
+                            page.goBack()
+                        }
+                    }
+                    DisposableEffect(page, ownsPage) {
+                        onDispose {
+                            (page.webView.parent as? ViewGroup)?.removeView(page.webView)
+                            if (ownsPage) {
+                                page.destroy()
+                                if (shouldReloadHomeTab(signedInAtOpen, site.hasSession())) pages?.reload(site)
+                            } else if (site.hasSession() && LiveWebSessionState.isAuthOrLoginUrl(page.webView.url)) {
+                                page.webView.loadUrl(site.homeUrl)
+                            } else if (!site.hasSession() && isExternalOAuthUrl(page.webView.url)) {
+                                page.webView.loadUrl(site.startUrlForSession())
+                            }
+                        }
+                    }
+                    Box(
+                        modifier =
+                            Modifier
+                                .fillMaxSize()
+                                .padding(contentPadding)
+                                .imePadding(),
+                    ) {
+                        AndroidView(
+                            modifier = Modifier.fillMaxSize(),
+                            factory = { viewContext ->
+                                FrameLayout(viewContext).apply {
+                                    (page.webView.parent as? ViewGroup)?.removeView(page.webView)
+                                    addView(
+                                        page.webView,
+                                        ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT),
+                                    )
+                                }
+                            },
+                            onRelease = { it.removeAllViews() },
+                        )
+                        AnimatedVisibility(
+                            visible = page.isLoading && page.loadError == null,
+                            enter = fadeIn(),
+                            exit = fadeOut(),
+                            modifier =
+                                Modifier
+                                    .align(Alignment.TopCenter)
+                                    .fillMaxWidth(),
+                        ) {
+                            LinearProgressIndicator(
+                                progress = { (page.loadProgress / 100f).coerceIn(0.08f, 1f) },
+                                modifier =
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .height(2.dp),
+                            )
+                        }
+                        AnimatedVisibility(
+                            visible = !page.hasLoadedOnce && page.isLoading && page.loadProgress < 75 && page.loadError == null,
+                            enter = fadeIn(),
+                            exit = fadeOut(),
+                            modifier = Modifier.fillMaxSize(),
+                        ) {
+                            Surface(
+                                modifier = Modifier.fillMaxSize(),
+                                color = MaterialTheme.colorScheme.background,
+                            ) {
+                                Column(
+                                    modifier = Modifier.fillMaxSize(),
+                                    verticalArrangement = Arrangement.Center,
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                ) {
+                                    PlatformBadge(platform = CruxPlatform.forSite(site), size = 56.dp)
+                                    Spacer(modifier = Modifier.height(16.dp))
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(24.dp),
+                                        strokeWidth = 2.5.dp,
+                                    )
+                                    Spacer(modifier = Modifier.height(12.dp))
+                                    Text(
+                                        text = "Opening ${site.label}…",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                 }
                             }
-                            IconButton(
-                                onClick = {
-                                    extractPostFromWebView(site, page.webView) { extracted ->
-                                        pendingBookmarkPost = extracted
-                                    }
-                                },
+                        }
+                        if (page.loadError != null) {
+                            Surface(
+                                modifier = Modifier.fillMaxSize(),
+                                color = MaterialTheme.colorScheme.background,
                             ) {
-                                FAIcon(
-                                    imageVector = FontAwesomeIcons.Solid.Bookmark,
-                                    contentDescription = "Save to Bookmark Folder",
-                                    modifier = Modifier.size(18.dp),
-                                )
+                                Column(
+                                    modifier = Modifier.fillMaxSize().padding(24.dp),
+                                    verticalArrangement = Arrangement.Center,
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                ) {
+                                    PlatformBadge(platform = CruxPlatform.forSite(site), size = 56.dp)
+                                    Spacer(modifier = Modifier.height(16.dp))
+                                    Text(
+                                        text = stringResource(R.string.crux_web_error_title, site.label),
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold,
+                                    )
+                                    Spacer(modifier = Modifier.height(6.dp))
+                                    Text(
+                                        text = stringResource(R.string.crux_web_error_subtitle),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        textAlign = TextAlign.Center,
+                                    )
+                                    Spacer(modifier = Modifier.height(20.dp))
+                                    FilledTonalButton(onClick = { page.webView.reload() }) {
+                                        FAIcon(
+                                            imageVector = FontAwesomeIcons.Solid.RotateRight,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(14.dp),
+                                        )
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Text(stringResource(R.string.crux_web_error_retry))
+                                    }
+                                }
                             }
                         }
-                    },
-                )
-            },
-        ) { contentPadding ->
-            BindFileChooser(page)
-            WebSessionLifecycleSuspender(webView = page.webView, isVisible = true)
-            val webBackgroundColor = MaterialTheme.colorScheme.background.toArgb()
-            LaunchedEffect(page, webBackgroundColor) {
-                page.webView.setBackgroundColor(webBackgroundColor)
-            }
-            BackHandler(enabled = page.customVideoView != null || page.canGoBack) {
-                if (page.customVideoView != null) {
-                    page.exitFullscreenVideo()
-                } else {
-                    page.goBack()
-                }
-            }
-            DisposableEffect(page, ownsPage) {
-                onDispose {
-                    (page.webView.parent as? ViewGroup)?.removeView(page.webView)
-                    if (ownsPage) {
-                        page.destroy()
-                        if (shouldReloadHomeTab(signedInAtOpen, site.hasSession())) pages?.reload(site)
-                    } else if (site.hasSession() && LiveWebSessionState.isAuthOrLoginUrl(page.webView.url)) {
-                        page.webView.loadUrl(site.homeUrl)
-                    } else if (!site.hasSession() && isExternalOAuthUrl(page.webView.url)) {
-                        page.webView.loadUrl(site.startUrlForSession())
+                        FullscreenWebVideoOverlay(page = page)
                     }
                 }
-            }
-            Box(
-                modifier =
-                    Modifier
-                        .fillMaxSize()
-                        .padding(contentPadding)
-                        .imePadding(),
-            ) {
-                AndroidView(
-                    modifier = Modifier.fillMaxSize(),
-                    factory = { viewContext ->
-                        FrameLayout(viewContext).apply {
-                            (page.webView.parent as? ViewGroup)?.removeView(page.webView)
-                            addView(
-                                page.webView,
-                                ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT),
-                            )
-                        }
-                    },
-                    onRelease = { it.removeAllViews() },
-                )
-                AnimatedVisibility(
-                    visible = page.isLoading && page.loadError == null,
-                    enter = fadeIn(),
-                    exit = fadeOut(),
-                    modifier =
-                        Modifier
-                            .align(Alignment.TopCenter)
-                            .fillMaxWidth(),
-                ) {
-                    LinearProgressIndicator(
-                        progress = { (page.loadProgress / 100f).coerceIn(0.08f, 1f) },
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .height(2.dp),
-                    )
-                }
-                AnimatedVisibility(
-                    visible = !page.hasLoadedOnce && page.isLoading && page.loadProgress < 75 && page.loadError == null,
-                    enter = fadeIn(),
-                    exit = fadeOut(),
-                    modifier = Modifier.fillMaxSize(),
-                ) {
-                    Surface(
-                        modifier = Modifier.fillMaxSize(),
-                        color = MaterialTheme.colorScheme.background,
-                    ) {
-                        Column(
-                            modifier = Modifier.fillMaxSize(),
-                            verticalArrangement = Arrangement.Center,
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                        ) {
-                            PlatformBadge(platform = CruxPlatform.forSite(site), size = 56.dp)
-                            Spacer(modifier = Modifier.height(16.dp))
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(24.dp),
-                                strokeWidth = 2.5.dp,
-                            )
-                            Spacer(modifier = Modifier.height(12.dp))
-                            Text(
-                                text = "Opening ${site.label}…",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-                }
-                if (page.loadError != null) {
-                    Surface(
-                        modifier = Modifier.fillMaxSize(),
-                        color = MaterialTheme.colorScheme.background,
-                    ) {
-                        Column(
-                            modifier = Modifier.fillMaxSize().padding(24.dp),
-                            verticalArrangement = Arrangement.Center,
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                        ) {
-                            PlatformBadge(platform = CruxPlatform.forSite(site), size = 56.dp)
-                            Spacer(modifier = Modifier.height(16.dp))
-                            Text(
-                                text = stringResource(R.string.crux_web_error_title, site.label),
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                            )
-                            Spacer(modifier = Modifier.height(6.dp))
-                            Text(
-                                text = stringResource(R.string.crux_web_error_subtitle),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                textAlign = TextAlign.Center,
-                            )
-                            Spacer(modifier = Modifier.height(20.dp))
-                            FilledTonalButton(onClick = { page.webView.reload() }) {
-                                FAIcon(
-                                    imageVector = FontAwesomeIcons.Solid.RotateRight,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(14.dp),
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(stringResource(R.string.crux_web_error_retry))
-                            }
-                        }
-                    }
-                }
-                FullscreenWebVideoOverlay(page = page)
             }
         }
     }
