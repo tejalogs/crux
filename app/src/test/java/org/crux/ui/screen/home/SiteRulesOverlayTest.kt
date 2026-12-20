@@ -236,6 +236,17 @@ class SiteRulesOverlayTest {
         assertTrue(SiteRulesUpdater.shouldCheck(true, 1_000L, 1_000L + every, force = false))
         assertTrue(SiteRulesUpdater.shouldCheck(true, 1_000L, 1_001L, force = true))
         assertFalse(SiteRulesUpdater.shouldCheck(true, 5_000L, 1_000L, force = false))
+        // More than one interval ahead: the clock moved back, so a check is due.
+        assertTrue(SiteRulesUpdater.shouldCheck(true, 1_000L + every + 1, 1_000L, force = false))
+        assertFalse(SiteRulesUpdater.shouldCheck(false, 1_000L + every + 1, 1_000L, force = false))
+    }
+
+    @Test
+    fun communityListsCheckRecoversAfterAClockMovedBack() {
+        val every = CommunityListsUpdater.CHECK_INTERVAL_MS
+        assertTrue(CommunityListsUpdater.shouldCheck(true, 1_000L + every + 1, 1_000L, force = false))
+        assertFalse(CommunityListsUpdater.shouldCheck(true, 5_000L, 1_000L, force = false))
+        assertFalse(CommunityListsUpdater.shouldCheck(false, 1_000L + every + 1, 1_000L, force = false))
     }
 
     @Test
