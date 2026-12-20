@@ -21,7 +21,7 @@ All of this lives in the app's private storage and is removed when you uninstall
 
 ### Data export
 
-Settings > Storage > Export data writes a JSON file to a location you choose. It contains your feeds, filters, search history and settings. **The settings in the file include any API keys still saved in Crux, in readable form**, for example translation keys left over from an older version. It does not contain web sessions or cookies: those stay in each site's WebView profile. Treat the file as private; Crux shows a warning before exporting.
+Settings > Storage > Export data writes a JSON file to a location you choose. It contains your feeds, filters, search history and settings. API keys left over from older versions (cloud translation or AI) are blanked in the file, since Crux no longer uses them. It does not contain web sessions or cookies: those stay in each site's WebView profile. Treat the file as private; Crux shows a warning before exporting.
 
 ## What Crux sends over the network
 
