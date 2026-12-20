@@ -1,4 +1,4 @@
-# Crux status — 17 Dec 2026
+# Crux status — 20 Dec 2026
 
 **Repository:** `https://github.com/tejalogs/crux` (`main` branch, AGPL-3.0, fork of Flare)
 **Website:** `https://tejalogs.github.io/crux/`
@@ -11,6 +11,14 @@
 - **In-app updates:** Settings → About can check `releases/latest` and install the APK. Off until the user turns it on (since 2.1.0).
 - **F-Droid:** the first request was closed on 8 Nov 2026. The earliest new request is about 8 Feb 2027. See `docs/FDROID_RELEASE.md`.
 - **Play Store:** not planned.
+
+## On main, not yet released (17–20 Dec)
+- **Leaning on the lists** (17 Dec): the list mirror, checks every two hours, the X ad-leak alert and the "I still see ads" report.
+- **Crash safety** (20 Dec): a tab whose WebView renderer dies rebuilds on its own at most once in 30 minutes; after that it shows "Page stopped" and loads nothing until you tap Reload. Hidden tabs never reload by themselves. Every WebView client handles a dead renderer, so the app no longer closes. A broken saved rules file can't crash the launch, and a clock set backwards can't stop the update checks.
+- **Links from other apps** (20 Dec): "Open in Crux" in the share sheet, and x.com, reddit.com, instagram.com, linkedin.com and mastodon.social links open in their tab once allowed under Settings > Browsing > Links from other apps (Android 12+). A system dark-mode switch no longer reloads every tab.
+- **English only** (20 Dec): the 30 inherited Flare languages covered about a third of the strings and none of Crux's own screens, so the app now ships English only until translations exist.
+- **Smaller changes** (20 Dec): the RSS reader no longer loads read-receipt pixels; release logs keep saved titles and feed URLs out; exported backups blank leftover API keys; settings that did nothing are hidden; onboarding and the store text say what is on by default and that Get site fixes contacts GitHub.
+- **Gates** (20 Dec): Pages deploys a changed `site-rules.json` only after Android CI passed for it (checked against every released app's parser), and the mirror must keep a minimum number of lines per site. A `v*` tag must match `fdroid.properties`; the release APK is checked for package, version, signer, debuggable flag and exported components; tags with `-` publish as pre-releases; an emulator launch test runs on tags without blocking the release. Tests pin every control Crux once hid by mistake as must-stay-visible.
 
 ## What Crux is now
 Android only. **Five sites in live web tabs**, each with its own browser profile: **X, Reddit, Instagram, LinkedIn, Mastodon**. There is also a built-in **RSS/Atom/JSON Feed reader** (OPML, offline articles, paged reader, Digest and Best reads), a Reading List with bookmark folders, and optional on-device writing help (LiteRT-LM, Smart Reply).
@@ -28,7 +36,8 @@ Android only. **Five sites in live web tabs**, each with its own browser profile
 - **Ad addresses** (since 2.3.0): when you tap a bare domain that redirects to another company's page as an ad address, Crux opens the real page directly. Known ones are also labelled in the feed.
 
 ## Testing and release gate
-- `./gradlew :app:testDebugUnitTest` (1,308 tests at v2.3.0) and `./gradlew :app:assembleRelease`.
+- `./gradlew :app:testDebugUnitTest` (1,308 tests at v2.3.0, 1,386 on main on 20 Dec) and `./gradlew :app:assembleRelease`.
+- Before tagging, regenerate the compat fixture: `python3 -I tools/site-rules-compat/extract.py <earlier tags…> HEAD` (see `docs/RELEASE_AND_PACKAGING.md`).
 - Before tagging: an independent review, CI green on the release commit, and a check of the APK's version, signer and that it is not debuggable.
 - After bumping `fdroid.properties`, confirm the built APK's `versionCode`. Gradle's configuration cache can miss the change, so rebuild with `--no-configuration-cache` if the version is stale.
 
