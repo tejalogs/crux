@@ -79,7 +79,7 @@ Downloads made in the background apply at the next app start.
 
 `tools/list-mirror/build.py` keeps only the four lists' lines that name the five sites and writes them
 to `web/rules/list-lines.txt` (about 17 KB, 4 KB compressed), with a `! Generated-At:` stamp. The
-Pages workflow runs it on every deploy and every half hour, and redeploys only when the lines changed
+Pages workflow runs it on every deploy and on a half-hourly schedule (GitHub runs it every 3 to 6 hours in practice), and redeploys only when the lines changed
 or the live copy is nearly a day old. Apps fetch it on any network with the fixes file. While its
 stamp is under two days old the app reads its rules instead of the full lists, and fetches the full
 lists only weekly on Wi-Fi as a backstop; if the mirror stops updating, the app goes back to the full

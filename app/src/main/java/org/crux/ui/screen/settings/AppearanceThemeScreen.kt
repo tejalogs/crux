@@ -1,8 +1,6 @@
 package org.crux.ui.screen.settings
 
-import android.content.Intent
 import android.os.Build
-import android.provider.Settings
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
@@ -41,21 +39,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.core.net.toUri
 import compose.icons.FontAwesomeIcons
 import compose.icons.fontawesomeicons.Solid
 import compose.icons.fontawesomeicons.solid.Minus
 import compose.icons.fontawesomeicons.solid.Plus
 import kotlinx.collections.immutable.persistentMapOf
 import moe.tlaster.precompose.molecule.producePresenter
-import org.crux.BuildConfig
 import org.crux.R
-import org.crux.data.model.AvatarShape
 import org.crux.data.model.Theme
 import org.crux.data.model.appearance.AppearanceKeys
 import org.crux.ui.component.BackButton
@@ -63,7 +57,6 @@ import org.crux.ui.component.CruxLargeFlexibleTopAppBar
 import org.crux.ui.component.CruxScaffold
 import org.crux.ui.component.FAIcon
 import org.crux.ui.component.LocalGlobalAppearance
-import org.crux.ui.component.LocalTimelineAppearance
 import org.crux.ui.component.toggleRowSemantics
 import org.crux.ui.screen.rss.ReaderFont
 import org.crux.ui.screen.rss.ReaderMode
@@ -75,7 +68,6 @@ import org.crux.ui.theme.isLightTheme
 import org.crux.ui.theme.item
 import org.crux.ui.theme.last
 import org.crux.ui.theme.screenHorizontalPadding
-import org.crux.ui.theme.single
 import kotlin.math.roundToInt
 
 internal enum class AppearanceStudioTab(
@@ -176,14 +168,10 @@ internal fun AppearanceThemeContent(
 ) {
     val hapticFeedback = LocalHapticFeedback.current
     val globalAppearance = LocalGlobalAppearance.current
-    val timelineAppearance = LocalTimelineAppearance.current
 
     Column(
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            AppLanguageRow()
-        }
         Column(
             verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
         ) {
@@ -306,22 +294,6 @@ internal fun AppearanceThemeContent(
                     },
                 )
             }
-            SingleChoiceSettingsItem(
-                modifier = Modifier.settingsSearchTarget("avatar_shape"),
-                headline = { Text(text = stringResource(id = R.string.settings_appearance_avatar_shape)) },
-                supporting = { Text(text = stringResource(id = R.string.settings_appearance_avatar_shape_description)) },
-                items =
-                    persistentMapOf(
-                        AvatarShape.CIRCLE to stringResource(id = R.string.settings_appearance_avatar_shape_round),
-                        AvatarShape.SQUARE to stringResource(id = R.string.settings_appearance_avatar_shape_square),
-                    ),
-                selected = timelineAppearance.avatarShape,
-                onSelected = {
-                    state.update(AppearanceKeys.AvatarShape, it)
-                },
-                shapes = ListItemDefaults.item(),
-            )
-
             val fontSizeState =
                 rememberSliderState(
                     value = globalAppearance.fontSizeDiff,
@@ -398,29 +370,6 @@ internal fun AppearanceThemeContent(
             )
         }
     }
-}
-
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-private fun AppLanguageRow() {
-    val context = LocalContext.current
-    SegmentedListItem(
-        modifier = Modifier.settingsSearchTarget("app_language"),
-        onClick = {
-            val intent =
-                Intent(Settings.ACTION_APP_LOCALE_SETTINGS).apply {
-                    data = "package:${BuildConfig.APPLICATION_ID}".toUri()
-                }
-            runCatching { context.startActivity(intent) }
-        },
-        shapes = ListItemDefaults.single(),
-        content = {
-            Text(text = stringResource(id = R.string.settings_language_title))
-        },
-        supportingContent = {
-            Text(text = stringResource(id = R.string.settings_language_description))
-        },
-    )
 }
 
 @Composable

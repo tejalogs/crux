@@ -17,6 +17,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import org.crux.update.isClockMovedBack
 
 /**
  * The public lists read for the five sites: four that Brave turns on by default (uBlock Origin's
@@ -113,7 +114,7 @@ internal fun listsWaitingForWifi(
 
 /**
  * Crux's mirror of the four lists: only their lines for the five sites, rebuilt by Crux's website
- * build every half hour (tools/list-mirror). A few kilobytes instead of about 1.4 MB, so it is
+ * build several times a day (tools/list-mirror). A few kilobytes instead of about 1.4 MB, so it is
  * checked on any network, and a fix uBlock Origin, Brave or EasyList publish reaches the app within
  * hours. Its lines are read like Crux's own file: they may hide things and run only
  * [OWN_FILE_SCRIPTLETS]. When it is missing or stale, the lists are read directly as before.
@@ -188,9 +189,23 @@ internal object CommunityRulesStore {
     private var listSources: List<ListLines> = emptyList()
     private var ownLines: List<String> = emptyList()
 
-    /** Reads the saved lines, if any. Only this app's own filtered copies, so it is quick. */
-    fun load(context: Context) {
+    /**
+     * Reads the saved lines, if any. Only this app's own filtered copies, so it is quick. Never
+     * throws: if the saved lines cannot be turned into rules, they are deleted and forgotten, so a
+     * bad line can never crash the app on every launch.
+     */
+    fun load(
+        context: Context,
+        build: (List<ListLines>, ScriptletCatalog?) -> Map<LiveWebSite, CommunityRules> = ::rulesBySite,
+    ) {
         if (!SiteRulesPrefs.get(context).enabled.value) return
+        runCatching { loadSaved(context, build) }.onFailure { recoverFromBadLists(context, it) }
+    }
+
+    private fun loadSaved(
+        context: Context,
+        build: (List<ListLines>, ScriptletCatalog?) -> Map<LiveWebSite, CommunityRules>,
+    ) {
         val mirror = freshMirrorLines(context, System.currentTimeMillis())
         val sources =
             if (mirror != null) {
@@ -203,8 +218,22 @@ internal object CommunityRulesStore {
             }
         synchronized(this) {
             listSources = sources
-            rebuild()
+            rebuild(build)
         }
+    }
+
+    /** Deletes the saved lists and their stamps, so the next scheduled refresh downloads them again. */
+    private fun recoverFromBadLists(
+        context: Context,
+        error: Throwable,
+    ) {
+        logRecovery("block lists", error)
+        synchronized(this) {
+            listSources = emptyList()
+            state.value = emptyMap()
+        }
+        runCatching { listsDirectory(context).listFiles()?.forEach { it.delete() } }
+        preferences(context).edit { clear() }
     }
 
     /** Crux's own published lines changed; they never count as a trusted list. */
@@ -224,12 +253,14 @@ internal object CommunityRulesStore {
         }
     }
 
-    private fun rebuild() {
+    private fun rebuild(
+        build: (List<ListLines>, ScriptletCatalog?) -> Map<LiveWebSite, CommunityRules> = ::rulesBySite,
+    ) {
         // Crux's own lines go first, so the per-site cap can never push a published fix out.
         val sources = (listOf(ListLines(ownLines, trusted = false, ownFile = true)) + listSources).filter { it.lines.isNotEmpty() }
         // Reads the catalog if it is not read yet (App starts that in the background first), so the
         // rules a page starts with already hold their scriptlets and never change under it.
-        state.value = if (sources.isEmpty()) emptyMap() else rulesBySite(sources, ScriptletCatalogStore.catalog)
+        state.value = if (sources.isEmpty()) emptyMap() else build(sources, ScriptletCatalogStore.catalog)
     }
 
     internal fun publish(rules: Map<LiveWebSite, CommunityRules>) {
@@ -279,6 +310,7 @@ internal object CommunityListsUpdater {
     ): Boolean {
         if (!enabled) return false
         if (force || lastCheckedAtMs <= 0L) return true
+        if (isClockMovedBack(lastCheckedAtMs, nowMs, CHECK_INTERVAL_MS)) return true
         if (nowMs < lastCheckedAtMs) return false
         return nowMs - lastCheckedAtMs >= CHECK_INTERVAL_MS
     }

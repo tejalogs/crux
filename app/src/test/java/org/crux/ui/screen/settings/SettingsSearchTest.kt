@@ -19,7 +19,8 @@ class SettingsSearchTest {
     private fun index(
         sdkInt: Int = 34,
         isDebug: Boolean = true,
-    ) = buildSettingsSearchIndex(text = { "t$it" }, sdkInt = sdkInt, isDebug = isDebug)
+        isBigScreen: Boolean = false,
+    ) = buildSettingsSearchIndex(text = { "t$it" }, sdkInt = sdkInt, isDebug = isDebug, isBigScreen = isBigScreen)
 
     private fun List<SettingsSearchEntry>.byId(id: String) = first { it.id == id }
 
@@ -99,9 +100,14 @@ class SettingsSearchTest {
     }
 
     @Test
-    fun appLanguageOnlyOnApi33AndUp() {
-        assertFalse("app_language" in index(sdkInt = 32).ids())
-        assertTrue("app_language" in index(sdkInt = 33).ids())
+    fun noLanguageRowWhileCruxShipsEnglishOnly() {
+        assertFalse("app_language" in index(sdkInt = 36).ids())
+    }
+
+    @Test
+    fun linksFromOtherAppsOnlyOnApi31AndUp() {
+        assertFalse("open_links_from_apps" in index(sdkInt = 30).ids())
+        assertTrue("open_links_from_apps" in index(sdkInt = 31).ids())
     }
 
     @Test
@@ -134,5 +140,19 @@ class SettingsSearchTest {
         assertEquals(Route.Settings.HardenedBrowser, entries.byId("in_app_browser").destination())
         assertEquals(Route.Settings.Accounts, entries.byId("web_sessions").destination())
         assertNotNull(entries.byId("replay_tour"))
+    }
+
+    @Test
+    fun deckModeOnlyOnBigScreens() {
+        assertFalse("deck_mode" in index(isBigScreen = false).ids())
+        assertTrue("deck_mode" in index(isBigScreen = true).ids())
+    }
+
+    @Test
+    fun noEntriesForSettingsThatDoNothing() {
+        val ids = index(isBigScreen = true).ids()
+        listOf("refresh_on_launch", "auto_refresh", "absolute_timestamp", "avatar_shape").forEach {
+            assertFalse("$it should not be searchable", it in ids)
+        }
     }
 }

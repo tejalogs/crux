@@ -411,7 +411,8 @@ internal fun CruxOnboardingScreen(connections: CruxConnectionsState) {
     LaunchedEffect(step, nextPlatformToWarm?.site) {
         if (step == OnboardingStep.SignIn) {
             nextPlatformToWarm?.site?.let { site ->
-                onboardingWebPages.page(site, context)
+                // Null when Android System WebView is missing or updating: warming is skipped, not fatal.
+                onboardingWebPages.pageOrNull(site, context)
             }
         }
     }

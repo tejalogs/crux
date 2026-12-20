@@ -16,6 +16,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
   pages: write
   id-token: write
 
@@ -32,24 +33,50 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          # The gate below walks the commits since site-rules.json last changed.
+          fetch-depth: 0
+
+      - name: Test the mirror and gate scripts
+        env:
+          # A bad committed site-rules.json must not stop the mirror deploy: the gate below holds
+          # it back and keeps the live copy. Android CI checks the committed file instead.
+          SKIP_PUBLISHED_FILE_TEST: "1"
+        run: python3 -I -m unittest discover -s tools/list-mirror
+
+      - name: Gate the site rules file
+        id: gate
+        # Runs on push, schedule and dispatch alike: a scheduled run redeploys main HEAD too, so
+        # gating only pushes could be bypassed. A held-back file is replaced by the live copy.
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          python3 -I tools/list-mirror/gate_site_rules.py web/rules/site-rules.json \
+            --live-url https://tejalogs.github.io/crux/rules/site-rules.json \
+            --repo "$GITHUB_REPOSITORY"
 
       - name: Build the list mirror
         id: mirror
         env:
           LIVE_URL: https://tejalogs.github.io/crux/rules/list-lines.txt
           EVENT: ${{ github.event_name }}
+          # An approved rules change must deploy now, so the "mirror unchanged" shortcut is off.
+          SITE_RULES_CHANGED: ${{ steps.gate.outputs.site_rules_changed }}
+          # The gate could not read the live rules file and held the new one back: leave the live site alone.
+          HOLD_DEPLOY: ${{ steps.gate.outputs.hold_deploy }}
         run: |
+          if [ "$HOLD_DEPLOY" = "true" ]; then echo "deploy=false" >> "$GITHUB_OUTPUT"; exit 0; fi
           set +e
-          if [ "$EVENT" = "schedule" ]; then
+          if [ "$EVENT" = "schedule" ] && [ "$SITE_RULES_CHANGED" != "true" ]; then
             python3 -I tools/list-mirror/build.py web/rules/list-lines.txt --live "$LIVE_URL"
           else
-            python3 -I tools/list-mirror/build.py web/rules/list-lines.txt
+            python3 -I tools/list-mirror/build.py web/rules/list-lines.txt --diff-url "$LIVE_URL"
           fi
           code=$?
           set -e
           if [ "$code" = "3" ]; then echo "deploy=false" >> "$GITHUB_OUTPUT"; exit 0; fi
           if [ "$code" != "0" ]; then
-            if [ "$EVENT" = "schedule" ]; then exit 1; fi
+            if [ "$EVENT" = "schedule" ] && [ "$SITE_RULES_CHANGED" != "true" ]; then exit 1; fi
             # A site change must not drop the mirror: keep the live copy (the app stops using it
             # once it is two days old).
             curl -fsS --max-time 30 -o web/rules/list-lines.txt "$LIVE_URL" || rm -f web/rules/list-lines.txt

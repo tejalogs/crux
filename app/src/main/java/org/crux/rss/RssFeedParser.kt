@@ -610,10 +610,7 @@ internal object RssFeedParser {
         for (img in imgs) {
             val src = img.absUrl("src").ifBlank { resolveUrl(baseUrl, img.attr("src")) }
             if (src.isBlank() || src.startsWith("data:", true)) continue
-            val w = img.attr("width").toIntOrNull()
-            val h = img.attr("height").toIntOrNull()
-            if ((w != null && w <= 2) || (h != null && h <= 2)) continue
-            if (TRACKER_PIXEL_HINTS.any { src.contains(it, ignoreCase = true) }) continue
+            if (TrackerPixels.isLikelyBeacon(src, img.attr("width"), img.attr("height"))) continue
             return src
         }
         return null
@@ -651,7 +648,6 @@ internal object RssFeedParser {
     /** WordPress's feed footer: "The post <title> appeared first on <site>." */
     private val BOILERPLATE_REGEX = Regex("(?i)\\bThe post .{1,300}? appeared first on [^.]{1,120}\\.?")
     private val EMAIL_WITH_NAME = Regex("""\(([^)]+)\)""")
-    private val TRACKER_PIXEL_HINTS = listOf("feedburner.com/~r/", "pixel.", "/pixel", "1x1", "spacer.gif", "feedsportal.com")
     private val FALLBACK_DATE_PATTERNS =
         listOf(
             "EEE, dd MMM yyyy HH:mm:ss Z",

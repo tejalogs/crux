@@ -7,6 +7,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.serialization.Serializable
 import org.crux.common.JSON
 import org.crux.data.datastore.model.AppSettings
+import org.crux.data.datastore.model.withoutApiKeys
 import org.crux.data.model.appearance.AppearanceBag
 import org.crux.data.model.tab.TabSettingsV2
 import org.crux.data.privacy.PrivacySettingsRepository
@@ -61,7 +62,7 @@ public class ExportDataPresenter : PresenterBase<ExportDataPresenter.State>() {
                 val opml = RssRepository.get(context).exportOpml()
                 val payload =
                     CruxBackupPayload(
-                        appSettings = appSettings,
+                        appSettings = appSettings.withoutApiKeys(),
                         appearanceBag = appearance,
                         tabSettingsV2 = tabs,
                         opmlXml = opml,

@@ -248,7 +248,17 @@ private fun RichTextScope.RenderElement(
         "img" -> {
             val src = element.resolvedSrc()
             val alt = element.attribute("alt")?.value
-            if (!src.isNullOrEmpty()) {
+            // A read-receipt beacon: never load it, and show nothing in its place.
+            val beacon =
+                !src.isNullOrEmpty() &&
+                    org.crux.rss.TrackerPixels.isBeacon(
+                        src,
+                        element.attribute("width")?.value,
+                        element.attribute("height")?.value,
+                    )
+            if (beacon) {
+                Unit
+            } else if (!src.isNullOrEmpty()) {
                 with(context) {
                     RenderTextAndReset(
                         modifier =

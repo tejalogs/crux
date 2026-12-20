@@ -6,6 +6,7 @@ import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import android.util.Log
 import androidx.core.content.edit
+import org.crux.common.SafeLog
 
 /**
  * Lean pure-Android SQLite store for RSS feeds and articles (uses Android's built-in SQLite,
@@ -603,7 +604,7 @@ internal object LegacyRssMigrator {
                 }
             }
         }.onFailure { err ->
-            Log.w(TAG, "Skipped legacy DbRssSources import: ${err.message}")
+            Log.w(TAG, "Skipped legacy DbRssSources import: ${SafeLog.describe(err)}")
         }
         return count
     }

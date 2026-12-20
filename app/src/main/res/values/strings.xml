@@ -490,7 +490,7 @@
     <string name="report_user_description">Are you sure you want to report this user?</string>
 
     <string name="settings_storage_export_data">Export data</string>
-    <string name="settings_storage_export_data_description">Save your feeds, filters and settings, including any API keys saved in settings, to a file. Keep it private.</string>
+    <string name="settings_storage_export_data_description">Save your feeds, filters and settings to a file. Keep it private.</string>
     <string name="settings_storage_import_data">Import data</string>
     <string name="settings_storage_import_data_description">Import data from a backup file. Existing records with matching IDs will be replaced.</string>
     <string name="save_completed">Export complete</string>
@@ -708,7 +708,7 @@
     <string name="crux_compose_add_link">Add a link</string>
     <string name="crux_compose_post_to">Post to</string>
     <string name="crux_compose_no_platforms">No platforms that support posting are set up yet.</string>
-    <string name="crux_compose_footnote">Each app opens with your text filled in and you tap Post yourself. Crux never posts behind your back, which keeps your accounts safe from being flagged.</string>
+    <string name="crux_compose_footnote">Each app opens with your text filled in and you tap Post yourself. Crux never posts for you, which lowers the chance of your account being flagged.</string>
     <string name="crux_compose_post">Post</string>
     <string name="crux_compose_post_count">Post to %1$d</string>
     <string name="live_share_instagram_hint">Caption copied. Tap + in Instagram, pick a photo and paste.</string>
@@ -748,7 +748,7 @@
     <string name="crux_onboarding_rss_selected_count">%1$d selected</string>
     <string name="crux_onboarding_rss_added">Already in your feeds</string>
     <string name="crux_onboarding_protection_title">Protection is already on</string>
-    <string name="crux_onboarding_protection_body">Each site gets its own private profile, tracking is stripped from links you open, and Reddit trackers are blocked. Hide Reels, promoted posts and suggestions in Site protection and tweaks.</string>
+    <string name="crux_onboarding_protection_body">Each site gets its own private profile, tracking is stripped from links you open, and Reddit trackers are blocked. On by default: hiding the ads and promoted posts Crux recognises (some can still get through), and Instagram Reels and Explore. Turn any back on, or hide more, in Site protection. Get site fixes is on too: every couple of hours Crux asks GitHub for rule fixes and the block lists Brave uses, so GitHub sees your IP address. Turn it off in About. Crux doesn\'t notify you about messages or mentions; open the site to see them.</string>
     <string name="crux_onboarding_rss_select_all">Select all</string>
     <string name="crux_onboarding_rss_deselect_all">Clear</string>
     <string name="crux_onboarding_sovereign_pill">No Crux account • No tracking by Crux</string>
@@ -853,7 +853,7 @@
 
     <!-- Crux 1.0 polish -->
     <string name="storage_export_warning_title">Export your data?</string>
-    <string name="storage_export_warning_message">The file includes your RSS feeds, filters, search history and settings. Any API keys saved by an older version of Crux are written to it as plain text, so keep the file private. Logins for Instagram, X, LinkedIn, Reddit and mastodon.social are not included; they stay in this app\'s web profiles on your device.</string>
+    <string name="storage_export_warning_message">The file includes your RSS feeds, filters, search history and settings, so keep it private. API keys left over from older versions of Crux are blanked. Logins for Instagram, X, LinkedIn, Reddit and mastodon.social are not included; they stay in this app\'s web profiles on your device.</string>
     <string name="storage_export_confirm">Export</string>
     <string name="action_done">Done</string>
     <string name="storage_media_cache_limit">Media cache limit</string>
@@ -1232,7 +1232,7 @@
     <string name="live_web_shared_store_note_update">Update WebView</string>
     <string name="privacy_web_sessions_desc_shared">This phone\'s WebView has no separate profiles, so all sites share one cookie store and saved site data inside Crux. Update Android System WebView to give each site its own profile.</string>
     <string name="crux_onboarding_signin_privacy_shared">Crux never sees your password. On this phone all sites share one cookie store inside Crux; update Android System WebView to keep them separate.</string>
-    <string name="crux_onboarding_protection_body_shared">Tracking is stripped from links you open, and Reddit trackers are blocked. This phone\'s WebView cannot give each site its own profile, so the sites share one cookie store until you update Android System WebView. Hide Reels, promoted posts and suggestions in Site protection and tweaks.</string>
+    <string name="crux_onboarding_protection_body_shared">Tracking is stripped from links you open, and Reddit trackers are blocked. This phone\'s WebView cannot give each site its own profile, so the sites share one cookie store until you update Android System WebView. On by default: hiding the ads and promoted posts Crux recognises (some can still get through), and Instagram Reels and Explore. Turn any back on, or hide more, in Site protection. Get site fixes is on too: every couple of hours Crux asks GitHub for rule fixes and the block lists Brave uses, so GitHub sees your IP address. Turn it off in About. Crux doesn\'t notify you about messages or mentions; open the site to see them.</string>
     <string name="tab_settings_move_up">Move up</string>
     <string name="tab_settings_move_down">Move down</string>
     <string name="tab_settings_reorder">Reorder</string>
@@ -1286,4 +1286,11 @@
     <string name="settings_site_tweaks_subtitle">Per-site protection level and focus tweaks for Instagram, X, LinkedIn, Reddit and Mastodon</string>
     <string name="settings_ai_engine_moved_note">Hardware backend, multi-token prediction, the Ollama endpoint and the summary prompt are in Settings › Advanced.</string>
     <string name="settings_search_reader_text_size">Reader text size</string>
+    <string name="live_web_renderer_stopped_title">Page stopped</string>
+    <string name="live_web_renderer_stopped_subtitle">%1$s stopped working. Nothing loads until you tap Reload.</string>
+    <string name="live_web_webview_unavailable">Android System WebView is unavailable or updating. Try again in a moment.</string>
+    <string name="hardened_browser_renderer_stopped">The page stopped working. Tap Reload to open it again.</string>
+    <string name="open_in_crux_share_label">Open in Crux</string>
+    <string name="settings_open_links_from_apps_title">Links from other apps</string>
+    <string name="settings_open_links_from_apps_description">Let links to X, Reddit, Instagram, LinkedIn and mastodon.social open in Crux. Android asks you to turn on each site under Open by default.</string>
 </resources>

@@ -7,7 +7,6 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
-import org.junit.Assume.assumeTrue
 import org.junit.Test
 
 /**
@@ -58,8 +57,7 @@ class XAdScriptletsBehaviourTest {
     private fun JsonObject.str(key: String): String = this[key]?.jsonPrimitive?.content ?: "null"
 
     private fun run(): JsonObject {
-        val node = listOf("node", "/usr/local/bin/node", "/opt/homebrew/bin/node").firstOrNull { canRun(it) }
-        assumeTrue("node is not installed", node != null)
+        val node = NodeHarness.require()
         val catalog = ListScriptletsTest.shippedCatalog()
         val script =
             requireNotNull(scriptletScript(LiveWebSite.X, setOf(SiteTweak.XFilterAdData), SiteRulesOverlay.Empty, CommunityRules.Empty, catalog))
@@ -75,13 +73,6 @@ class XAdScriptletsBehaviourTest {
             dir.deleteRecursively()
         }
     }
-
-    private fun canRun(command: String): Boolean =
-        runCatching {
-            val p = ProcessBuilder(command, "--version").redirectErrorStream(true).start()
-            p.inputStream.readBytes()
-            p.waitFor(10, TimeUnit.SECONDS) && p.exitValue() == 0
-        }.getOrDefault(false)
 
     private companion object {
         const val KEPT = "tweet-1 conversationthread-5 c-1 old-1 conversationthread-6 c-3 conversationthread-8 c-7 m-1"

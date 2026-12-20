@@ -1,5 +1,11 @@
 package org.crux.ui.screen.settings
 
+import android.content.ActivityNotFoundException
+import android.content.Context
+import android.content.Intent
+import android.os.Build
+import android.provider.Settings
+import androidx.annotation.RequiresApi
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
@@ -25,12 +31,12 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.core.net.toUri
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.persistentMapOf
 import moe.tlaster.precompose.molecule.producePresenter
 import org.crux.R
 import org.crux.data.datastore.model.AppSettings
-import org.crux.data.datastore.model.TimelineAutoRefreshInterval
 import org.crux.data.model.appearance.AppearanceKeys
 import org.crux.ui.component.BackButton
 import org.crux.ui.component.CruxDropdownMenu
@@ -103,7 +109,6 @@ internal fun BehaviorScreen(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp),
             )
-            RefreshSection(appSettings = appSettings, state = state)
             LinksSection(
                 web = web,
                 webStore = webStore,
@@ -118,54 +123,6 @@ internal fun BehaviorScreen(
             GeneralSection(state = state)
         }
     }
-}
-
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-private fun RefreshSection(
-    appSettings: AppSettings,
-    state: SettingsPresenter.State,
-) {
-    SettingsSectionHeader(text = stringResource(id = R.string.settings_browser_refresh_header))
-    SwitchListItem(
-        modifier = Modifier.settingsSearchTarget("refresh_on_launch"),
-        checked = appSettings.refreshHomeTimelineOnLaunch,
-        onCheckedChange = state::updateRefreshHomeTimelineOnLaunch,
-        shapes = ListItemDefaults.first(),
-        supportingContent = {
-            Text(text = stringResource(id = R.string.settings_refresh_home_timeline_on_launch_description))
-        },
-        content = {
-            Text(text = stringResource(id = R.string.settings_refresh_home_timeline_on_launch))
-        },
-    )
-    SingleChoiceSettingsItem(
-        modifier = Modifier.settingsSearchTarget("auto_refresh"),
-        headline = {
-            Text(text = stringResource(id = R.string.settings_home_timeline_auto_refresh_interval))
-        },
-        supporting = {
-            Text(text = stringResource(id = R.string.settings_home_timeline_auto_refresh_interval_description))
-        },
-        items =
-            persistentMapOf(
-                TimelineAutoRefreshInterval.DISABLED to
-                    stringResource(id = R.string.settings_auto_refresh_disabled),
-                TimelineAutoRefreshInterval.ONE_MINUTE to
-                    stringResource(id = R.string.settings_auto_refresh_one_minute),
-                TimelineAutoRefreshInterval.FIVE_MINUTES to
-                    stringResource(id = R.string.settings_auto_refresh_five_minutes),
-                TimelineAutoRefreshInterval.FIFTEEN_MINUTES to
-                    stringResource(id = R.string.settings_auto_refresh_fifteen_minutes),
-                TimelineAutoRefreshInterval.THIRTY_MINUTES to
-                    stringResource(id = R.string.settings_auto_refresh_thirty_minutes),
-                TimelineAutoRefreshInterval.ONE_HOUR to
-                    stringResource(id = R.string.settings_auto_refresh_one_hour),
-            ),
-        selected = appSettings.homeTimelineAutoRefreshInterval,
-        onSelected = state::updateHomeTimelineAutoRefreshInterval,
-        shapes = ListItemDefaults.last(),
-    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
@@ -186,6 +143,22 @@ private fun LinksSection(
             Text(text = stringResource(id = R.string.settings_link_open_defaults_description))
         },
     )
+    // Android 12+ never sends another app's x.com or reddit.com links to an app that isn't the
+    // sites' own until the person turns each site on in system settings; this row takes them there.
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        val context = LocalContext.current
+        SegmentedListItem(
+            modifier = Modifier.settingsSearchTarget("open_links_from_apps"),
+            onClick = { openSupportedLinksSettings(context) },
+            shapes = ListItemDefaults.item(),
+            content = {
+                Text(text = stringResource(id = R.string.settings_open_links_from_apps_title))
+            },
+            supportingContent = {
+                Text(text = stringResource(id = R.string.settings_open_links_from_apps_description))
+            },
+        )
+    }
     SwitchListItem(
         modifier = Modifier.settingsSearchTarget("open_in_reader"),
         checked = web.openLinksInReader,
@@ -399,3 +372,23 @@ private fun LinkOpenDefaultOptionContent(
         option.isBrowser -> Text(text = browserLabel)
     }
 }
+
+/** Opens Android's "Open by default" page for Crux, where each site's links can be allowed. */
+@RequiresApi(Build.VERSION_CODES.S)
+private fun openSupportedLinksSettings(context: Context) {
+    val intent =
+        Intent(Settings.ACTION_APP_OPEN_BY_DEFAULT_SETTINGS, "package:${context.packageName}".toUri())
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    try {
+        context.startActivity(intent)
+    } catch (_: ActivityNotFoundException) {
+        // Some phones hide this page; the app's own details page leads to it.
+        runCatching {
+            context.startActivity(
+                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, "package:${context.packageName}".toUri())
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            )
+        }
+    }
+}
+

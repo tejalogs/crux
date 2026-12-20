@@ -18,6 +18,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.crux.BuildConfig
+import org.crux.update.isClockMovedBack
 
 private const val RULES_FILE_NAME = "site-rules.json"
 private const val RULES_PREFS_NAME = "crux_site_rules"
@@ -30,6 +31,23 @@ private const val KEY_APPLIED_VERSION = "applied_version"
 private const val KEY_ETAG = "etag"
 private const val KEY_LAST_ERROR = "last_error"
 
+private const val LOG_TAG = "CruxRules"
+
+/**
+ * Notes that saved rules were thrown away. Release builds log only the exception class, since the
+ * message could quote a line from a third-party list; debug builds log everything.
+ */
+internal fun logRecovery(
+    what: String,
+    error: Throwable,
+) {
+    if (BuildConfig.DEBUG) {
+        android.util.Log.w(LOG_TAG, "Saved $what could not be applied; deleted them", error)
+    } else {
+        android.util.Log.w(LOG_TAG, "Saved $what could not be applied (${error.javaClass.simpleName}); deleted them")
+    }
+}
+
 private fun rulesFile(context: Context): File = File(context.applicationContext.filesDir, RULES_FILE_NAME)
 
 /** The overlay currently in force. Empty until [load] finds a valid file on disk. */
@@ -38,8 +56,15 @@ internal object SiteRulesStore {
 
     val overlay: StateFlow<SiteRulesOverlay> = state.asStateFlow()
 
-    /** Reads the saved file, if any. A missing, oversized or rejected file leaves the overlay as it is. Never throws. */
-    fun load(context: Context) {
+    /**
+     * Reads the saved file, if any. A missing, oversized or rejected file leaves the overlay as it is.
+     * Never throws: if the saved rules cannot be applied, they are deleted and forgotten, so one bad
+     * file can never crash the app on every launch.
+     */
+    fun load(
+        context: Context,
+        publishOverlay: (SiteRulesOverlay) -> Unit = ::publish,
+    ) {
         // Turned off: nothing saved is used, even if a refresh wrote it just before the switch flipped.
         if (!SiteRulesPrefs.get(context).enabled.value) return
         val parsed =
@@ -49,12 +74,26 @@ internal object SiteRulesStore {
                 parseSiteRulesOverlay(file.readText(Charsets.UTF_8), BuildConfig.VERSION_CODE)
             }.getOrNull()
         when (parsed) {
-            is OverlayParseResult.Ok -> publish(parsed.overlay)
+            is OverlayParseResult.Ok ->
+                runCatching { publishOverlay(parsed.overlay) }
+                    .onFailure { recoverFromBadFile(context, it) }
             // Saved for another app version (or damaged): forget its version and ETag, so the next
             // check downloads afresh instead of being told "not modified".
             is OverlayParseResult.Rejected -> SiteRulesPrefs.get(context).resetApplied()
             null -> Unit
         }
+    }
+
+    /** Drops a saved file that could not be applied, so the next scheduled check downloads it again. */
+    private fun recoverFromBadFile(
+        context: Context,
+        error: Throwable,
+    ) {
+        logRecovery("site fixes", error)
+        runCatching { rulesFile(context).delete() }
+        SiteRulesPrefs.get(context).resetForRedownload()
+        state.value = SiteRulesOverlay.Empty
+        runCatching { CommunityRulesStore.setOwnLines(emptyList()) }
     }
 
     internal fun publish(overlay: SiteRulesOverlay) {
@@ -105,6 +144,12 @@ internal class SiteRulesPrefs private constructor(
     internal fun recordError(message: String?) {
         prefs.edit { if (message != null) putString(KEY_LAST_ERROR, message) else remove(KEY_LAST_ERROR) }
         errorMutable.value = message
+    }
+
+    /** Forgets everything about the saved file, including when it was last checked, so a check is due. */
+    internal fun resetForRedownload() {
+        prefs.edit { remove(KEY_LAST_CHECKED_AT_MS) }
+        resetApplied()
     }
 
     internal fun resetApplied() {
@@ -172,6 +217,7 @@ internal object SiteRulesUpdater {
         if (!enabled) return false
         if (force) return true
         if (lastCheckedAtMs <= 0L) return true
+        if (isClockMovedBack(lastCheckedAtMs, nowMs, CHECK_INTERVAL_MS)) return true
         if (nowMs < lastCheckedAtMs) return false
         return nowMs - lastCheckedAtMs >= CHECK_INTERVAL_MS
     }

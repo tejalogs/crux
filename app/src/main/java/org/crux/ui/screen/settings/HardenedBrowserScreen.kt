@@ -9,6 +9,7 @@ import android.view.ViewGroup.LayoutParams
 import android.webkit.CookieManager
 import android.webkit.GeolocationPermissions
 import android.webkit.PermissionRequest
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.ServiceWorkerClient
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient.FileChooserParams
@@ -25,6 +26,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -159,6 +161,11 @@ internal fun HardenedBrowserScreen(onBack: () -> Unit) {
     val inputUrlState = remember { mutableStateOf("") }
     val currentUrlState = remember { mutableStateOf("") }
     val webViewRef = remember { mutableStateOf<WebView?>(null) }
+    // Set when the page's renderer died: nothing reloads until the person taps Reload.
+    var rendererStopped by remember { mutableStateOf(false) }
+    // The page to open again after that tap, and the dead view to destroy once it is off screen.
+    var reopenAfterTap by remember { mutableStateOf<String?>(null) }
+    val deadWebView = remember { mutableStateOf<WebView?>(null) }
     var canGoBack by remember { mutableStateOf(false) }
     // The WebView is created only after leftovers from an earlier session are wiped.
     var profileWiped by remember { mutableStateOf(false) }
@@ -292,6 +299,14 @@ internal fun HardenedBrowserScreen(onBack: () -> Unit) {
                 }
             }
             val webBackgroundColor = MaterialTheme.colorScheme.background.toArgb()
+            // After the Reload tap a new view is built; open the page that was showing, once.
+            LaunchedEffect(webViewRef.value) {
+                val view = webViewRef.value ?: return@LaunchedEffect
+                val url = reopenAfterTap ?: return@LaunchedEffect
+                reopenAfterTap = null
+                // Posted so it runs after the library's own first load of its empty start state.
+                view.post { view.loadUrl(url) }
+            }
             LaunchedEffect(webViewRef.value, webBackgroundColor) {
                 webViewRef.value?.setBackgroundColor(webBackgroundColor)
             }
@@ -300,6 +315,23 @@ internal fun HardenedBrowserScreen(onBack: () -> Unit) {
             val webViewClient =
                 remember(uBlockLite) {
                     object : AccompanistWebViewClient() {
+                        // Without this Android ends the whole app when the renderer dies. The view
+                        // can't be reused, so drop it and wait for a tap instead of reloading.
+                        override fun onRenderProcessGone(
+                            view: WebView,
+                            detail: RenderProcessGoneDetail,
+                        ): Boolean {
+                            // The HTTP cache lives in the browser process, so it can still be wiped,
+                            // which onDispose can't do once the reference below is gone.
+                            runCatching { view.clearCache(true) }
+                            if (webViewRef.value === view) webViewRef.value = null
+                            deadWebView.value = view
+                            reopenAfterTap = currentUrlState.value.takeIf { it.isNotEmpty() }
+                            canGoBack = false
+                            rendererStopped = true
+                            return true
+                        }
+
                         override fun shouldInterceptRequest(
                             view: WebView,
                             request: WebResourceRequest,
@@ -391,7 +423,28 @@ internal fun HardenedBrowserScreen(onBack: () -> Unit) {
                         ): Boolean = false
                     }
                 }
-            if (profileWiped) {
+            if (rendererStopped) {
+                // The dead view has left the screen by now; free it.
+                LaunchedEffect(Unit) {
+                    deadWebView.value?.let { dead -> runCatching { dead.destroy() } }
+                    deadWebView.value = null
+                }
+                Column(
+                    modifier = Modifier.fillMaxSize().padding(24.dp),
+                    verticalArrangement = Arrangement.Center,
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Text(
+                        text = stringResource(id = R.string.hardened_browser_renderer_stopped),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.height(16.dp))
+                    Button(onClick = { rendererStopped = false }) {
+                        Text(text = stringResource(id = R.string.browser_reload))
+                    }
+                }
+            } else if (profileWiped) {
                 WebView(
                     webViewState,
                     FrameLayout.LayoutParams(

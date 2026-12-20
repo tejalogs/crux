@@ -227,7 +227,8 @@ internal class LiveWebPages {
         config: LiveWebConfig = LiveWebPrivacyStore.get(context).configFor(site),
     ): LiveWebPage =
         pages[site]
-            ?.takeIf { it.config == config }
+            // A page whose renderer died is as good as missing: it is never handed out again.
+            ?.takeIf { it.config == config && !it.rendererCrashed }
             ?.also { existing ->
                 val currentUrl = existing.webView.url
                 if (site.isSignedOutXRoot(currentUrl)) {
@@ -262,9 +263,56 @@ internal class LiveWebPages {
                 }
             }
 
+    /**
+     * Like [page], but null when the WebView itself can't be built (Android System WebView
+     * missing or being updated), so a screen can say so instead of crashing the app.
+     */
+    fun pageOrNull(
+        site: LiveWebSite,
+        context: Context,
+        config: LiveWebConfig = LiveWebPrivacyStore.get(context).configFor(site),
+    ): LiveWebPage? =
+        try {
+            page(site, context, config)
+        } catch (e: RuntimeException) {
+            Log.w(TAG_PAGES, "WebView could not be created for ${site.label}", e)
+            null
+        }
+
+    /** Recent renderer-loss times per site, replaced (never edited) on each event. */
+    private var rendererEvents: Map<LiveWebSite, List<Long>> = emptyMap()
+
+    /**
+     * Notes that [site]'s renderer died and says whether to rebuild its page now or wait for a tap.
+     * Every dead page is dropped without loading anything, so a hidden tab sharing the dead
+     * renderer comes back only when the person opens it and taps.
+     */
+    fun onRendererGone(
+        site: LiveWebSite,
+        didCrash: Boolean,
+        nowMs: Long = System.currentTimeMillis(),
+    ): RendererRecoveryAction {
+        val times = RendererRecovery.record(rendererEvents[site].orEmpty(), nowMs)
+        rendererEvents = rendererEvents + (site to times)
+        Log.w(TAG_PAGES, "Renderer gone for ${site.label} (crash=$didCrash), ${times.size} in the window")
+        dropCrashedPages()
+        dropPage(site)
+        return RendererRecovery.decide(times, nowMs)
+    }
+
+    /** The person tapped Reload: their tap starts a fresh count for [site]. */
+    fun forgetRendererLoss(site: LiveWebSite) {
+        rendererEvents = rendererEvents - site
+    }
+
+    /** Destroys every page whose renderer is gone, without loading anything. */
+    private fun dropCrashedPages() {
+        pages.filterValues { it.rendererCrashed }.keys.forEach { dropPage(it) }
+    }
+
     /** Reloads a site's home tab, e.g. after signing in on a separate page. */
     fun reload(site: LiveWebSite) {
-        val wv = pages[site]?.webView ?: return
+        val wv = pages[site]?.takeIf { !it.rendererCrashed }?.webView ?: return
         if (site.hasSession() && LiveWebSessionState.isAuthOrLoginUrl(wv.url)) {
             wv.loadUrl(site.homeUrl)
         } else {
@@ -274,7 +322,7 @@ internal class LiveWebPages {
 
     /** Clears an active site's in-memory cache, form data, and history, then loads its home URL. */
     fun clearAndReload(site: LiveWebSite) {
-        pages[site]?.clearInMemoryAndReload()
+        pages[site]?.takeIf { !it.rendererCrashed }?.clearInMemoryAndReload()
     }
 
     /** Sites that currently have a page. */
@@ -295,16 +343,23 @@ internal class LiveWebPages {
      * WebView's timer pause is process-wide, so one call through any live page covers them all.
      */
     fun pauseAllTimers() {
-        pages.values.firstOrNull()?.webView?.let { runCatching { it.pauseTimers() } }
+        liveWebView()?.let { runCatching { it.pauseTimers() } }
     }
 
     /** Undoes [pauseAllTimers]; also process-wide. */
     fun resumeAllTimers() {
-        pages.values.firstOrNull()?.webView?.let { runCatching { it.resumeTimers() } }
+        liveWebView()?.let { runCatching { it.resumeTimers() } }
     }
+
+    /** A WebView whose renderer is alive; a dead one must not be called. */
+    private fun liveWebView(): WebView? = pages.values.firstOrNull { !it.rendererCrashed }?.webView
 
     fun destroy() {
         pages.keys.toList().forEach { dropPage(it) }
+    }
+
+    private companion object {
+        const val TAG_PAGES = "LiveWebPages"
     }
 }
 
@@ -469,6 +524,10 @@ internal class LiveWebPage(
         private set
     var rendererCrashed by mutableStateOf(false)
         private set
+
+    /** False when the system reclaimed the renderer (memory), true when it crashed. */
+    var rendererDidCrash = true
+        private set
     private var customVideoCallback: WebChromeClient.CustomViewCallback? = null
     var onFileChooser: ((ValueCallback<Array<Uri>>, WebChromeClient.FileChooserParams) -> Unit)? = null
     var onImageLongPress: ((String) -> Unit)? = null
@@ -590,6 +649,7 @@ internal class LiveWebPage(
                         detail: RenderProcessGoneDetail,
                     ): Boolean {
                         exitFullscreenVideo()
+                        rendererDidCrash = detail.didCrash()
                         rendererCrashed = true
                         return true
                     }
@@ -1307,12 +1367,40 @@ internal fun LiveWebTab(
         }
     val sharedStoreSeen by remember(context) { SharedStoreNotice.seen(context) }.collectAsState()
     var crashGeneration by remember(site) { mutableIntStateOf(0) }
-    val page = remember(site, pages, homeUrl, config, crashGeneration) { pages.page(site, context, config) }
+    // Set when the renderer died and the page waits for a tap instead of reloading by itself.
+    var stoppedWaitingForTap by remember(site) { mutableStateOf(false) }
+    // A real crash may come from the saved deep link; Android reclaiming memory does not.
+    var lastLossWasCrash by remember(site) { mutableStateOf(true) }
+    // Bumped by Retry so a failed WebView build is tried again.
+    var buildAttempt by remember(site) { mutableIntStateOf(0) }
+    if (stoppedWaitingForTap) {
+        RendererStoppedPane(site = site, contentPadding = contentPadding) {
+            // After a crash, from the site's start page, not the saved deep link that may have
+            // caused it. After a memory reclaim the person keeps their place.
+            if (lastLossWasCrash) LiveWebSessionState.clear(context, site)
+            pages.forgetRendererLoss(site)
+            stoppedWaitingForTap = false
+            crashGeneration += 1
+        }
+        return
+    }
+    val page =
+        remember(site, pages, homeUrl, config, crashGeneration, buildAttempt) { pages.pageOrNull(site, context, config) }
+    if (page == null) {
+        WebViewUnavailablePane(contentPadding = contentPadding) { buildAttempt += 1 }
+        return
+    }
     LiveWebDockImmersiveReporter(owner = site, isVisible = isCurrentlyVisible, url = page.currentUrl)
     LaunchedEffect(page.rendererCrashed) {
         if (page.rendererCrashed) {
-            pages.evictCrashed(site)
-            crashGeneration += 1
+            lastLossWasCrash = page.rendererDidCrash
+            val action = pages.onRendererGone(site, page.rendererDidCrash)
+            // Only the tab in front rebuilds on its own, once per window; anything else waits for a tap.
+            if (action == RendererRecoveryAction.Rebuild && isCurrentlyVisible) {
+                crashGeneration += 1
+            } else {
+                stoppedWaitingForTap = true
+            }
         }
     }
     val isImeVisible = WindowInsets.isImeVisible
@@ -2107,6 +2195,19 @@ internal fun handleCreateWindow(
             webViewClient =
                 object : WebViewClient() {
                     private var handled = false
+
+                    // Without this Android ends the whole app when the popup's renderer dies. The
+                    // popup is never shown, so just remove and destroy it; nothing is reopened.
+                    override fun onRenderProcessGone(
+                        popup: WebView,
+                        detail: RenderProcessGoneDetail,
+                    ): Boolean {
+                        popup.post {
+                            (popup.parent as? ViewGroup)?.removeView(popup)
+                            runCatching { popup.destroy() }
+                        }
+                        return true
+                    }
 
                     override fun shouldInterceptRequest(
                         popup: WebView,

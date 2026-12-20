@@ -22,8 +22,9 @@ Create `signing.properties` in the project root (`storeFile`, `storePassword`, `
 
 1. Bump `fdroid.properties` and add `fastlane/metadata/android/en-US/changelogs/<versionCode>.txt`. Keep it plain text, 500 bytes or less, no Markdown (ChangelogRulesTest checks this): stores show it as is, and it is also the GitHub release notes.
 2. Run the tests: `./gradlew :app:testDebugUnitTest`.
-3. Tag `v<versionName>` and push the tag.
-4. Attach the signed APK to the GitHub release.
+3. Regenerate the site-rules compatibility fixture with the bump commit as the last argument, then commit it: `python3 -I tools/site-rules-compat/extract.py <earlier tags...> HEAD` (see the script's header). Do this before tagging so the tagged commit carries the new entry.
+4. Tag `v<versionName>` and push the tag. Every tag, release candidates included, needs a higher `versionCode` than every earlier `v*` tag (checked by `.github/scripts/check_tag_version.sh`).
+5. Attach the signed APK to the GitHub release.
 
 ## F-Droid
 
