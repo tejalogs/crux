@@ -7,13 +7,18 @@ check_site_rules.py and the Android CI run (the unit tests, including the compat
 against released parsers) must have succeeded for the commit that last changed it, or for a
 later commit (CI cancels older runs when a newer push arrives, and a later commit holds the same
 file). Otherwise FILE is replaced by the live copy and a warning goes to the job summary.
-It always exits 0: the mirror deploy goes on either way.
+It always exits 0: the mirror deploy goes on either way, except when the live copy could not be
+fetched for a reason other than "not there" (HTTP 404) and the new file is held back: then it
+writes hold_deploy=true to $GITHUB_OUTPUT so the workflow leaves the live site untouched.
+When it lets a changed file through it writes site_rules_changed=true, so the workflow rebuilds
+and deploys instead of skipping on "mirror unchanged".
 """
 
 import json
 import os
 import subprocess
 import sys
+import urllib.error
 import urllib.request
 
 # python3 -I does not put the script's folder on the path, so add it for the sibling module.
@@ -25,6 +30,10 @@ CI_WORKFLOW = "android.yml"
 MAX_COMMITS = 20
 TIMEOUT = 30
 USER_AGENT = "Crux-site-rules-gate"
+HTTP_NOT_FOUND = 404
+OUTPUT_CHANGED = "site_rules_changed"
+OUTPUT_HOLD = "hold_deploy"
+SITE_RULES_BLOB_SUFFIX = ":web/rules/site-rules.json"
 
 
 def http_get(url, token=None):
@@ -42,12 +51,19 @@ def git(*args):
 
 
 def commits_holding_file(path):
-    """The commit that last changed the file, then every later commit up to HEAD (all hold the same file)."""
+    """The commit that last changed the file, then the later commits on its line of history up to HEAD.
+
+    --ancestry-path leaves out side-branch commits that forked before the change and were merged
+    afterwards: they hold an older file, so a green CI run on them proves nothing. The blob check
+    is a second guard: only commits whose copy of the file equals HEAD's count.
+    """
     changed = git("log", "-1", "--format=%H", "--", path)
     if not changed:
         return []
-    later = git("rev-list", f"{changed[0]}..HEAD")
-    return (changed + later)[:MAX_COMMITS]
+    later = git("rev-list", "--ancestry-path", f"{changed[0]}..HEAD")
+    head_blob = git("rev-parse", f"HEAD:{path}")
+    holding = [sha for sha in changed + later if git("rev-parse", f"{sha}:{path}") == head_blob]
+    return holding[:MAX_COMMITS]
 
 
 def ci_passed(commits, runs_for):
@@ -86,12 +102,30 @@ def note(text):
             handle.write(text + "\n")
 
 
-def restore_live(path, live):
+def set_output(name, value):
+    """Passes a value to later workflow steps (a no-op outside GitHub Actions)."""
+    path = os.environ.get("GITHUB_OUTPUT")
+    if path:
+        with open(path, "a", encoding="utf-8") as handle:
+            handle.write(f"{name}={value}\n")
+
+
+def restore_live(path, live, fetch_error=None):
+    """Put the live copy back. Returns True when the deploy must be skipped to protect the live site.
+
+    The file is deleted only when the live site answered 404 (nothing live to fall back to; better
+    no file than an unchecked one). After any other fetch failure the live file probably exists,
+    so deploying without it would remove it: hold the whole deploy instead.
+    """
     if live is not None:
         with open(path, "w", encoding="utf-8") as handle:
             handle.write(live)
-    elif os.path.exists(path):
-        os.remove(path)  # nothing live to fall back to; better no file than an unchecked one
+        return False
+    if isinstance(fetch_error, urllib.error.HTTPError) and fetch_error.code == HTTP_NOT_FOUND:
+        if os.path.exists(path):
+            os.remove(path)
+        return False
+    return True
 
 
 def main():
@@ -100,10 +134,12 @@ def main():
         print(__doc__)
         return 2
     path, live_url, repo = args[0], args[2], args[4]
+    fetch_error = None
     try:
         live = http_get(live_url)
     except Exception as error:
         live = None
+        fetch_error = error
         print(f"live site rules not read ({error})", file=sys.stderr)
     with open(path, encoding="utf-8") as handle:
         text = handle.read()
@@ -113,8 +149,13 @@ def main():
     reason = verdict(text, commits_holding_file(path), make_runs_for(repo, os.environ.get("GITHUB_TOKEN")))
     if reason is None:
         note("### Site rules\n\nChanged and verified: deploying the new file.")
+        set_output(OUTPUT_CHANGED, "true")
         return 0
-    restore_live(path, live)
+    hold = restore_live(path, live, fetch_error)
+    if hold:
+        set_output(OUTPUT_HOLD, "true")
+        note(f"### Site rules\n\n**Warning:** the new site-rules.json was held back ({reason}) and the live copy could not be read, so this deploy is skipped to leave the live site as it is.")
+        return 0
     note(f"### Site rules\n\n**Warning:** the new site-rules.json was held back ({reason}). The live copy stays; a later run deploys it once it passes.")
     return 0
 

@@ -4,9 +4,12 @@ tweak names and patch field names its site-rules parser accepts. A released pars
 whole published file on any name it does not know, so SiteRulesCompatTest checks the live file
 against this fixture.
 
-Run once per release, from the repo root, with the new tag already made:
-    python3 -I tools/site-rules-compat/extract.py v2.1.0 v2.1.1 v2.1.2 v2.2.0 v2.3.0
-The names are read from git (never from the working tree), so they are what shipped.
+Run once per release, from the repo root, BEFORE tagging, passing HEAD (the version-bump commit)
+as the last argument, then commit the fixture and only then tag:
+    python3 -I tools/site-rules-compat/extract.py v2.1.0 v2.1.1 v2.1.2 v2.2.0 v2.3.0 HEAD
+Any commit-ish works (a tag, a sha, HEAD). The names are read from git (never from the working
+tree), so they are what shipped. Until the fixture is regenerated, SiteRulesCompatTest treats the
+current source as the entry for the current versionCode.
 """
 
 import json

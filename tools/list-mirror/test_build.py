@@ -65,6 +65,9 @@ class SiteRulesCheckTest(unittest.TestCase):
     def test_a_plain_file_passes(self):
         self.assertEqual([], check_site_rules.check(self.file(["x.com#@#.ad", "linkedin.com#@#.feed"])))
 
+    # The Pages job sets this: a bad committed file must not stop the mirror deploy (the gate
+    # holds it back instead). Android CI runs the same check through check_site_rules.py.
+    @unittest.skipIf(os.environ.get("SKIP_PUBLISHED_FILE_TEST") == "1", "checked by Android CI instead")
     def test_published_file_passes(self):
         path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "web", "rules", "site-rules.json")
         with open(path, encoding="utf-8") as handle:
@@ -120,8 +123,107 @@ class GateTest(unittest.TestCase):
             gate_site_rules.restore_live(path, "old")
             with open(path) as handle:
                 self.assertEqual("old", handle.read())
-            gate_site_rules.restore_live(path, None)
+            import urllib.error
+
+            gate_site_rules.restore_live(path, None, urllib.error.HTTPError("u", 404, "nf", {}, None))
             self.assertFalse(os.path.exists(path))
+
+    def test_restore_live_deletes_only_after_a_404(self):
+        import tempfile
+        import urllib.error
+
+        def make(folder):
+            path = os.path.join(folder, "site-rules.json")
+            with open(path, "w") as handle:
+                handle.write("new")
+            return path
+
+        not_found = urllib.error.HTTPError("u", 404, "nf", {}, None)
+        timeout = urllib.error.HTTPError("u", 503, "down", {}, None)
+        with tempfile.TemporaryDirectory() as folder:
+            path = make(folder)
+            self.assertTrue(gate_site_rules.restore_live(path, None, timeout))
+            self.assertTrue(os.path.exists(path))
+            self.assertTrue(gate_site_rules.restore_live(path, None, OSError("offline")))
+            self.assertTrue(os.path.exists(path))
+            self.assertFalse(gate_site_rules.restore_live(path, None, not_found))
+            self.assertFalse(os.path.exists(path))
+
+    def test_main_signals_changed_and_hold_through_github_output(self):
+        import tempfile
+        import urllib.error
+        from unittest import mock
+
+        with tempfile.TemporaryDirectory() as folder:
+            rules_path = os.path.join(folder, "site-rules.json")
+            out_path = os.path.join(folder, "out")
+            with open(rules_path, "w") as handle:
+                handle.write(self.GOOD)
+            argv = ["g", rules_path, "--live-url", "http://x", "--repo", "o/r"]
+            env = {"GITHUB_OUTPUT": out_path}
+
+            def run(fetch, reason):
+                open(out_path, "w").close()
+                with mock.patch.object(sys, "argv", argv), mock.patch.dict(os.environ, env), \
+                        mock.patch.object(gate_site_rules, "http_get", fetch), \
+                        mock.patch.object(gate_site_rules, "commits_holding_file", lambda p: ["a"]), \
+                        mock.patch.object(gate_site_rules, "verdict", lambda *a: reason):
+                    gate_site_rules.main()
+                with open(out_path) as handle:
+                    return handle.read()
+
+            def old(url, token=None):
+                return "old"
+
+            def down(url, token=None):
+                raise urllib.error.URLError("offline")
+
+            self.assertEqual("site_rules_changed=true\n", run(old, None))
+            self.assertEqual("", run(old, "CI pending"))
+            self.assertEqual("hold_deploy=true\n", run(down, "CI pending"))
+
+
+class CommitsHoldingFileTest(unittest.TestCase):
+    def test_side_branch_commits_from_before_the_change_are_left_out(self):
+        import subprocess
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as folder:
+            def git(*args):
+                return subprocess.run(
+                    ["git", "-c", "user.name=t", "-c", "user.email=t@t", *args],
+                    cwd=folder, check=True, capture_output=True, text=True,
+                ).stdout.strip()
+
+            def commit(message, content=None):
+                if content is not None:
+                    os.makedirs(os.path.join(folder, "web"), exist_ok=True)
+                    with open(os.path.join(folder, "web", "f.json"), "w") as handle:
+                        handle.write(content)
+                else:
+                    open(os.path.join(folder, message), "w").close()
+                git("add", "-A")
+                git("commit", "-m", message)
+                return git("rev-parse", "HEAD")
+
+            git("init", "-q", "-b", "main")
+            commit("base", "old")
+            git("checkout", "-q", "-b", "side")
+            side = commit("side-work")
+            git("checkout", "-q", "main")
+            changed = commit("change", "new")
+            git("merge", "-q", "--no-ff", "-m", "merge", "side")
+            head = git("rev-parse", "HEAD")
+
+            cwd = os.getcwd()
+            os.chdir(folder)
+            try:
+                found = gate_site_rules.commits_holding_file("web/f.json")
+            finally:
+                os.chdir(cwd)
+            self.assertEqual(changed, found[0])
+            self.assertIn(head, found)
+            self.assertNotIn(side, found)
 
 
 if __name__ == "__main__":

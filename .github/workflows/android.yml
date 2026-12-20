@@ -53,6 +53,10 @@ jobs:
         with:
           packages: platform-tools
 
+      - name: Check the published site rules file
+        # A bad committed web/rules/site-rules.json fails here, not in the Pages job (which holds it back).
+        run: python3 -I tools/list-mirror/check_site_rules.py web/rules/site-rules.json
+
       - name: Run tests
         run: ./gradlew :app:testDebugUnitTest
 

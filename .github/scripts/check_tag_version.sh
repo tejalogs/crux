@@ -19,12 +19,11 @@ FILE_CODE=$(prop versionCode < "$PROPS")
 [[ -n "$FILE_NAME" && -n "$FILE_CODE" ]] || fail "$PROPS has no versionName or versionCode"
 [[ "$TAG_BASE" == "$FILE_NAME" ]] || fail "tag $TAG does not match versionName=$FILE_NAME in $PROPS"
 
-# Compare with the newest earlier release (a different base version) that had a properties file.
+# Compare with the newest earlier tag (release candidates included) that had a properties file:
+# every tag must carry a higher versionCode than all before it.
 PREVIOUS_CODE=""
 while read -r OTHER; do
   [[ "$OTHER" == "$TAG" ]] && continue
-  OTHER_BASE="${OTHER#v}"; OTHER_BASE="${OTHER_BASE%%-*}"
-  [[ "$OTHER_BASE" == "$TAG_BASE" ]] && continue
   OTHER_CODE=$(git show "$OTHER:$PROPS" 2>/dev/null | prop versionCode || true)
   if [[ -n "$OTHER_CODE" ]]; then
     PREVIOUS_CODE="$OTHER_CODE"
