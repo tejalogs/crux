@@ -9,7 +9,6 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
-import org.junit.Assume.assumeTrue
 import org.junit.Test
 
 /**
@@ -57,8 +56,7 @@ class LiveWebPostScriptBehaviourTest {
     private fun JsonObject.str(key: String): String = this[key]?.jsonPrimitive?.contentOrNull ?: "null"
 
     private fun cases(): Map<String, JsonObject> {
-        val node = listOf("node", "/usr/local/bin/node", "/opt/homebrew/bin/node").firstOrNull { canRun(it) }
-        assumeTrue("node is not installed", node != null)
+        val node = NodeHarness.require()
         val dir = kotlin.io.path.createTempDirectory("postscripts").toFile()
         try {
             val file = File(dir, "harness.js").apply { writeText(HARNESS_HEAD + POST_PARTS_JS + HARNESS_TAIL + CASES) }
@@ -72,13 +70,6 @@ class LiveWebPostScriptBehaviourTest {
             dir.deleteRecursively()
         }
     }
-
-    private fun canRun(command: String): Boolean =
-        runCatching {
-            val p = ProcessBuilder(command, "--version").redirectErrorStream(true).start()
-            p.inputStream.readBytes()
-            p.waitFor(10, TimeUnit.SECONDS) && p.exitValue() == 0
-        }.getOrDefault(false)
 
     private companion object {
         /** Fake elements: E(tag, attrs, children, {text, top, bottom, key}). */

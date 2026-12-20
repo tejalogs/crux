@@ -3230,6 +3230,24 @@ internal fun parseRulePausedMessage(
     return SiteTweak.entries.getOrNull(ordinal)?.takeIf { it.site == site }
 }
 
+/**
+ * Every selector the engine hides with a stylesheet rule on [site] for the given switches: the
+ * calm-metrics ones, each switch's own, and the list's plain selectors. Read-only and for tests, so
+ * a page skeleton can be checked against what really gets hidden. It never changes the script.
+ */
+internal fun siteHideSelectors(
+    site: LiveWebSite,
+    enabled: Set<SiteTweak>,
+    hideEngagementCounts: Boolean = false,
+    overlay: SiteRulesOverlay = SiteRulesOverlay.Empty,
+    community: CommunityRules = CommunityRules.Empty,
+): List<String> {
+    val tweaks = SiteTweak.forSite(site).filter { it in enabled && !overlay.disables(it) }
+    val tweakSelectors = tweaks.flatMap { it.rule.withPatch(overlay.patchFor(it)).css }
+    val metricSelectors = if (hideEngagementCounts) calmMetricsCss(site) else emptyList()
+    return (metricSelectors + tweakSelectors + community.css).distinct()
+}
+
 internal fun buildSiteScript(
     site: LiveWebSite,
     enabled: Set<SiteTweak>,

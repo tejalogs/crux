@@ -9,7 +9,6 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
-import org.junit.Assume.assumeTrue
 import org.junit.Test
 
 /**
@@ -92,8 +91,7 @@ class LiveWebRedditCaretGuardTest {
     private fun JsonObject.str(key: String): String = this[key]?.jsonPrimitive?.contentOrNull ?: "null"
 
     private fun cases(): JsonObject {
-        val node = listOf("node", "/usr/local/bin/node", "/opt/homebrew/bin/node").firstOrNull { canRun(it) }
-        assumeTrue("node is not installed", node != null)
+        val node = NodeHarness.require()
         val dir = kotlin.io.path.createTempDirectory("caretguard").toFile()
         try {
             val init = LiveWebSite.Reddit.scriptProfile().initJs
@@ -107,13 +105,6 @@ class LiveWebRedditCaretGuardTest {
             dir.deleteRecursively()
         }
     }
-
-    private fun canRun(command: String): Boolean =
-        runCatching {
-            val p = ProcessBuilder(command, "--version").redirectErrorStream(true).start()
-            p.inputStream.readBytes()
-            p.waitFor(10, TimeUnit.SECONDS) && p.exitValue() == 0
-        }.getOrDefault(false)
 
     private companion object {
         /** A virtual clock, a fake document and a fake input; every case installs a fresh guard. */

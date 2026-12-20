@@ -4,7 +4,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
-import org.junit.Assume.assumeTrue
 import org.junit.Test
 import java.io.File
 import java.util.Random
@@ -278,8 +277,7 @@ class LiveWebPageMarkersTest {
      */
     @Test
     fun everyScriptIsValidJavaScript() {
-        val node = listOf("node", "/usr/local/bin/node", "/opt/homebrew/bin/node").firstOrNull { canRun(it) }
-        assumeTrue("node is not installed", node != null)
+        val node = NodeHarness.require()
         val dir = createTempDir()
         try {
             everyScript().entries.forEachIndexed { i, (name, js) ->
@@ -293,13 +291,6 @@ class LiveWebPageMarkersTest {
             dir.deleteRecursively()
         }
     }
-
-    private fun canRun(command: String): Boolean =
-        runCatching {
-            val p = ProcessBuilder(command, "--version").redirectErrorStream(true).start()
-            p.inputStream.readBytes()
-            p.waitFor(10, TimeUnit.SECONDS) && p.exitValue() == 0
-        }.getOrDefault(false)
 
     private fun createTempDir(): File = kotlin.io.path.createTempDirectory("pagescripts").toFile()
 }
