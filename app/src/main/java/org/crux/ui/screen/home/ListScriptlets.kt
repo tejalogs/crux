@@ -294,7 +294,7 @@ internal fun scriptletScript(
 /**
  * Sites where the lists stay hide-only: lists may hide things there but never run a scriptlet, so no
  * list patches the page's own functions or blocks a request. Signed-in Instagram and LinkedIn
- * accounts notice such changes (Instagram flagged one for automation in October 2026). The one
+ * accounts notice such changes (Instagram flagged one for automation in October 2026). The
  * exceptions are Crux's own Instagram data switches, chosen by the owner in December 2026
  * (INSTAGRAM_STORY_REEL_AD_SCRIPTLETS and INSTAGRAM_FEED_AD_SCRIPTLETS); they run as built-ins.
  */

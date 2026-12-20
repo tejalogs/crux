@@ -285,7 +285,12 @@ private fun SiteCard(
                     Text(
                         text =
                             stringResource(
-                                if (strict) R.string.web_tweaks_strict_description else R.string.web_tweaks_standard_description,
+                                when {
+                                    strict -> R.string.web_tweaks_strict_description
+                                    site == LiveWebSite.Instagram -> R.string.web_tweaks_standard_description_instagram
+                                    site == LiveWebSite.LinkedIn -> R.string.web_tweaks_standard_description_hide_only
+                                    else -> R.string.web_tweaks_standard_description
+                                },
                             ),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,

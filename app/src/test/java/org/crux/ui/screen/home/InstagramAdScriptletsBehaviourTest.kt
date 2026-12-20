@@ -38,6 +38,23 @@ class InstagramAdScriptletsBehaviourTest {
     fun feedAdsGoAndPeoplesPostsAndPagingStay() {
         assertEquals("p1 p2 p3|c", results.str("feed"))
         assertEquals("p1 p2|c", results.str("feedInPageHtml"))
+        // Exactly the cap is still removed.
+        assertEquals("p1", results.str("fiveAds"))
+        assertEquals("clip-1|kept", results.str("reelsSibling"))
+    }
+
+    @Test
+    fun eachBatchIsJudgedOnItsOwn() {
+        // Two batches read at once: ads leave the one with people's posts; the ads-only one stays whole.
+        assertEquals("p1|a2 a3", results.str("twoBatches"))
+    }
+
+    @Test
+    fun onlyTextNamingTheFeedAndOnlyTheKnownPlacesAreRead() {
+        // The key spelled with an escape: the text does not name the feed, so it is left as sent.
+        assertEquals("p1 a1", results.str("noNeedle"))
+        // A feed-shaped object anywhere else is left as sent.
+        assertEquals("p1 a1", results.str("elsewhereFeed"))
     }
 
     @Test
@@ -148,6 +165,18 @@ const posts = (o) => o.data.xdt_api__v1__feed__timeline__connection.edges.map((e
   out.noAdField = posts(P(feed([E('p1'), E('a1', AD(1)), E('p2')])));
   out.tooManyAds = posts(P(feed([E('p1', null), ...Array.from({ length: 6 }, (_, i) => E('a' + i, AD(i)))])));
   out.mixedFields = posts(P(feed([E('p1', null), E('p2'), E('a1', AD(1))])));
+  out.fiveAds = posts(P(feed([E('p1', null), ...[0, 1, 2, 3, 4].map((i) => E('a' + i, AD(i)))])));
+  const twin = P({ require: [['ScheduledServerJS', 'handle', null, [{ __bbox: { require: [
+    ['RelayPrefetchedStreamCache', 'next', [], ['k1', { __bbox: { result: feed([E('p1', null), E('a1', AD(1))]) } }]],
+    ['RelayPrefetchedStreamCache', 'next', [], ['k2', { __bbox: { result: feed([E('a2', AD(2)), E('a3', AD(3))]) } }]],
+  ] } }]]] });
+  out.twoBatches = twin.require[0][3][0].__bbox.require.map((r) => posts(r[3][1].__bbox.result)).join('|');
+  const C = 'xdt_api__v1__feed__timeline__connection';
+  out.noNeedle = posts(JSON.parse(JSON.stringify(feed([E('p1', null), E('a1', AD(1))])).replace(C, C.slice(0, -1) + '\\u006e')));
+  out.elsewhereFeed = posts(P({ x: feed([E('p1', null), E('a1', AD(1))]) }).x);
+  const rs = P({ data: { xdt_api__v1__clips__home__connection_v2: { edges: [{ node: { id: 'clip-1' } }] },
+    xdt_injected_reels_units: { ad_media_items: [{ id: 'rad-1' }], tracking: 'kept' } } });
+  out.reelsSibling = rs.data.xdt_api__v1__clips__home__connection_v2.edges.map((e) => e.node.id).join(' ') + '|' + rs.data.xdt_injected_reels_units.tracking;
   out.otherJson = JSON.stringify(JSON.parse('{"edges":[{"node":{"id":"z","ad":{"ad_id":1}}}]}'));
   out.parseNative = String(Function.prototype.toString.call(JSON.parse).includes('[native code]'));
   out.plain = JSON.stringify(JSON.parse('[1,2]'));
