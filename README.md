@@ -61,7 +61,7 @@ Every switch is per site, and you can turn each one on or off.
 
 Across all sites you can also hide like, repost and reply counts where the page allows it, and set video to play only when you tap it.
 
-These switches hide things on your screen. On X, "Remove ads from X's data" (on by default) also takes ads out of what X sends to the page before X draws them, with uBlock Origin's scriptlets, as Brave does. On Instagram, "Remove story ads from Instagram's data" (on by default) does the same for the ads between stories, with uBlock Origin's one rule for them. Set a site to **Strict** and Crux also refuses requests to known tracker and ad hosts; Reddit and Mastodon start in Strict. The site still serves its page and can see that the switches ran.
+These switches hide things on your screen. On X, "Remove ads from X's data" (on by default) also takes ads out of what X sends to the page before X draws them, with uBlock Origin's scriptlets, as Brave does. On Instagram, "Remove story and Reels ads from Instagram's data" and "Remove feed ads from Instagram's data" (both on by default) also take the ads between stories, between Reels and in the feed out of the data the page reads. On LinkedIn and Reddit Crux only hides the promoted posts it recognises (LinkedIn stays hide-only by Crux's own rule). Set a site to **Strict** and Crux also refuses requests to known tracker and ad hosts; Reddit and Mastodon start in Strict. The site still serves its page and can see that the switches ran.
 
 ## How does Crux keep each site separate?
 
@@ -129,7 +129,7 @@ No. Crux shows each site's own mobile web page in a private tab. It is independe
 Yes. Turn on "Hide Reels tab, links and Suggested reels" in Instagram's switches. You can also hide video and Reel posts in the feed and the Explore grid.
 
 ### Does Crux make Instagram or X ad-free?
-Not completely. On X, Crux takes ads out of the feed's data before X draws them (on by default); elsewhere it hides promoted and sponsored posts on screen. Crux itself shows no ads. Signed in, the site still chooses and sends its ads and sees what you do.
+Not completely. On X and Instagram, Crux takes the ads it recognises out of the site's data before they are drawn (on by default); on LinkedIn and Reddit it hides promoted posts on screen. Crux itself shows no ads. Signed in, the site still chooses and sends its ads and sees what you do.
 
 ### Does Crux store my password?
 No. You sign in on each site's real login page inside its own tab. Crux never asks for or reads your password.
@@ -176,4 +176,4 @@ Crux is free and open-source software under the **[GNU Affero General Public Lic
 
 Crux is built on [Flare](https://github.com/DimensionDev/Flare) by DimensionDev, also licensed under AGPL-3.0. Thank you to DimensionDev and the open-source community for that foundation.
 
-Crux ships the scriptlets of [uBlock Origin](https://github.com/gorhill/uBlock) by Raymond Hill and contributors (GPL-3.0), in `app/src/main/assets/ubo-scriptlets.json`, and reads the public filter lists of uBlock Origin, EasyList and Brave through "Get site fixes" (on by default). Thank you to everyone who keeps those lists current.
+Crux ships the scriptlets of [uBlock Origin](https://github.com/gorhill/uBlock) by Raymond Hill and contributors (GPL-3.0), in `app/src/main/assets/ubo-scriptlets.json`, and reads the public filter lists of uBlock Origin, EasyList and Brave through "Get site fixes" (on by default). A few of Crux's built-in rules, for LinkedIn's sponsored posts and Instagram's Reels ads, come from [AdGuard Filters](https://github.com/AdguardTeam/AdguardFilters) (GPL-3.0). Thank you to everyone who keeps those lists current.

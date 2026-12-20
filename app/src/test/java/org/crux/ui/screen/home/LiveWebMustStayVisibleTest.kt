@@ -39,6 +39,7 @@ class LiveWebMustStayVisibleTest {
             Spec("reddit-search", LiveWebSite.Reddit),
             Spec("instagram-search", LiveWebSite.Instagram),
             Spec("linkedin-jobs", LiveWebSite.LinkedIn),
+            Spec("linkedin-feed", LiveWebSite.LinkedIn),
             Spec("mastodon-explore", LiveWebSite.Mastodon),
         )
 

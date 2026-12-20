@@ -18,15 +18,16 @@ internal enum class ProtectionLevel {
 }
 
 /**
- * A tweak the person can switch on or off for one site. All hide things, except [XFilterAdData] and
- * [InstagramStoryAdData], which edit the site's data.
+ * A tweak the person can switch on or off for one site. All hide things, except [XFilterAdData],
+ * [InstagramStoryReelAdData] and [InstagramFeedAdData], which edit the site's data.
  */
 internal enum class SiteTweak(
     val site: LiveWebSite,
     val defaultOn: Boolean = true,
 ) {
     InstagramAds(LiveWebSite.Instagram),
-    InstagramStoryAdData(LiveWebSite.Instagram),
+    InstagramStoryReelAdData(LiveWebSite.Instagram),
+    InstagramFeedAdData(LiveWebSite.Instagram),
     InstagramSuggested(LiveWebSite.Instagram, defaultOn = false),
     InstagramAppPrompts(LiveWebSite.Instagram),
     InstagramReels(LiveWebSite.Instagram),

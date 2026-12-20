@@ -332,6 +332,9 @@ private val INSTAGRAM_PROFILE =
  */
 internal const val LINKEDIN_MOBILE_POST_SELECTOR: String = "div[role=\"listitem\"][componentkey^=\"update-card\"]"
 
+/** An element whose view tracking scope LinkedIn marks "sponsored" (its transporterKeys), in any language. */
+internal const val LINKEDIN_SPONSORED_SCOPE: String = "[data-view-tracking-scope*='transporterKeys\":[\"sponsored\"]']"
+
 /** The post's own words in LinkedIn's signed-in mobile feed; never read as a label. */
 internal const val LINKEDIN_MOBILE_POST_TEXT_SELECTOR: String = "[data-testid=\"expandable-text-box\"]"
 
@@ -1324,9 +1327,13 @@ internal val SiteTweak.rule: TweakRule
                 )
             }
 
-            SiteTweak.InstagramStoryAdData -> {
+            SiteTweak.InstagramStoryReelAdData -> {
                 // Data only, like XFilterAdData: no selector and no page-engine script.
-                TweakRule(scriptlets = INSTAGRAM_STORY_AD_SCRIPTLETS)
+                TweakRule(scriptlets = INSTAGRAM_STORY_REEL_AD_SCRIPTLETS)
+            }
+
+            SiteTweak.InstagramFeedAdData -> {
+                TweakRule(scriptlets = INSTAGRAM_FEED_AD_SCRIPTLETS)
             }
 
             SiteTweak.InstagramSuggested -> {
@@ -1550,6 +1557,16 @@ internal val SiteTweak.rule: TweakRule
                             "div.feed-shared-update-v2__sponsored-content",
                             ".ad-banner-container",
                             ".feed-shared-ad",
+                            // The feed marks an ad's tracking scope "sponsored" whatever the label's language.
+                            // From AdGuard Base (GPL-3.0, www.linkedin.com fix #223396), for the feed LinkedIn
+                            // renders on the server; the forms after it cover the phone feed's list items.
+                            "div[data-testid=\"mainFeed\"] > div$LINKEDIN_SPONSORED_SCOPE",
+                            "$LINKEDIN_MOBILE_POST_SELECTOR$LINKEDIN_SPONSORED_SCOPE",
+                            "$LINKEDIN_MOBILE_POST_SELECTOR:has($LINKEDIN_SPONSORED_SCOPE)",
+                            // The older phone feed: the whole list item, not only the ad inside it, so no gap
+                            // is left (AdGuard Mobile and AdGuard Base, GPL-3.0).
+                            "ol.feed-container > li.feed-item:has(> article[data-is-sponsored])",
+                            ".feeds > ol#feed-container > li[data-sponsored-sequence-number]",
                         ),
                     // "Promoted by <Company>" marks Thought Leader ads.
                     postLabels = listOf("Promoted", "Sponsored", "Promoted by*"),
@@ -1642,8 +1659,15 @@ internal val SiteTweak.rule: TweakRule
                         listOf(
                             "shreddit-ad-post",
                             "shreddit-comments-page-ad",
-                            "comment-tree-ad",
+                            // The empty ad slot before each top-level comment, and the templates that fill it.
+                            "shreddit-comment-tree-ad",
+                            "shreddit-comment-tree-ads",
                             "[data-testid=\"ad-post\"]",
+                            // A promoted post in the right rail carries only Reddit's ad tracker, no ad tag.
+                            "reddit-pdp-right-rail-post:has(ad-event-tracker)",
+                            "ad-event-tracker",
+                            // The divider Reddit draws before an ad post would be left doubled.
+                            "hr:has(+ shreddit-ad-post)",
                         ),
                     postLabels = listOf("Promoted", "Sponsored"),
                 )

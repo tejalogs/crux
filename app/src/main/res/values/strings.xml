@@ -748,7 +748,7 @@
     <string name="crux_onboarding_rss_selected_count">%1$d selected</string>
     <string name="crux_onboarding_rss_added">Already in your feeds</string>
     <string name="crux_onboarding_protection_title">Protection is already on</string>
-    <string name="crux_onboarding_protection_body">Each site gets its own private profile, tracking is stripped from links you open, and Reddit trackers are blocked. On by default: hiding the ads and promoted posts Crux recognises (some can still get through), and Instagram Reels and Explore. Turn any back on, or hide more, in Site protection. Get site fixes is on too: every couple of hours Crux asks GitHub for rule fixes and the block lists Brave uses, so GitHub sees your IP address. Turn it off in About. Crux doesn\'t notify you about messages or mentions; open the site to see them.</string>
+    <string name="crux_onboarding_protection_body">Each site gets its own private profile, tracking is stripped from links you open, and Reddit trackers are blocked. On by default: hiding the ads and promoted posts Crux recognises (some can still get through), and Instagram Reels and Explore. On X and Instagram Crux also takes the ads it recognises out of the data the page reads, which the site could notice. Turn any back on, or hide more, in Site protection. Get site fixes is on too: every couple of hours Crux asks GitHub for rule fixes and the block lists Brave uses, so GitHub sees your IP address. Turn it off in About. Crux doesn\'t notify you about messages or mentions; open the site to see them.</string>
     <string name="crux_onboarding_rss_select_all">Select all</string>
     <string name="crux_onboarding_rss_deselect_all">Clear</string>
     <string name="crux_onboarding_sovereign_pill">No Crux account • No tracking by Crux</string>
@@ -778,6 +778,8 @@
     <string name="web_tweaks_standard">Standard</string>
     <string name="web_tweaks_strict">Strict</string>
     <string name="web_tweaks_standard_description">Hides things on the page and blocks no request. On X, Reddit and mastodon.social, uBlock Origin\'s scriptlets (Get site fixes, Remove ads from X\'s data) can also take ads out of what the site sends to the page.</string>
+    <string name="web_tweaks_standard_description_instagram">Hides things on the page and blocks no request. The two ad-data switches below also take ads out of the data Instagram\'s page reads.</string>
+    <string name="web_tweaks_standard_description_hide_only">Hides things on the page and blocks no request.</string>
     <string name="web_tweaks_strict_description">Also refuses requests to known tracker and ad hosts, and on X, Reddit and mastodon.social lets the block lists stop the site\'s own ad requests.</string>
     <string name="web_tweaks_strict_account_warning">Strict can raise the chance this account is flagged. Standard is the safer choice for an account you are signed in to.</string>
     <string name="web_tweaks_focus_header">Focus tweaks</string>
@@ -1153,8 +1155,10 @@
     <string name="web_tweak_x_hide_videos_description">Hides posts with a video or GIF, including ones that quote a video. A video you open from a link still shows.</string>
     <string name="web_tweak_x_filter_ad_data">Remove ads from X\'s data</string>
     <string name="web_tweak_x_filter_ad_data_description">Takes ads, including ads among replies, out of what X downloads, before they are drawn, with uBlock Origin\'s own code, as Brave and uBlock Origin do. To do this, Crux wraps X\'s own network calls inside the X page, which X could notice. Turn off if that worries you.</string>
-    <string name="web_tweak_instagram_story_ad_data">Remove story ads from Instagram\'s data</string>
-    <string name="web_tweak_instagram_story_ad_data_description">Takes the ads Instagram shows between stories out of the story data the page reads, before they are drawn, with uBlock Origin\'s own rule, as Brave does. This is the only change Crux makes to Instagram\'s data; other ads there are only hidden. Instagram could notice. Turn off if that worries you.</string>
+    <string name="web_tweak_instagram_story_reel_ad_data">Remove story and Reels ads from Instagram\'s data</string>
+    <string name="web_tweak_instagram_story_reel_ad_data_description">Takes the ads Instagram slots between stories and between Reels out of the data the page reads, before they are drawn, with uBlock Origin\'s story rule (as Brave runs it) and a narrower form of AdGuard\'s Reels rule. Only Instagram\'s separate lists of those ads go; nothing else in its data changes. Instagram could notice. Turn off if that worries you.</string>
+    <string name="web_tweak_instagram_feed_ad_data">Remove feed ads from Instagram\'s data</string>
+    <string name="web_tweak_instagram_feed_ad_data_description">Takes the posts Instagram marks as ads out of the feed data the page reads, before they are drawn, so no gap is left where an ad was hidden. This is Crux\'s own rule: it never leaves a batch of posts empty, and it leaves data in any other shape as sent, with its ads left to Hide ads and sponsored posts. Instagram could notice. Turn off if that worries you.</string>
     <string name="web_tweak_x_promo_replies">Hide promo replies</string>
     <string name="web_tweak_x_promo_replies_description">On a post\'s page, hides replies with Telegram, WhatsApp, OnlyFans or bio links, \"link in bio\" pitches or crypto contract addresses. It can miss some and may hide a genuine one.</string>
     <string name="web_opening_link">Opening link…</string>
@@ -1234,7 +1238,7 @@
     <string name="live_web_shared_store_note_update">Update WebView</string>
     <string name="privacy_web_sessions_desc_shared">This phone\'s WebView has no separate profiles, so all sites share one cookie store and saved site data inside Crux. Update Android System WebView to give each site its own profile.</string>
     <string name="crux_onboarding_signin_privacy_shared">Crux never sees your password. On this phone all sites share one cookie store inside Crux; update Android System WebView to keep them separate.</string>
-    <string name="crux_onboarding_protection_body_shared">Tracking is stripped from links you open, and Reddit trackers are blocked. This phone\'s WebView cannot give each site its own profile, so the sites share one cookie store until you update Android System WebView. On by default: hiding the ads and promoted posts Crux recognises (some can still get through), and Instagram Reels and Explore. Turn any back on, or hide more, in Site protection. Get site fixes is on too: every couple of hours Crux asks GitHub for rule fixes and the block lists Brave uses, so GitHub sees your IP address. Turn it off in About. Crux doesn\'t notify you about messages or mentions; open the site to see them.</string>
+    <string name="crux_onboarding_protection_body_shared">Tracking is stripped from links you open, and Reddit trackers are blocked. This phone\'s WebView cannot give each site its own profile, so the sites share one cookie store until you update Android System WebView. On by default: hiding the ads and promoted posts Crux recognises (some can still get through), and Instagram Reels and Explore. On X and Instagram Crux also takes the ads it recognises out of the data the page reads, which the site could notice. Turn any back on, or hide more, in Site protection. Get site fixes is on too: every couple of hours Crux asks GitHub for rule fixes and the block lists Brave uses, so GitHub sees your IP address. Turn it off in About. Crux doesn\'t notify you about messages or mentions; open the site to see them.</string>
     <string name="tab_settings_move_up">Move up</string>
     <string name="tab_settings_move_down">Move down</string>
     <string name="tab_settings_reorder">Reorder</string>

@@ -106,7 +106,8 @@ private fun SiteTweak.labelRes(): Int =
         SiteTweak.XHideVideos -> R.string.web_tweak_x_hide_videos
         SiteTweak.InstagramHideVideos -> R.string.web_tweak_instagram_hide_videos
         SiteTweak.XFilterAdData -> R.string.web_tweak_x_filter_ad_data
-        SiteTweak.InstagramStoryAdData -> R.string.web_tweak_instagram_story_ad_data
+        SiteTweak.InstagramStoryReelAdData -> R.string.web_tweak_instagram_story_reel_ad_data
+        SiteTweak.InstagramFeedAdData -> R.string.web_tweak_instagram_feed_ad_data
         SiteTweak.XPromoReplies -> R.string.web_tweak_x_promo_replies
     }
 
@@ -119,7 +120,8 @@ private fun SiteTweak.descriptionRes(): Int? =
         SiteTweak.XHideVideos -> R.string.web_tweak_x_hide_videos_description
         SiteTweak.InstagramHideVideos -> R.string.web_tweak_instagram_hide_videos_description
         SiteTweak.XFilterAdData -> R.string.web_tweak_x_filter_ad_data_description
-        SiteTweak.InstagramStoryAdData -> R.string.web_tweak_instagram_story_ad_data_description
+        SiteTweak.InstagramStoryReelAdData -> R.string.web_tweak_instagram_story_reel_ad_data_description
+        SiteTweak.InstagramFeedAdData -> R.string.web_tweak_instagram_feed_ad_data_description
         SiteTweak.XPromoReplies -> R.string.web_tweak_x_promo_replies_description
         SiteTweak.RedditUnblurNsfw -> R.string.web_tweak_reddit_unblur_nsfw_description
         else -> null
@@ -283,7 +285,12 @@ private fun SiteCard(
                     Text(
                         text =
                             stringResource(
-                                if (strict) R.string.web_tweaks_strict_description else R.string.web_tweaks_standard_description,
+                                when {
+                                    strict -> R.string.web_tweaks_strict_description
+                                    site == LiveWebSite.Instagram -> R.string.web_tweaks_standard_description_instagram
+                                    site == LiveWebSite.LinkedIn -> R.string.web_tweaks_standard_description_hide_only
+                                    else -> R.string.web_tweaks_standard_description
+                                },
                             ),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
