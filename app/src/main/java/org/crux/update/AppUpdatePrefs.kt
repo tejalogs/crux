@@ -15,6 +15,17 @@ private const val KEY_AUTO_CHECK_ENABLED = "auto_check_enabled"
 private const val KEY_LAST_CHECK_AT_MS = "last_check_at_ms"
 private const val KEY_SKIPPED_TAG = "skipped_tag"
 
+/**
+ * True when a saved check time is more than one [intervalMs] later than now, which only happens when
+ * the phone's clock was moved back after the check. The check is then due, so it rewrites the stamp.
+ * A small skew is not treated this way, so a slightly slow clock causes no burst of checks.
+ */
+internal fun isClockMovedBack(
+    lastMs: Long,
+    nowMs: Long,
+    intervalMs: Long,
+): Boolean = lastMs - nowMs > intervalMs
+
 internal fun shouldRunAutoUpdateCheck(
     autoCheckEnabled: Boolean,
     lastCheckAtMs: Long,
@@ -23,6 +34,7 @@ internal fun shouldRunAutoUpdateCheck(
 ): Boolean {
     if (!autoCheckEnabled) return false
     if (lastCheckAtMs <= 0L) return true
+    if (isClockMovedBack(lastCheckAtMs, nowMs, intervalMs)) return true
     if (nowMs < lastCheckAtMs) return false
     return (nowMs - lastCheckAtMs) >= intervalMs
 }

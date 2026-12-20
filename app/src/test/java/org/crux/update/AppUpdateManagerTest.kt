@@ -57,6 +57,28 @@ class AppUpdateManagerTest {
             ),
         )
         assertFalse(shouldRunAutoUpdateCheck(autoCheckEnabled = true, lastCheckAtMs = now + 10_000L, nowMs = now))
+        // A stamp more than one interval ahead means the clock moved back: the check is due again.
+        assertTrue(
+            shouldRunAutoUpdateCheck(
+                autoCheckEnabled = true,
+                lastCheckAtMs = now + AUTO_CHECK_INTERVAL_MS + 1L,
+                nowMs = now,
+            ),
+        )
+        assertFalse(
+            shouldRunAutoUpdateCheck(
+                autoCheckEnabled = true,
+                lastCheckAtMs = now + AUTO_CHECK_INTERVAL_MS,
+                nowMs = now,
+            ),
+        )
+        assertFalse(
+            shouldRunAutoUpdateCheck(
+                autoCheckEnabled = false,
+                lastCheckAtMs = now + AUTO_CHECK_INTERVAL_MS * 3,
+                nowMs = now,
+            ),
+        )
     }
 
     @Test
