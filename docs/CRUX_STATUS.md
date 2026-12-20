@@ -2,8 +2,8 @@
 
 **Repository:** `https://github.com/tejalogs/crux` (`main` branch, AGPL-3.0, fork of Flare)
 **Website:** `https://tejalogs.github.io/crux/`
-**Latest release:** `v2.3.0` (`versionCode=38`, 16 Dec 2026), signed `app-release.apk` (about 18.8 MB, ARM only) plus `SHA256SUMS`
-**Release history:** 38 releases from `v1.0.0` (8 Nov 2026) to `v2.3.0`. Each one's notes are in `fastlane/metadata/android/en-US/changelogs/<versionCode>.txt` and on GitHub Releases.
+**Latest release:** `v2.4.0` (`versionCode=39`, 20 Dec 2026), signed `app-release.apk` (about 17.4 MB, ARM only) plus `SHA256SUMS`
+**Release history:** 39 releases from `v1.0.0` (8 Nov 2026) to `v2.4.0`. Each one's notes are in `fastlane/metadata/android/en-US/changelogs/<versionCode>.txt` and on GitHub Releases.
 
 ## Distribution and updates
 - **GitHub Releases** is the official channel. CI (`.github/workflows/android.yml`) builds, tests, signs with the Crux release key (SHA-256 `572ecc66…1c7c`) and publishes on every `v*` tag. The release text is that version's changelog.
@@ -12,7 +12,7 @@
 - **F-Droid:** the first request was closed on 8 Nov 2026. The earliest new request is about 8 Feb 2027. See `docs/FDROID_RELEASE.md`.
 - **Play Store:** not planned.
 
-## On main, not yet released (17–20 Dec)
+## New in 2.4.0 (17–20 Dec)
 - **Leaning on the lists** (17 Dec): the list mirror, checks every two hours, the X ad-leak alert and the "I still see ads" report.
 - **Crash safety** (20 Dec): a tab whose WebView renderer dies rebuilds on its own at most once in 30 minutes; after that it shows "Page stopped" and loads nothing until you tap Reload. Hidden tabs never reload by themselves. Every WebView client handles a dead renderer, so the app no longer closes. A broken saved rules file can't crash the launch, and a clock set backwards can't stop the update checks.
 - **Links from other apps** (20 Dec): "Open in Crux" in the share sheet, and x.com, reddit.com, instagram.com, linkedin.com and mastodon.social links open in their tab once allowed under Settings > Browsing > Links from other apps (Android 12+). A system dark-mode switch no longer reloads every tab.
@@ -37,7 +37,7 @@ Android only. **Five sites in live web tabs**, each with its own browser profile
 - **Ad addresses** (since 2.3.0): when you tap a bare domain that redirects to another company's page as an ad address, Crux opens the real page directly. Known ones are also labelled in the feed.
 
 ## Testing and release gate
-- `./gradlew :app:testDebugUnitTest` (1,308 tests at v2.3.0, 1,386 on main on 20 Dec) and `./gradlew :app:assembleRelease`.
+- `./gradlew :app:testDebugUnitTest` (1,396 tests at v2.4.0) and `./gradlew :app:assembleRelease`.
 - Before tagging, regenerate the compat fixture: `python3 -I tools/site-rules-compat/extract.py <earlier tags…> HEAD` (see `docs/RELEASE_AND_PACKAGING.md`).
 - Before tagging: an independent review, CI green on the release commit, and a check of the APK's version, signer and that it is not debuggable.
 - After bumping `fdroid.properties`, confirm the built APK's `versionCode`. Gradle's configuration cache can miss the change, so rebuild with `--no-configuration-cache` if the version is stale.
@@ -51,4 +51,4 @@ Android only. **Five sites in live web tabs**, each with its own browser profile
 ## Backlog
 - A slower, steadier release rhythm: site breakage fixed through the fixes file, app releases batched.
 - An `fdroid` build flavor without the in-app updater, and the new F-Droid request (not before 8 Feb 2027).
-- Dependencies at v2.3.0: Gradle 9.8.2, AGP 9.5.1, Kotlin 2.4.21. LiteRT-LM stays on 0.19.1 (newer versions pull in Play Services dependencies).
+- Dependencies at v2.4.0: Gradle 9.8.2, AGP 9.5.1, Kotlin 2.4.21. LiteRT-LM stays on 0.19.1 (newer versions pull in Play Services dependencies).
