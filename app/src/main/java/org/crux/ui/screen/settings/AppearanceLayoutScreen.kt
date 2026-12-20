@@ -21,6 +21,7 @@ import org.crux.data.model.TimelineDisplayMode
 import org.crux.data.model.appearance.AppearanceKeys
 import org.crux.ui.component.LocalGlobalAppearance
 import org.crux.ui.component.LocalTimelineAppearance
+import org.crux.ui.component.platform.isBigScreen
 import org.crux.ui.component.toggleRowSemantics
 import org.crux.ui.theme.first
 import org.crux.ui.theme.item
@@ -31,6 +32,7 @@ import org.crux.ui.theme.last
 internal fun AppearanceLayoutContent(state: AppearanceSettingsUpdater) {
     val globalAppearance = LocalGlobalAppearance.current
     val timelineAppearance = LocalTimelineAppearance.current
+    val showDeckMode = isBigScreen()
     Column(
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
@@ -75,7 +77,7 @@ internal fun AppearanceLayoutContent(state: AppearanceSettingsUpdater) {
                 onClick = {
                     state.update(AppearanceKeys.ShowBottomBarLabels, !globalAppearance.showBottomBarLabels)
                 },
-                shapes = ListItemDefaults.item(),
+                shapes = if (showDeckMode) ListItemDefaults.item() else ListItemDefaults.last(),
                 content = {
                     Text(text = stringResource(id = R.string.settings_appearance_show_bottom_bar_labels))
                 },
@@ -89,25 +91,28 @@ internal fun AppearanceLayoutContent(state: AppearanceSettingsUpdater) {
                     )
                 },
             )
-            SegmentedListItem(
-                modifier = Modifier.toggleRowSemantics(globalAppearance.deckMode).settingsSearchTarget("deck_mode"),
-                onClick = {
-                    state.update(AppearanceKeys.DeckMode, !globalAppearance.deckMode)
-                },
-                shapes = ListItemDefaults.last(),
-                content = {
-                    Text(text = stringResource(id = R.string.settings_appearance_deck_mode))
-                },
-                supportingContent = {
-                    Text(text = stringResource(id = R.string.settings_appearance_deck_mode_description))
-                },
-                trailingContent = {
-                    Switch(
-                        checked = globalAppearance.deckMode,
-                        onCheckedChange = null,
-                    )
-                },
-            )
+            // Deck columns only render on big screens, so a phone would get a switch that does nothing.
+            if (showDeckMode) {
+                SegmentedListItem(
+                    modifier = Modifier.toggleRowSemantics(globalAppearance.deckMode).settingsSearchTarget("deck_mode"),
+                    onClick = {
+                        state.update(AppearanceKeys.DeckMode, !globalAppearance.deckMode)
+                    },
+                    shapes = ListItemDefaults.last(),
+                    content = {
+                        Text(text = stringResource(id = R.string.settings_appearance_deck_mode))
+                    },
+                    supportingContent = {
+                        Text(text = stringResource(id = R.string.settings_appearance_deck_mode_description))
+                    },
+                    trailingContent = {
+                        Switch(
+                            checked = globalAppearance.deckMode,
+                            onCheckedChange = null,
+                        )
+                    },
+                )
+            }
         }
         Column(
             verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
@@ -126,26 +131,7 @@ internal fun AppearanceLayoutContent(state: AppearanceSettingsUpdater) {
                 onSelected = {
                     state.update(AppearanceKeys.TimelineDisplayMode, it)
                 },
-                shapes = ListItemDefaults.first(),
-            )
-            SegmentedListItem(
-                modifier = Modifier.toggleRowSemantics(timelineAppearance.absoluteTimestamp).settingsSearchTarget("absolute_timestamp"),
-                onClick = {
-                    state.update(AppearanceKeys.AbsoluteTimestamp, !timelineAppearance.absoluteTimestamp)
-                },
-                shapes = ListItemDefaults.last(),
-                content = {
-                    Text(text = stringResource(id = R.string.settings_appearance_absolute_timestamp))
-                },
-                supportingContent = {
-                    Text(text = stringResource(id = R.string.settings_appearance_absolute_timestamp_description))
-                },
-                trailingContent = {
-                    Switch(
-                        checked = timelineAppearance.absoluteTimestamp,
-                        onCheckedChange = null,
-                    )
-                },
+                shapes = ListItemDefaults.item(),
             )
         }
     }

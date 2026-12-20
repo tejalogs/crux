@@ -81,6 +81,8 @@ internal fun TabSettingScreen(
     state.selectedEditTab?.let {
         EditTabDialog(
             tabItem = it,
+            // Per-tab appearance overrides are not read by the web tabs, so only title and icon are editable.
+            titleAndIconOnly = true,
             onDismissRequest = {
                 state.setEditTab(null)
             },

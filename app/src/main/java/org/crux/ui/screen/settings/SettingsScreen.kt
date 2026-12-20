@@ -68,6 +68,7 @@ import org.crux.ui.component.FAIcon
 import org.crux.ui.component.LocalGlobalAppearance
 import org.crux.ui.component.ThemeIconData
 import org.crux.ui.component.ThemedIcon
+import org.crux.ui.component.platform.isBigScreen
 import org.crux.ui.route.Route
 import org.crux.ui.screen.crux.CalmToggle
 import org.crux.ui.screen.crux.rememberCruxConnections
@@ -121,15 +122,17 @@ internal fun SettingsScreen(
     val appearanceState by producePresenter { appearancePresenter() }
     val globalAppearance = LocalGlobalAppearance.current
     val resources = LocalResources.current
+    val bigScreen = isBigScreen()
 
     var searchQuery by rememberSaveable { mutableStateOf("") }
 
     val index =
-        remember(resources) {
+        remember(resources, bigScreen) {
             buildSettingsSearchIndex(
                 text = { id -> resources.getString(id) },
                 sdkInt = Build.VERSION.SDK_INT,
                 isDebug = BuildConfig.DEBUG,
+                isBigScreen = bigScreen,
             )
         }
     val results = remember(index, searchQuery) { filterSettingsSearch(index, searchQuery) }
