@@ -1,4 +1,4 @@
-<!-- Reddit feed and community page (4535c2d59, 123d3cc50): the header with menu and search, and the Join button, stay. -->
+<!-- Reddit feed, community and post page (4535c2d59, 123d3cc50): the header with menu and search, the Join button, real comments and related posts stay; comment ad slots, the right-rail promoted post and the divider before an ad go. -->
 <html><body>
 <header data-keep="site-header">
   <button aria-label="Open menu" data-keep="menu-button"></button>
@@ -8,8 +8,17 @@
 <main>
   <section data-keep="community-header"><h1>r/android</h1><shreddit-join-button data-keep="join-button"><button data-keep="join-text-button">Join</button></shreddit-join-button></section>
   <shreddit-post view-type="community" data-keep="feed-post" permalink="/r/android/comments/1/a/"><a slot="title" href="/r/android/comments/1/a/">A post</a></shreddit-post>
+  <hr data-keep="divider-before-post">
   <shreddit-post view-type="feed" data-keep="feed-post-2"><a slot="title" href="/r/android/comments/2/b/">Another</a></shreddit-post>
+  <hr data-ad="divider-before-ad">
   <shreddit-ad-post data-ad="ad-post"><a href="https://ads.example.com">Sponsored</a></shreddit-ad-post>
+  <shreddit-comment-tree-ads data-ad="comment-ad-templates"><template id="comment-tree-ad_t1_a"></template></shreddit-comment-tree-ads>
+  <shreddit-comment-tree-ad comment-id="t1_a" should-track-position data-ad="comment-ad-slot"></shreddit-comment-tree-ad>
+  <shreddit-comment thingid="t1_a" data-keep="top-level-comment"><p>A real comment</p></shreddit-comment>
+  <aside data-keep="right-rail">
+    <reddit-pdp-right-rail-post data-keep="related-post"><a href="/r/android/comments/3/c/">Related</a></reddit-pdp-right-rail-post>
+    <reddit-pdp-right-rail-post data-ad="right-rail-ad"><ad-event-tracker data-ad="ad-tracker"><a href="https://alb.reddit.com/c">Promoted</a></ad-event-tracker></reddit-pdp-right-rail-post>
+  </aside>
   <shreddit-post view-type="recommendation" data-ad="recommended-post"></shreddit-post>
   <xpromo-bottom-bar data-ad="app-bar"></xpromo-bottom-bar>
   <faceplate-banner data-ad="app-banner"><a href="https://reddit.app.link/x">Use the app</a></faceplate-banner>

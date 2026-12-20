@@ -1,0 +1,17 @@
+<!-- LinkedIn feed (20 Dec 2026): sponsored posts go by their "sponsored" tracking scope in any language; real posts, the composer and search stay. -->
+<html><body><main>
+  <section data-keep="composer"><button data-keep="start-post">Start a post</button></section>
+  <input type="text" aria-label="Search" data-keep="search-input">
+  <div data-testid="mainFeed" role="list" data-keep="main-feed">
+    <div data-view-tracking-scope='[{"topicName":"FeedUpdateServedEvent","transporterKeys":["default"]}]' data-keep="server-rendered-post"><p>A colleague's post</p></div>
+    <div data-view-tracking-scope='[{"topicName":"FeedUpdateServedEvent","transporterKeys":["sponsored"]}]' data-ad="server-rendered-ad"><p>Anzeige</p></div>
+    <div role="listitem" componentkey="update-card-focus-1" data-keep="phone-post"><div data-view-tracking-scope='[{"transporterKeys":["default"]}]'><span data-testid="expandable-text-box">Hiring a nurse</span></div></div>
+    <div role="listitem" componentkey="update-card-focus-2" data-ad="phone-ad"><div data-view-tracking-scope='[{"transporterKeys":["sponsored"]}]'><span>Promocionado</span></div></div>
+    <div role="listitem" componentkey="update-card-focus-3" data-view-tracking-scope='[{"transporterKeys":["sponsored"]}]' data-ad="phone-ad-on-item"></div>
+  </div>
+  <div class="feeds"><ol class="feed-container" id="feed-container" data-keep="old-phone-feed">
+    <li class="feed-item" data-keep="old-phone-post"><article data-id="main-feed-card"><p>A real update</p></article></li>
+    <li class="feed-item" data-ad="old-phone-ad"><article data-id="main-feed-card" data-is-sponsored="true"><p>Promoted</p></article></li>
+    <li class="feed-item" data-sponsored-sequence-number="1" data-ad="old-phone-ad-numbered"><article data-id="main-feed-card"><p>Ad</p></article></li>
+  </ol></div>
+</main></body></html>

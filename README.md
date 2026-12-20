@@ -61,7 +61,7 @@ Every switch is per site, and you can turn each one on or off.
 
 Across all sites you can also hide like, repost and reply counts where the page allows it, and set video to play only when you tap it.
 
-These switches hide things on your screen. On X, "Remove ads from X's data" (on by default) also takes ads out of what X sends to the page before X draws them, with uBlock Origin's scriptlets, as Brave does. On Instagram, "Remove story ads from Instagram's data" (on by default) does the same for the ads between stories, with uBlock Origin's one rule for them. Set a site to **Strict** and Crux also refuses requests to known tracker and ad hosts; Reddit and Mastodon start in Strict. The site still serves its page and can see that the switches ran.
+These switches hide things on your screen. On X, "Remove ads from X's data" (on by default) also takes ads out of what X sends to the page before X draws them, with uBlock Origin's scriptlets, as Brave does. On Instagram, "Remove story and Reels ads from Instagram's data" and "Remove feed ads from Instagram's data" (both on by default) do the same for the ads between stories, between Reels and in the feed. LinkedIn's and Reddit's ads are hidden: LinkedIn sends its feed as page code rather than data a rule can edit, and Reddit sends ads as their own page elements. Set a site to **Strict** and Crux also refuses requests to known tracker and ad hosts; Reddit and Mastodon start in Strict. The site still serves its page and can see that the switches ran.
 
 ## How does Crux keep each site separate?
 

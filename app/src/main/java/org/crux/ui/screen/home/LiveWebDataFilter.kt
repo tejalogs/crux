@@ -68,16 +68,3 @@ internal val X_AD_SCRIPTLETS: List<String> =
             )
         }
     }
-
-/** Where Instagram's story data keeps the ads it shows between people's stories. */
-private const val INSTAGRAM_STORY_AD_FIELD = "data.xdt_injected_story_units.ad_media_items"
-
-/**
- * Takes the ads Instagram shows between stories out of its story data, with uBlock Origin's own rule
- * (`instagram.com##+js(json-prune, data.xdt_injected_story_units.ad_media_items)` in uBlock filters),
- * as Brave does. It removes only that one field from what the page reads with JSON.parse, which is how
- * Instagram reads its story data; the answer itself, every request and every other field stay as
- * they are. This is the only scriptlet Crux runs on Instagram and its only change to Instagram's data;
- * list scriptlets are still refused there (see HIDE_ONLY_SITES).
- */
-internal val INSTAGRAM_STORY_AD_SCRIPTLETS: List<String> = listOf("json-prune, $INSTAGRAM_STORY_AD_FIELD")

@@ -1153,8 +1153,10 @@
     <string name="web_tweak_x_hide_videos_description">Hides posts with a video or GIF, including ones that quote a video. A video you open from a link still shows.</string>
     <string name="web_tweak_x_filter_ad_data">Remove ads from X\'s data</string>
     <string name="web_tweak_x_filter_ad_data_description">Takes ads, including ads among replies, out of what X downloads, before they are drawn, with uBlock Origin\'s own code, as Brave and uBlock Origin do. To do this, Crux wraps X\'s own network calls inside the X page, which X could notice. Turn off if that worries you.</string>
-    <string name="web_tweak_instagram_story_ad_data">Remove story ads from Instagram\'s data</string>
-    <string name="web_tweak_instagram_story_ad_data_description">Takes the ads Instagram shows between stories out of the story data the page reads, before they are drawn, with uBlock Origin\'s own rule, as Brave does. This is the only change Crux makes to Instagram\'s data; other ads there are only hidden. Instagram could notice. Turn off if that worries you.</string>
+    <string name="web_tweak_instagram_story_reel_ad_data">Remove story and Reels ads from Instagram\'s data</string>
+    <string name="web_tweak_instagram_story_reel_ad_data_description">Takes the ads Instagram slots between stories and between Reels out of the data the page reads, before they are drawn, with the rules uBlock Origin and AdGuard use for them (Brave runs the story one). Only Instagram\'s separate lists of those ads go; nothing else in its data changes. Instagram could notice. Turn off if that worries you.</string>
+    <string name="web_tweak_instagram_feed_ad_data">Remove feed ads from Instagram\'s data</string>
+    <string name="web_tweak_instagram_feed_ad_data_description">Takes the posts Instagram marks as ads out of the feed data the page reads, before they are drawn, so no gap is left where an ad was hidden. This is Crux\'s own rule: it never leaves a batch of posts empty, and if a batch looks unusual it leaves it alone and the ads are only hidden. Instagram could notice. Turn off if that worries you.</string>
     <string name="web_tweak_x_promo_replies">Hide promo replies</string>
     <string name="web_tweak_x_promo_replies_description">On a post\'s page, hides replies with Telegram, WhatsApp, OnlyFans or bio links, \"link in bio\" pitches or crypto contract addresses. It can miss some and may hide a genuine one.</string>
     <string name="web_opening_link">Opening link…</string>

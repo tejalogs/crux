@@ -85,7 +85,7 @@ stamp is under two days old the app reads its rules instead of the full lists, a
 lists only weekly on Wi-Fi as a backstop; if the mirror stops updating, the app goes back to the full
 lists on their own schedule. Mirror lines are read like Crux's own file: they may hide things and run
 only the scriptlets Crux's own file may name, and on Instagram and LinkedIn list lines only hide things
-(Crux's own Instagram story-ad switch is the one built-in exception).
+(Crux's own two Instagram ad-data switches are the built-in exceptions).
 
 ### Lines Crux reads and refuses
 
@@ -119,8 +119,10 @@ or edit what a page shows: `json-prune`, `json-prune-fetch-response`, `json-prun
 WebView lacks (such as `Notification`) is skipped, so a site's own checks for it keep working.
 
 The "Remove ads from X's data" switch uses the same scriptlets with Crux's own rule
-(`X_AD_SCRIPTLETS`), so it works without the lists. "Remove story ads from Instagram's data" does the
-same on Instagram with uBlock Origin's one story-ad rule (`INSTAGRAM_STORY_AD_SCRIPTLETS`); it is
-the only scriptlet that runs on Instagram, and a fixes file can switch it off under `tweaks` with
-`"InstagramStoryAdData": {"disable": true}`. Apps older than that switch reject a file that names it, so such a file
-must set `minAppVersionCode` to the first release that has the switch.
+(`X_AD_SCRIPTLETS`), so it works without the lists. On Instagram,
+"Remove story and Reels ads from Instagram's data" (`INSTAGRAM_STORY_REEL_AD_SCRIPTLETS`, uBlock
+Origin's story rule plus the narrow form of AdGuard's Reels rule) and "Remove feed ads from Instagram's
+data" (`INSTAGRAM_FEED_AD_SCRIPTLETS`, Crux's own capped json-edit) are the only scriptlets that run. A
+fixes file can switch either off under `tweaks` with `"InstagramStoryReelAdData": {"disable": true}` or
+`"InstagramFeedAdData": {"disable": true}`. Apps older than those switches reject a file that names
+them, so such a file must set `minAppVersionCode` to the first release that has them.
