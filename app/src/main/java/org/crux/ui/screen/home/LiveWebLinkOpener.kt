@@ -564,7 +564,7 @@ private fun openLinkNow(
     }
 }
 
-private fun Route.initialLink(): String? =
+internal fun Route.initialLink(): String? =
     when (this) {
         is Route.LiveWeb -> initialUrl
         is Route.InstagramWeb -> initialUrl
