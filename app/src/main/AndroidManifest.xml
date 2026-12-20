@@ -31,7 +31,7 @@
         <activity
             android:windowSoftInputMode="adjustResize"
             android:launchMode="singleTask"
-            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode"
             android:name="org.crux.MainActivity"
             android:exported="true"
             android:taskAffinity=""
@@ -65,6 +65,43 @@
             </intent-filter>
         </activity>
 
+
+        <activity
+            android:label="@string/open_in_crux_share_label"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:name=".OpenLinkActivity">
+            <!-- Share sheet entry; the compose share target below stays as it is. -->
+            <intent-filter android:label="@string/open_in_crux_share_label">
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+            <!-- Links to the five sites. Not autoVerify: Android only offers Crux, it never takes them over. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="http" />
+                <data android:scheme="https" />
+                <data android:host="x.com" />
+                <data android:host="www.x.com" />
+                <data android:host="mobile.x.com" />
+                <data android:host="twitter.com" />
+                <data android:host="www.twitter.com" />
+                <data android:host="mobile.twitter.com" />
+                <data android:host="reddit.com" />
+                <data android:host="www.reddit.com" />
+                <data android:host="instagram.com" />
+                <data android:host="www.instagram.com" />
+                <data android:host="linkedin.com" />
+                <data android:host="www.linkedin.com" />
+                <data android:host="mastodon.social" />
+            </intent-filter>
+        </activity>
 
         <activity
             android:label="@string/add_rss_source"
