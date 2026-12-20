@@ -152,4 +152,4 @@ Optional: create a GitHub Release for `v1.0.0` and attach an APK signed with you
 - Commit and push only to `crux` (`tejalogs/crux`).
 - Commit and push only after Teja says yes.
 - Claude never enters passwords or signs in to anything: Teja handles GitHub, GitLab and every social login.
-- On logged-in sites, Instagram stays on Standard (hide-only) protection. Don't add request blocking or API patching there.
+- On logged-in sites, Instagram stays on Standard protection and hide-only, except the one story-ad rule Teja chose on 20 Dec 2026 (`INSTAGRAM_STORY_AD_SCRIPTLETS`). Don't add request blocking or other API patching there.
