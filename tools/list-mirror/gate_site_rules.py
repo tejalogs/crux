@@ -61,9 +61,16 @@ def commits_holding_file(path):
     if not changed:
         return []
     later = git("rev-list", "--ancestry-path", f"{changed[0]}..HEAD")
-    head_blob = git("rev-parse", f"HEAD:{path}")
-    holding = [sha for sha in changed + later if git("rev-parse", f"{sha}:{path}") == head_blob]
+    head_blob = blob_at("HEAD", path)
+    holding = [sha for sha in changed + later if head_blob and blob_at(sha, path) == head_blob]
     return holding[:MAX_COMMITS]
+
+
+def blob_at(sha, path):
+    """The file's blob id at [sha], or None when that commit has no such file (a side branch may
+    have moved or deleted it before restoring it), so one odd commit can't crash the gate."""
+    result = subprocess.run(["git", "rev-parse", f"{sha}:{path}"], capture_output=True, text=True)
+    return result.stdout.strip() if result.returncode == 0 else None
 
 
 def ci_passed(commits, runs_for):
@@ -110,6 +117,11 @@ def set_output(name, value):
             handle.write(f"{name}={value}\n")
 
 
+def is_not_found(error):
+    """True when the live site answered 404: the file is not there, as opposed to unreachable."""
+    return isinstance(error, urllib.error.HTTPError) and error.code == HTTP_NOT_FOUND
+
+
 def restore_live(path, live, fetch_error=None):
     """Put the live copy back. Returns True when the deploy must be skipped to protect the live site.
 
@@ -121,7 +133,7 @@ def restore_live(path, live, fetch_error=None):
         with open(path, "w", encoding="utf-8") as handle:
             handle.write(live)
         return False
-    if isinstance(fetch_error, urllib.error.HTTPError) and fetch_error.code == HTTP_NOT_FOUND:
+    if is_not_found(fetch_error):
         if os.path.exists(path):
             os.remove(path)
         return False
@@ -149,7 +161,11 @@ def main():
     reason = verdict(text, commits_holding_file(path), make_runs_for(repo, os.environ.get("GITHUB_TOKEN")))
     if reason is None:
         note("### Site rules\n\nChanged and verified: deploying the new file.")
-        set_output(OUTPUT_CHANGED, "true")
+        # Only a real, known change turns off the workflow's "nothing changed" shortcut. When the
+        # live copy couldn't be read at all, nothing is known to have changed, and the scheduled
+        # run must keep failing closed instead of deploying without its mirror.
+        if live is not None or is_not_found(fetch_error):
+            set_output(OUTPUT_CHANGED, "true")
         return 0
     hold = restore_live(path, live, fetch_error)
     if hold:

@@ -1,5 +1,8 @@
 package org.crux.rss
 
+import java.net.URI
+import java.util.Locale
+
 /**
  * Images in feed articles that exist only to tell the publisher (or a mail-tracking service) that
  * someone opened the post: 1x1 or 2x2 images and known beacon addresses. The reader leaves them
@@ -38,7 +41,10 @@ internal object TrackerPixels {
         src: String,
         width: String? = null,
         height: String? = null,
-    ): Boolean = isTiny(width, height) || BEACON_HINTS.any { src.contains(it, ignoreCase = true) }
+    ): Boolean =
+        isTiny(width, height) ||
+            BEACON_HINTS.any { src.contains(it, ignoreCase = true) } ||
+            isBeaconHostOrFile(src)
 
     /** [isBeacon], plus the loose hints: for picking a feed-list thumbnail only. */
     fun isLikelyBeacon(
@@ -46,6 +52,21 @@ internal object TrackerPixels {
         width: String? = null,
         height: String? = null,
     ): Boolean = isBeacon(src, width, height) || LOOSE_HINTS.any { src.contains(it, ignoreCase = true) }
+
+    /**
+     * Two strong signals that don't catch photos: a host whose first label is "pixel"
+     * (pixel.quantserve.com, pixel.mathtag.com) only serves beacons, and a file named exactly
+     * 1x1.gif or 1x1.png is a one-pixel image whatever size the page claims.
+     */
+    private fun isBeaconHostOrFile(src: String): Boolean {
+        val uri = runCatching { URI(src.trim()) }.getOrNull() ?: return false
+        val host = uri.host?.lowercase(Locale.ROOT).orEmpty()
+        val file = uri.path?.substringAfterLast('/')?.lowercase(Locale.ROOT).orEmpty()
+        return host.startsWith(BEACON_HOST_PREFIX) || file in ONE_PIXEL_FILES
+    }
+
+    private const val BEACON_HOST_PREFIX = "pixel."
+    private val ONE_PIXEL_FILES = setOf("1x1.gif", "1x1.png")
 
     private fun isTiny(
         width: String?,

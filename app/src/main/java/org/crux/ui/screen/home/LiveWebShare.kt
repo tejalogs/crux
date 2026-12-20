@@ -565,6 +565,8 @@ internal fun LiveWebScreen(
         var ownCrashTimes by remember(site, startUrl) { mutableStateOf(emptyList<Long>()) }
         // After Reload, an owned page opens the site's start page instead of the link that crashed.
         var restartFromStart by remember(site, startUrl) { mutableStateOf(false) }
+        // A real crash may come from the saved deep link; Android reclaiming memory does not.
+        var lastLossWasCrash by remember(site, startUrl) { mutableStateOf(true) }
         if (stoppedWaitingForTap) {
             RendererStoppedScreen(site = site, onBack = onBack) {
                 if (ownsPage) {
@@ -572,8 +574,9 @@ internal fun LiveWebScreen(
                     restartFromStart = true
                     ownCrashTimes = emptyList()
                 } else {
-                    // From the site's start page, not the deep link that may be what crashed it.
-                    LiveWebSessionState.clear(context, site)
+                    // After a crash, from the site's start page, not the saved deep link that may
+                    // have caused it. After a memory reclaim the person keeps their place.
+                    if (lastLossWasCrash) LiveWebSessionState.clear(context, site)
                     pages?.forgetRendererLoss(site)
                 }
                 stoppedWaitingForTap = false
@@ -597,6 +600,7 @@ internal fun LiveWebScreen(
             } else {
                 LaunchedEffect(page.rendererCrashed) {
                     if (page.rendererCrashed) {
+                        lastLossWasCrash = page.rendererDidCrash
                         val action =
                             if (!ownsPage && pages != null) {
                                 pages.onRendererGone(site, page.rendererDidCrash)

@@ -1369,12 +1369,15 @@ internal fun LiveWebTab(
     var crashGeneration by remember(site) { mutableIntStateOf(0) }
     // Set when the renderer died and the page waits for a tap instead of reloading by itself.
     var stoppedWaitingForTap by remember(site) { mutableStateOf(false) }
+    // A real crash may come from the saved deep link; Android reclaiming memory does not.
+    var lastLossWasCrash by remember(site) { mutableStateOf(true) }
     // Bumped by Retry so a failed WebView build is tried again.
     var buildAttempt by remember(site) { mutableIntStateOf(0) }
     if (stoppedWaitingForTap) {
         RendererStoppedPane(site = site, contentPadding = contentPadding) {
-            // From the site's start page, not the saved deep link that may be what crashed it.
-            LiveWebSessionState.clear(context, site)
+            // After a crash, from the site's start page, not the saved deep link that may have
+            // caused it. After a memory reclaim the person keeps their place.
+            if (lastLossWasCrash) LiveWebSessionState.clear(context, site)
             pages.forgetRendererLoss(site)
             stoppedWaitingForTap = false
             crashGeneration += 1
@@ -1390,6 +1393,7 @@ internal fun LiveWebTab(
     LiveWebDockImmersiveReporter(owner = site, isVisible = isCurrentlyVisible, url = page.currentUrl)
     LaunchedEffect(page.rendererCrashed) {
         if (page.rendererCrashed) {
+            lastLossWasCrash = page.rendererDidCrash
             val action = pages.onRendererGone(site, page.rendererDidCrash)
             // Only the tab in front rebuilds on its own, once per window; anything else waits for a tap.
             if (action == RendererRecoveryAction.Rebuild && isCurrentlyVisible) {

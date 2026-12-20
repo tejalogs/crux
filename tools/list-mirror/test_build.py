@@ -160,7 +160,9 @@ class GateTest(unittest.TestCase):
             with open(rules_path, "w") as handle:
                 handle.write(self.GOOD)
             argv = ["g", rules_path, "--live-url", "http://x", "--repo", "o/r"]
-            env = {"GITHUB_OUTPUT": out_path}
+            # The summary goes to a scratch file too, so this test never writes fake sections
+            # into a real Pages run's job summary.
+            env = {"GITHUB_OUTPUT": out_path, "GITHUB_STEP_SUMMARY": os.path.join(os.path.dirname(out_path), "summary.md")}
 
             def run(fetch, reason):
                 open(out_path, "w").close()
@@ -181,6 +183,36 @@ class GateTest(unittest.TestCase):
             self.assertEqual("site_rules_changed=true\n", run(old, None))
             self.assertEqual("", run(old, "CI pending"))
             self.assertEqual("hold_deploy=true\n", run(down, "CI pending"))
+            # Unreadable live copy: nothing is known to have changed, so no "changed" signal that
+            # would switch off the scheduled run's fail-closed path.
+            self.assertEqual("", run(down, None))
+
+            def missing(url, token=None):
+                raise urllib.error.HTTPError(url, 404, "Not Found", None, None)
+
+            self.assertEqual("site_rules_changed=true\n", run(missing, None))
+
+    def test_blob_lookup_of_a_missing_file_is_none_not_a_crash(self):
+        import subprocess
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as folder:
+            def git(*args):
+                subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", *args],
+                               cwd=folder, check=True, capture_output=True, text=True)
+
+            git("init", "-q")
+            with open(os.path.join(folder, "a.txt"), "w") as handle:
+                handle.write("a")
+            git("add", "a.txt")
+            git("commit", "-q", "-m", "one")
+            old = os.getcwd()
+            os.chdir(folder)
+            try:
+                self.assertIsNone(gate_site_rules.blob_at("HEAD", "web/rules/site-rules.json"))
+                self.assertIsNotNone(gate_site_rules.blob_at("HEAD", "a.txt"))
+            finally:
+                os.chdir(old)
 
 
 class CommitsHoldingFileTest(unittest.TestCase):

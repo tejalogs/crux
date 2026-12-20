@@ -29,6 +29,13 @@ class TrackerPixelsTest {
     }
 
     @Test
+    fun beaconHostsAndOnePixelFilesAreTrackersInTheReader() {
+        assertTrue(TrackerPixels.isBeacon("https://pixel.quantserve.com/pixel/p-abc.gif"))
+        assertTrue(TrackerPixels.isBeacon("https://pixel.mathtag.com/event/img?mt_id=1"))
+        assertTrue(TrackerPixels.isBeacon("https://track.example.com/open/1x1.gif?u=9"))
+    }
+
+    @Test
     fun theReaderKeepsPhotosWhoseAddressMerelySaysPixel() {
         val photos =
             listOf(

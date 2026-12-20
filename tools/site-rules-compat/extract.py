@@ -60,7 +60,14 @@ def main():
     if not tags:
         print(__doc__)
         return 2
-    versions = dict(entry_for(tag) for tag in tags)
+    versions = {}
+    for tag in tags:
+        code, entry = entry_for(tag)
+        if code in versions:
+            # Usually HEAD passed before the version bump was committed: it would silently replace
+            # the released version's entry with today's source.
+            raise SystemExit(f"{tag} has versionCode {code}, same as {versions[code]['tag']}: commit the version bump first")
+        versions[code] = entry
     with open(OUT, "w", encoding="utf-8") as handle:
         json.dump({"versions": versions}, handle, indent=2, sort_keys=True)
         handle.write("\n")
