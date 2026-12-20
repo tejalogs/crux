@@ -113,7 +113,7 @@ internal fun listsWaitingForWifi(
 
 /**
  * Crux's mirror of the four lists: only their lines for the five sites, rebuilt by Crux's website
- * build every half hour (tools/list-mirror). A few kilobytes instead of about 1.4 MB, so it is
+ * build several times a day (tools/list-mirror). A few kilobytes instead of about 1.4 MB, so it is
  * checked on any network, and a fix uBlock Origin, Brave or EasyList publish reaches the app within
  * hours. Its lines are read like Crux's own file: they may hide things and run only
  * [OWN_FILE_SCRIPTLETS]. When it is missing or stale, the lists are read directly as before.
