@@ -9,6 +9,7 @@ import android.view.ViewGroup.LayoutParams
 import android.webkit.CookieManager
 import android.webkit.GeolocationPermissions
 import android.webkit.PermissionRequest
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.ServiceWorkerClient
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient.FileChooserParams
@@ -25,6 +26,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -159,6 +161,8 @@ internal fun HardenedBrowserScreen(onBack: () -> Unit) {
     val inputUrlState = remember { mutableStateOf("") }
     val currentUrlState = remember { mutableStateOf("") }
     val webViewRef = remember { mutableStateOf<WebView?>(null) }
+    // Set when the page's renderer died: nothing reloads until the person taps Reload.
+    var rendererStopped by remember { mutableStateOf(false) }
     var canGoBack by remember { mutableStateOf(false) }
     // The WebView is created only after leftovers from an earlier session are wiped.
     var profileWiped by remember { mutableStateOf(false) }
@@ -300,6 +304,18 @@ internal fun HardenedBrowserScreen(onBack: () -> Unit) {
             val webViewClient =
                 remember(uBlockLite) {
                     object : AccompanistWebViewClient() {
+                        // Without this Android ends the whole app when the renderer dies. The view
+                        // can't be reused, so drop it and wait for a tap instead of reloading.
+                        override fun onRenderProcessGone(
+                            view: WebView,
+                            detail: RenderProcessGoneDetail,
+                        ): Boolean {
+                            if (webViewRef.value === view) webViewRef.value = null
+                            canGoBack = false
+                            rendererStopped = true
+                            return true
+                        }
+
                         override fun shouldInterceptRequest(
                             view: WebView,
                             request: WebResourceRequest,
@@ -391,7 +407,23 @@ internal fun HardenedBrowserScreen(onBack: () -> Unit) {
                         ): Boolean = false
                     }
                 }
-            if (profileWiped) {
+            if (rendererStopped) {
+                Column(
+                    modifier = Modifier.fillMaxSize().padding(24.dp),
+                    verticalArrangement = Arrangement.Center,
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Text(
+                        text = stringResource(id = R.string.hardened_browser_renderer_stopped),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.height(16.dp))
+                    Button(onClick = { rendererStopped = false }) {
+                        Text(text = stringResource(id = R.string.browser_reload))
+                    }
+                }
+            } else if (profileWiped) {
                 WebView(
                     webViewState,
                     FrameLayout.LayoutParams(
