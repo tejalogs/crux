@@ -5,7 +5,8 @@ five sites Crux opens, so phones can fetch a few kilobytes often instead of abou
 The app re-checks every line with its own parser, so this filter only has to keep a superset of
 what the app would keep from the full lists (the same test as isForOurSites in CommunityRules.kt).
 
-Usage: build.py OUT_FILE [--live URL]
+Usage: build.py OUT_FILE [--live URL] [--diff-url URL]
+--diff-url only adds the per-site +/- comparison against the live copy to the job summary.
 With --live, exits 3 (nothing to deploy) when the rules match the live copy and it is under
 REBUILD_HOURS old and built from the same commit, so the site is not redeployed every half hour for nothing.
 Exit 1 on any fetch or sanity failure: the live copy then stays as it is, and the app goes back
@@ -26,13 +27,19 @@ SOURCES = [
     ("easylist", "https://ublockorigin.github.io/uAssetsCDN/thirdparties/easylist.txt", "GPL-3.0 or CC BY-SA 3.0", 500),
 ]
 
-HOSTS = [
-    "x.com", "twitter.com", "mobile.x.com", "mobile.twitter.com",
-    "instagram.com", "www.instagram.com",
-    "reddit.com", "www.reddit.com",
-    "linkedin.com", "www.linkedin.com",
-    "mastodon.social",
-]
+SITE_HOSTS = {
+    "x.com": ["x.com", "twitter.com", "mobile.x.com", "mobile.twitter.com"],
+    "instagram.com": ["instagram.com", "www.instagram.com"],
+    "reddit.com": ["reddit.com", "www.reddit.com"],
+    "linkedin.com": ["linkedin.com", "www.linkedin.com"],
+    "mastodon.social": ["mastodon.social"],
+}
+HOSTS = [host for hosts in SITE_HOSTS.values() for host in hosts]
+
+# The fewest kept lines per site. One site's lines can vanish (a list renamed its rules, a fetch
+# came back half empty) while the total stays above MIN_KEPT, and the phones would lose that
+# site's rules for a day. Mastodon has few list rules, so it is not enforced.
+SITE_FLOORS = {"x.com": 20, "linkedin.com": 15, "reddit.com": 8, "instagram.com": 2}
 
 LINE = re.compile(r"^([^#\s]*)(#@?\??#)(.+)$", re.ASCII)
 NEWLINES = re.compile(r"\r\n|\r|\n")
@@ -56,6 +63,63 @@ def for_our_sites(line):
         return False
     domains = [d.strip().lower() for d in match.group(1).split(",")]
     return any(not d.startswith("~") and d and any(covers(d, h) for h in HOSTS) for d in domains)
+
+
+def sites_of(line):
+    """The sites (keys of SITE_HOSTS) a kept line names, by the same test as for_our_sites."""
+    match = LINE.match(line.strip())
+    if not match:
+        return set()
+    domains = [d.strip().lower() for d in match.group(1).split(",")]
+    return {
+        site
+        for site, hosts in SITE_HOSTS.items()
+        if any(not d.startswith("~") and d and any(covers(d, h) for h in hosts) for d in domains)
+    }
+
+
+def site_counts(rules):
+    """How many of the rule lines name each site (a line naming two sites counts for both)."""
+    counts = {site: 0 for site in SITE_HOSTS}
+    for line in rules:
+        for site in sites_of(line):
+            counts[site] += 1
+    return counts
+
+
+def floor_problems(counts):
+    """One message per site below its floor; empty when the mirror is fit to deploy."""
+    return [
+        f"{site}: {counts.get(site, 0)} rules, floor is {floor}"
+        for site, floor in SITE_FLOORS.items()
+        if counts.get(site, 0) < floor
+    ]
+
+
+def summary_table(counts, live_rules, new_rules):
+    """Markdown for the job summary: per-site counts and the +/- against the live copy."""
+    live_counts = site_counts(live_rules) if live_rules is not None else None
+    rows = ["### List mirror", "", "| Site | Rules | Live | Floor |", "| --- | --- | --- | --- |"]
+    for site in SITE_HOSTS:
+        live = "n/a" if live_counts is None else str(live_counts[site])
+        floor = SITE_FLOORS.get(site, "none")
+        rows.append(f"| {site} | {counts[site]} | {live} | {floor} |")
+    if live_rules is not None:
+        added = len(set(new_rules) - set(live_rules))
+        removed = len(set(live_rules) - set(new_rules))
+        rows += ["", f"Against the live copy: +{added} / -{removed} lines."]
+    return "\n".join(rows) + "\n"
+
+
+def write_summary(text):
+    path = os.environ.get("GITHUB_STEP_SUMMARY")
+    if not path:
+        return
+    try:
+        with open(path, "a", encoding="utf-8") as handle:
+            handle.write(text)
+    except OSError as error:  # a summary is a courtesy; never fail the build for it
+        print(f"summary not written ({error})", file=sys.stderr)
 
 
 def fetch(url):
@@ -90,6 +154,7 @@ def main():
         return 2
     out_path = args[0]
     live_url = args[args.index("--live") + 1] if "--live" in args else None
+    diff_url = args[args.index("--diff-url") + 1] if "--diff-url" in args else live_url
 
     body = []
     for source_id, url, licence, min_lines in SOURCES:
@@ -101,8 +166,21 @@ def main():
         body.extend(dict.fromkeys(kept))
         print(f"{source_id}: kept {len(kept)} of {len(lines)} lines", file=sys.stderr)
 
-    if len(rules_of("\n".join(body))) < MIN_KEPT:
+    kept_rules = rules_of("\n".join(body))
+    if len(kept_rules) < MIN_KEPT:
         raise RuntimeError("too few rules kept; a list may have changed format")
+    counts = site_counts(kept_rules)
+    print("per site: " + ", ".join(f"{site} {n}" for site, n in counts.items()), file=sys.stderr)
+    live_rules = None
+    if diff_url:
+        try:
+            live_rules = rules_of(fetch(diff_url))
+        except Exception as error:  # the comparison is only for the summary
+            print(f"live copy not read for the summary ({error})", file=sys.stderr)
+    write_summary(summary_table(counts, live_rules, kept_rules))
+    problems = floor_problems(counts)
+    if problems:
+        raise RuntimeError("a site fell below its floor: " + "; ".join(problems))
 
     if live_url:
         try:

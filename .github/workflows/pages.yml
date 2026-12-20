@@ -16,6 +16,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
   pages: write
   id-token: write
 
@@ -32,6 +33,22 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          # The gate below walks the commits since site-rules.json last changed.
+          fetch-depth: 0
+
+      - name: Test the mirror and gate scripts
+        run: python3 -I -m unittest discover -s tools/list-mirror
+
+      - name: Gate the site rules file
+        # Runs on push, schedule and dispatch alike: a scheduled run redeploys main HEAD too, so
+        # gating only pushes could be bypassed. A held-back file is replaced by the live copy.
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          python3 -I tools/list-mirror/gate_site_rules.py web/rules/site-rules.json \
+            --live-url https://tejalogs.github.io/crux/rules/site-rules.json \
+            --repo "$GITHUB_REPOSITORY"
 
       - name: Build the list mirror
         id: mirror
@@ -43,7 +60,7 @@ jobs:
           if [ "$EVENT" = "schedule" ]; then
             python3 -I tools/list-mirror/build.py web/rules/list-lines.txt --live "$LIVE_URL"
           else
-            python3 -I tools/list-mirror/build.py web/rules/list-lines.txt
+            python3 -I tools/list-mirror/build.py web/rules/list-lines.txt --diff-url "$LIVE_URL"
           fi
           code=$?
           set -e
