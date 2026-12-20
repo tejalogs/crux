@@ -100,9 +100,14 @@ class SettingsSearchTest {
     }
 
     @Test
-    fun appLanguageOnlyOnApi33AndUp() {
-        assertFalse("app_language" in index(sdkInt = 32).ids())
-        assertTrue("app_language" in index(sdkInt = 33).ids())
+    fun noLanguageRowWhileCruxShipsEnglishOnly() {
+        assertFalse("app_language" in index(sdkInt = 36).ids())
+    }
+
+    @Test
+    fun linksFromOtherAppsOnlyOnApi31AndUp() {
+        assertFalse("open_links_from_apps" in index(sdkInt = 30).ids())
+        assertTrue("open_links_from_apps" in index(sdkInt = 31).ids())
     }
 
     @Test

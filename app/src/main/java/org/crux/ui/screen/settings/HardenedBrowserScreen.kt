@@ -163,6 +163,9 @@ internal fun HardenedBrowserScreen(onBack: () -> Unit) {
     val webViewRef = remember { mutableStateOf<WebView?>(null) }
     // Set when the page's renderer died: nothing reloads until the person taps Reload.
     var rendererStopped by remember { mutableStateOf(false) }
+    // The page to open again after that tap, and the dead view to destroy once it is off screen.
+    var reopenAfterTap by remember { mutableStateOf<String?>(null) }
+    val deadWebView = remember { mutableStateOf<WebView?>(null) }
     var canGoBack by remember { mutableStateOf(false) }
     // The WebView is created only after leftovers from an earlier session are wiped.
     var profileWiped by remember { mutableStateOf(false) }
@@ -296,6 +299,14 @@ internal fun HardenedBrowserScreen(onBack: () -> Unit) {
                 }
             }
             val webBackgroundColor = MaterialTheme.colorScheme.background.toArgb()
+            // After the Reload tap a new view is built; open the page that was showing, once.
+            LaunchedEffect(webViewRef.value) {
+                val view = webViewRef.value ?: return@LaunchedEffect
+                val url = reopenAfterTap ?: return@LaunchedEffect
+                reopenAfterTap = null
+                // Posted so it runs after the library's own first load of its empty start state.
+                view.post { view.loadUrl(url) }
+            }
             LaunchedEffect(webViewRef.value, webBackgroundColor) {
                 webViewRef.value?.setBackgroundColor(webBackgroundColor)
             }
@@ -310,7 +321,12 @@ internal fun HardenedBrowserScreen(onBack: () -> Unit) {
                             view: WebView,
                             detail: RenderProcessGoneDetail,
                         ): Boolean {
+                            // The HTTP cache lives in the browser process, so it can still be wiped,
+                            // which onDispose can't do once the reference below is gone.
+                            runCatching { view.clearCache(true) }
                             if (webViewRef.value === view) webViewRef.value = null
+                            deadWebView.value = view
+                            reopenAfterTap = currentUrlState.value.takeIf { it.isNotEmpty() }
                             canGoBack = false
                             rendererStopped = true
                             return true
@@ -408,6 +424,11 @@ internal fun HardenedBrowserScreen(onBack: () -> Unit) {
                     }
                 }
             if (rendererStopped) {
+                // The dead view has left the screen by now; free it.
+                LaunchedEffect(Unit) {
+                    deadWebView.value?.let { dead -> runCatching { dead.destroy() } }
+                    deadWebView.value = null
+                }
                 Column(
                     modifier = Modifier.fillMaxSize().padding(24.dp),
                     verticalArrangement = Arrangement.Center,

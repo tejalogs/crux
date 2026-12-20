@@ -6,7 +6,7 @@ import org.crux.ui.route.Route
 internal const val SETTINGS_BREADCRUMB_SEPARATOR = " › "
 private val SEARCH_WHITESPACE = Regex("\\s+")
 private const val API_DYNAMIC_THEME = 31
-private const val API_APP_LANGUAGE = 33
+private const val API_OPEN_BY_DEFAULT = 31
 
 /** One searchable setting or screen. [path] is the breadcrumb above [title]; empty for hub-level screens. */
 internal data class SettingsSearchEntry(
@@ -121,7 +121,6 @@ internal fun buildSettingsSearchIndex(
         add(entry("web_sessions", R.string.privacy_web_sessions_title, listOf(accS), Route.Settings.Accounts, "sign out", "logout", "cookies", "clear session"))
         add(entry("clear_all_sites", R.string.web_tweaks_clear_all_data, listOf(accS), Route.Settings.Accounts, "sign out", "wipe", "cookies"))
         add(entry("appearance", R.string.settings_appearance_hub_title, emptyList(), Route.Settings.AppearanceTheme, "look", "style"))
-        if (sdkInt >= API_APP_LANGUAGE) add(entry("app_language", R.string.settings_language_title, listOf(app, tabTheme), Route.Settings.AppearanceTheme, "locale", "language", tab = AppearanceStudioTab.Theme))
         add(entry("theme", R.string.settings_appearance_theme, listOf(app, tabTheme), Route.Settings.AppearanceTheme, "dark mode", "light mode", "night", tab = AppearanceStudioTab.Theme))
         add(entry("grayscale", R.string.crux_grayscale_title, listOf(app, tabTheme), Route.Settings.AppearanceTheme, "calm", "black and white", tab = AppearanceStudioTab.Theme))
         add(entry("paper_tint", R.string.crux_paper_tint_title, listOf(app, tabTheme), Route.Settings.AppearanceTheme, "calm", "sepia", "warm", tab = AppearanceStudioTab.Theme))
@@ -143,6 +142,7 @@ internal fun buildSettingsSearchIndex(
         add(entry("reader_spacing", R.string.reader_spacing, listOf(app, tabReader), Route.Settings.AppearanceTheme, "line height", tab = AppearanceStudioTab.Reader))
         add(entry("browsing", R.string.settings_browsing_title, emptyList(), Route.Settings.Behavior, "browser", "links"))
         add(entry("link_opening", R.string.settings_link_open_defaults_title, listOf(br, links), Route.Settings.LinkOpenDefaults, "default browser", "open with"))
+        if (sdkInt >= API_OPEN_BY_DEFAULT) add(entry("open_links_from_apps", R.string.settings_open_links_from_apps_title, listOf(br, links), Route.Settings.Behavior, "open by default", "supported links", "share"))
         add(entry("open_in_reader", R.string.web_tweaks_open_in_reader, listOf(br, links), Route.Settings.Behavior, "reader", "articles"))
         add(entry("unread_dots", R.string.settings_unread_dots_title, listOf(br, webTabs), Route.Settings.Behavior, "notifications", "badge"))
         add(entry("remember_tab", R.string.web_tweaks_remember_tab_position, listOf(br, webTabs), Route.Settings.Behavior, "scroll", "restore"))

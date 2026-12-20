@@ -13,17 +13,19 @@ internal enum class RendererRecoveryAction {
  * Decides whether a dead renderer is rebuilt on its own or waits for a tap. One rebuild is fine
  * (usually Android reclaiming memory while Crux was in the background), but a page that keeps
  * killing the renderer must not reload itself over and over: on Instagram that looks like
- * automation, and no request to a site should leave without a tap.
+ * automation, and no request to a site should leave without a tap. So a site gets at most one
+ * automatic rebuild in [WINDOW_MS], whether the page crashed or the system reclaimed it, and the
+ * person's Reload tap starts a fresh count (see [LiveWebPages.forgetRendererLoss]).
  */
 internal object RendererRecovery {
-    /** Events older than this no longer count toward a loop. */
-    const val WINDOW_MS = 60_000L
+    /**
+     * Events older than this no longer count. Long on purpose: a page whose renderer runs out of
+     * memory a minute or two after each load would otherwise reload itself all day.
+     */
+    const val WINDOW_MS = 30 * 60_000L
 
-    /** A real crash this many times inside [WINDOW_MS] needs a tap. */
-    const val CRASH_LIMIT = 2
-
-    /** The system reclaiming memory is not the page's fault, so it gets one more try. */
-    const val SYSTEM_KILL_LIMIT = 3
+    /** This many losses inside [WINDOW_MS] need a tap; the first one rebuilds. */
+    const val LOSS_LIMIT = 2
 
     /** [previousMs] with [nowMs] added and anything older than the window dropped; the input is left alone. */
     fun record(
@@ -31,17 +33,12 @@ internal object RendererRecovery {
         nowMs: Long,
     ): List<Long> = (previousMs + nowMs).filter { nowMs - it in 0 until WINDOW_MS }
 
-    /**
-     * [eventTimesMs] holds every recent event for the site, including the one at [nowMs].
-     * [didCrash] is false when the system killed the renderer.
-     */
+    /** [eventTimesMs] holds every recent event for the site, including the one at [nowMs]. */
     fun decide(
         eventTimesMs: List<Long>,
         nowMs: Long,
-        didCrash: Boolean,
     ): RendererRecoveryAction {
         val recent = eventTimesMs.count { nowMs - it in 0 until WINDOW_MS }
-        val limit = if (didCrash) CRASH_LIMIT else SYSTEM_KILL_LIMIT
-        return if (recent >= limit) RendererRecoveryAction.NeedsTap else RendererRecoveryAction.Rebuild
+        return if (recent >= LOSS_LIMIT) RendererRecoveryAction.NeedsTap else RendererRecoveryAction.Rebuild
     }
 }

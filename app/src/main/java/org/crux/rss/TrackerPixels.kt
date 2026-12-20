@@ -4,12 +4,13 @@ package org.crux.rss
  * Images in feed articles that exist only to tell the publisher (or a mail-tracking service) that
  * someone opened the post: 1x1 or 2x2 images and known beacon addresses. The reader leaves them
  * out, so opening an article never sends that read receipt; the feed list's thumbnail picker skips
- * them for the same reason.
+ * them too, with a looser test.
  */
 internal object TrackerPixels {
     private const val MAX_BEACON_SIDE_PX = 2
 
-    private val HINTS =
+    /** Addresses that only ever serve read receipts. Safe to drop anywhere, even in the reader. */
+    private val BEACON_HINTS =
         listOf(
             "feedburner.com/~r/",
             "feedsportal.com",
@@ -19,21 +20,39 @@ internal object TrackerPixels {
             "medium.com/_/stat",
             "list-manage.com/track",
             "/track/open",
-            "pixel.",
-            "/pixel",
-            "1x1",
             "spacer.gif",
         )
 
-    /** True when [src] (with its declared [width] and [height] attributes, if any) is a read-receipt beacon. */
-    fun isTracker(
+    /**
+     * Loose words that usually mean a beacon but also appear in real photo addresses
+     * ("google-pixel.jpg", "/pixel-art/"). Used only to skip a thumbnail candidate, where a wrong
+     * guess costs nothing; the reader never drops an image on these alone.
+     */
+    private val LOOSE_HINTS = listOf("pixel.", "/pixel", "1x1")
+
+    /**
+     * True when the reader should leave out this image: it is declared 1 or 2 pixels wide or high,
+     * or its address is a known read-receipt beacon.
+     */
+    fun isBeacon(
         src: String,
         width: String? = null,
         height: String? = null,
+    ): Boolean = isTiny(width, height) || BEACON_HINTS.any { src.contains(it, ignoreCase = true) }
+
+    /** [isBeacon], plus the loose hints: for picking a feed-list thumbnail only. */
+    fun isLikelyBeacon(
+        src: String,
+        width: String? = null,
+        height: String? = null,
+    ): Boolean = isBeacon(src, width, height) || LOOSE_HINTS.any { src.contains(it, ignoreCase = true) }
+
+    private fun isTiny(
+        width: String?,
+        height: String?,
     ): Boolean {
         val w = width?.trim()?.removeSuffix("px")?.toIntOrNull()
         val h = height?.trim()?.removeSuffix("px")?.toIntOrNull()
-        if ((w != null && w <= MAX_BEACON_SIDE_PX) || (h != null && h <= MAX_BEACON_SIDE_PX)) return true
-        return HINTS.any { src.contains(it, ignoreCase = true) }
+        return (w != null && w <= MAX_BEACON_SIDE_PX) || (h != null && h <= MAX_BEACON_SIDE_PX)
     }
 }

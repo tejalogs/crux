@@ -610,7 +610,7 @@ internal object RssFeedParser {
         for (img in imgs) {
             val src = img.absUrl("src").ifBlank { resolveUrl(baseUrl, img.attr("src")) }
             if (src.isBlank() || src.startsWith("data:", true)) continue
-            if (TrackerPixels.isTracker(src, img.attr("width"), img.attr("height"))) continue
+            if (TrackerPixels.isLikelyBeacon(src, img.attr("width"), img.attr("height"))) continue
             return src
         }
         return null

@@ -251,7 +251,7 @@ private fun RichTextScope.RenderElement(
             // A read-receipt beacon: never load it, and show nothing in its place.
             val beacon =
                 !src.isNullOrEmpty() &&
-                    org.crux.rss.TrackerPixels.isTracker(
+                    org.crux.rss.TrackerPixels.isBeacon(
                         src,
                         element.attribute("width")?.value,
                         element.attribute("height")?.value,

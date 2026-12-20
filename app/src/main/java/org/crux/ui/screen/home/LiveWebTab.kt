@@ -294,9 +294,15 @@ internal class LiveWebPages {
     ): RendererRecoveryAction {
         val times = RendererRecovery.record(rendererEvents[site].orEmpty(), nowMs)
         rendererEvents = rendererEvents + (site to times)
+        Log.w(TAG_PAGES, "Renderer gone for ${site.label} (crash=$didCrash), ${times.size} in the window")
         dropCrashedPages()
         dropPage(site)
-        return RendererRecovery.decide(times, nowMs, didCrash)
+        return RendererRecovery.decide(times, nowMs)
+    }
+
+    /** The person tapped Reload: their tap starts a fresh count for [site]. */
+    fun forgetRendererLoss(site: LiveWebSite) {
+        rendererEvents = rendererEvents - site
     }
 
     /** Destroys every page whose renderer is gone, without loading anything. */
@@ -1369,6 +1375,7 @@ internal fun LiveWebTab(
         RendererStoppedPane(site = site, contentPadding = contentPadding) {
             // From the site's start page, not the saved deep link that may be what crashed it.
             LiveWebSessionState.clear(context, site)
+            pages.forgetRendererLoss(site)
             stoppedWaitingForTap = false
             crashGeneration += 1
         }
@@ -1384,7 +1391,7 @@ internal fun LiveWebTab(
     LaunchedEffect(page.rendererCrashed) {
         if (page.rendererCrashed) {
             val action = pages.onRendererGone(site, page.rendererDidCrash)
-            // Only the tab in front rebuilds on its own, and only once; anything else waits for a tap.
+            // Only the tab in front rebuilds on its own, once per window; anything else waits for a tap.
             if (action == RendererRecoveryAction.Rebuild && isCurrentlyVisible) {
                 crashGeneration += 1
             } else {

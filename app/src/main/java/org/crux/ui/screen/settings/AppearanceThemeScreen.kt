@@ -1,8 +1,6 @@
 package org.crux.ui.screen.settings
 
-import android.content.Intent
 import android.os.Build
-import android.provider.Settings
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
@@ -41,19 +39,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.core.net.toUri
 import compose.icons.FontAwesomeIcons
 import compose.icons.fontawesomeicons.Solid
 import compose.icons.fontawesomeicons.solid.Minus
 import compose.icons.fontawesomeicons.solid.Plus
 import kotlinx.collections.immutable.persistentMapOf
 import moe.tlaster.precompose.molecule.producePresenter
-import org.crux.BuildConfig
 import org.crux.R
 import org.crux.data.model.Theme
 import org.crux.data.model.appearance.AppearanceKeys
@@ -73,7 +68,6 @@ import org.crux.ui.theme.isLightTheme
 import org.crux.ui.theme.item
 import org.crux.ui.theme.last
 import org.crux.ui.theme.screenHorizontalPadding
-import org.crux.ui.theme.single
 import kotlin.math.roundToInt
 
 internal enum class AppearanceStudioTab(
@@ -178,9 +172,6 @@ internal fun AppearanceThemeContent(
     Column(
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            AppLanguageRow()
-        }
         Column(
             verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
         ) {
@@ -379,29 +370,6 @@ internal fun AppearanceThemeContent(
             )
         }
     }
-}
-
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-private fun AppLanguageRow() {
-    val context = LocalContext.current
-    SegmentedListItem(
-        modifier = Modifier.settingsSearchTarget("app_language"),
-        onClick = {
-            val intent =
-                Intent(Settings.ACTION_APP_LOCALE_SETTINGS).apply {
-                    data = "package:${BuildConfig.APPLICATION_ID}".toUri()
-                }
-            runCatching { context.startActivity(intent) }
-        },
-        shapes = ListItemDefaults.single(),
-        content = {
-            Text(text = stringResource(id = R.string.settings_language_title))
-        },
-        supportingContent = {
-            Text(text = stringResource(id = R.string.settings_language_description))
-        },
-    )
 }
 
 @Composable

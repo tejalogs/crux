@@ -80,7 +80,8 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="text/plain" />
             </intent-filter>
-            <!-- Links to the five sites. Not autoVerify: Android only offers Crux, it never takes them over. -->
+            <!-- Links to the five sites. Not autoVerify: on Android 12+ they reach Crux only after the person turns
+                 each site on under Open by default (Settings > Browsing > Links from other apps). -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />

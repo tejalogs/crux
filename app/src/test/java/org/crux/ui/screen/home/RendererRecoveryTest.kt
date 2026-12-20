@@ -10,28 +10,34 @@ class RendererRecoveryTest {
 
     @Test
     fun firstEventRebuilds() {
-        assertEquals(RendererRecoveryAction.Rebuild, RendererRecovery.decide(listOf(now), now, didCrash = true))
+        assertEquals(RendererRecoveryAction.Rebuild, RendererRecovery.decide(listOf(now), now))
     }
 
     @Test
     fun twoCrashesInsideTheWindowNeedATap() {
         val times = listOf(now - 10_000L, now)
-        assertEquals(RendererRecoveryAction.NeedsTap, RendererRecovery.decide(times, now, didCrash = true))
+        assertEquals(RendererRecoveryAction.NeedsTap, RendererRecovery.decide(times, now))
+    }
+
+    @Test
+    fun aPageThatDiesEveryFewMinutesStillNeedsATap() {
+        // A renderer that runs out of memory about 90 s after each load must not reload all day.
+        val times = listOf(now - 90_000L, now)
+        assertEquals(RendererRecoveryAction.NeedsTap, RendererRecovery.decide(times, now))
     }
 
     @Test
     fun oldEventsExpire() {
         val times = listOf(now - RendererRecovery.WINDOW_MS - 1, now)
-        assertEquals(RendererRecoveryAction.Rebuild, RendererRecovery.decide(times, now, didCrash = true))
+        assertEquals(RendererRecoveryAction.Rebuild, RendererRecovery.decide(times, now))
         assertEquals(listOf(now), RendererRecovery.record(listOf(now - RendererRecovery.WINDOW_MS - 1), now))
     }
 
     @Test
-    fun systemKillGetsOneMoreTryThanACrash() {
+    fun aSecondSystemKillAlsoNeedsATap() {
+        // Only one automatic rebuild, whatever ended the renderer.
         val two = listOf(now - 5_000L, now)
-        val three = listOf(now - 10_000L, now - 5_000L, now)
-        assertEquals(RendererRecoveryAction.Rebuild, RendererRecovery.decide(two, now, didCrash = false))
-        assertEquals(RendererRecoveryAction.NeedsTap, RendererRecovery.decide(three, now, didCrash = false))
+        assertEquals(RendererRecoveryAction.NeedsTap, RendererRecovery.decide(two, now))
     }
 
     @Test

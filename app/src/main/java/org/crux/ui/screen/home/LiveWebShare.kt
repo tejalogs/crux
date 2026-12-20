@@ -563,10 +563,19 @@ internal fun LiveWebScreen(
         var buildAttempt by remember(site, startUrl) { mutableIntStateOf(0) }
         // Loss times for a page this screen owns; a shared page keeps its log in the pages holder.
         var ownCrashTimes by remember(site, startUrl) { mutableStateOf(emptyList<Long>()) }
+        // After Reload, an owned page opens the site's start page instead of the link that crashed.
+        var restartFromStart by remember(site, startUrl) { mutableStateOf(false) }
         if (stoppedWaitingForTap) {
             RendererStoppedScreen(site = site, onBack = onBack) {
-                // From the site's start page, not the deep link that may be what crashed it.
-                LiveWebSessionState.clear(context, site)
+                if (ownsPage) {
+                    // This screen's own page: the home tab's saved place has nothing to do with it.
+                    restartFromStart = true
+                    ownCrashTimes = emptyList()
+                } else {
+                    // From the site's start page, not the deep link that may be what crashed it.
+                    LiveWebSessionState.clear(context, site)
+                    pages?.forgetRendererLoss(site)
+                }
                 stoppedWaitingForTap = false
                 crashGeneration += 1
             }
@@ -577,7 +586,7 @@ internal fun LiveWebScreen(
                         if (!ownsPage && pages != null) {
                             pages.page(site, context)
                         } else {
-                            LiveWebPage(site, context, startUrl = startUrl)
+                            LiveWebPage(site, context, startUrl = if (restartFromStart) site.startUrlForSession() else startUrl)
                         }
                     } catch (e: RuntimeException) {
                         null
@@ -595,7 +604,7 @@ internal fun LiveWebScreen(
                                 page.destroy()
                                 val nowMs = System.currentTimeMillis()
                                 ownCrashTimes = RendererRecovery.record(ownCrashTimes, nowMs)
-                                RendererRecovery.decide(ownCrashTimes, nowMs, page.rendererDidCrash)
+                                RendererRecovery.decide(ownCrashTimes, nowMs)
                             }
                         // The first loss rebuilds the screen the person is looking at; a repeat waits for a tap.
                         if (action == RendererRecoveryAction.Rebuild) {
