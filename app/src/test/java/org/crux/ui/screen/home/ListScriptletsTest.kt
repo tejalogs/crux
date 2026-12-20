@@ -393,7 +393,7 @@ class ListScriptletsTest {
     @Test
     fun theScriptletsGoFirstAndOnlyXsAdSwitchWrapsTheNetworkByDefault() {
         assertTrue("X's ads are removed from its data by default, as in Brave", SiteTweak.XFilterAdData.defaultOn)
-        LiveWebSite.entries.filter { it != LiveWebSite.X }.forEach { site ->
+        LiveWebSite.entries.filter { it != LiveWebSite.X && it != LiveWebSite.Instagram }.forEach { site ->
             val scripts = WebPrivacySettings.Default.configFor(site, SiteRulesOverlay.Empty, CommunityRules.Empty)
                 .documentStartScripts(site, catalog = catalog)
             assertTrue(
@@ -407,6 +407,41 @@ class ListScriptletsTest {
             .documentStartScripts(LiveWebSite.X, catalog = catalog)
         assertTrue(scripts.first().contains("function jsonEditXhrResponseFn("))
         assertFalse("the page engine stays out of the network", scripts.drop(1).any { "XMLHttpRequest" in it })
+    }
+
+    @Test
+    fun instagramRunsOnlyUblocksStoryAdRuleAndOnlyWhileItsSwitchIsOn() {
+        assertTrue("story ads are removed by default, as in Brave", SiteTweak.InstagramStoryAdData.defaultOn)
+        val listed =
+            CommunityRules(
+                scriptlets =
+                    listOf(
+                        ScriptletCall("prevent-fetch", listOf("/logging/")),
+                        ScriptletCall("json-prune", listOf("data.xdt_injected_story_units.ad_media_items")),
+                        ScriptletCall("set-constant", listOf("a", "1")),
+                    ),
+            )
+        val on = setOf(SiteTweak.InstagramStoryAdData)
+        ProtectionLevel.entries.forEach { level ->
+            val script = requireNotNull(scriptletScript(LiveWebSite.Instagram, on, SiteRulesOverlay.Empty, listed, catalog, level))
+            assertEquals("$level", 1, Regex("""\ntry\{""").findAll(script).count())
+            assertTrue("$level", script.contains("try{jsonPrune(...[\"data.xdt_injected_story_units.ad_media_items\"]"))
+            assertFalse("$level: no list scriptlet runs on Instagram", script.contains("preventFetch(") || script.contains("setConstant("))
+            assertNull("$level: LinkedIn stays hide-only", scriptletScript(LiveWebSite.LinkedIn, on, SiteRulesOverlay.Empty, listed, catalog, level))
+        }
+        val off = SiteRulesOverlay("1", mapOf(SiteTweak.InstagramStoryAdData to TweakPatch(disable = true)))
+        assertNull("a published fix can turn it off", scriptletScript(LiveWebSite.Instagram, on, off, listed, catalog))
+        assertNull(scriptletScript(LiveWebSite.Instagram, emptySet(), SiteRulesOverlay.Empty, listed, catalog))
+    }
+
+    @Test
+    fun instagramsDefaultScriptOnlyPrunesStoryAdsAndNeverTouchesRequests() {
+        val scripts = WebPrivacySettings.Default.configFor(LiveWebSite.Instagram, SiteRulesOverlay.Empty, CommunityRules.Empty)
+            .documentStartScripts(LiveWebSite.Instagram, catalog = catalog)
+        assertTrue(scripts.first().contains("function jsonPrune("))
+        assertTrue(scripts.first().contains("data.xdt_injected_story_units.ad_media_items"))
+        assertFalse("the page engine stays out of the network", scripts.drop(1).any { "XMLHttpRequest" in it || "scriptletGlobals" in it })
+        assertEquals(listOf("json-prune, data.xdt_injected_story_units.ad_media_items"), INSTAGRAM_STORY_AD_SCRIPTLETS)
     }
 
     @Test

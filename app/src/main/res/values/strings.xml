@@ -1153,6 +1153,8 @@
     <string name="web_tweak_x_hide_videos_description">Hides posts with a video or GIF, including ones that quote a video. A video you open from a link still shows.</string>
     <string name="web_tweak_x_filter_ad_data">Remove ads from X\'s data</string>
     <string name="web_tweak_x_filter_ad_data_description">Takes ads, including ads among replies, out of what X downloads, before they are drawn, with uBlock Origin\'s own code, as Brave and uBlock Origin do. To do this, Crux wraps X\'s own network calls inside the X page, which X could notice. Turn off if that worries you.</string>
+    <string name="web_tweak_instagram_story_ad_data">Remove story ads from Instagram\'s data</string>
+    <string name="web_tweak_instagram_story_ad_data_description">Takes the ads Instagram shows between stories out of what it downloads, before they are drawn, with uBlock Origin\'s own rule, as Brave does. This is the only change Crux makes to Instagram\'s data; everything else on Instagram is only hidden. Instagram could notice. Turn off if that worries you.</string>
     <string name="web_tweak_x_promo_replies">Hide promo replies</string>
     <string name="web_tweak_x_promo_replies_description">On a post\'s page, hides replies with Telegram, WhatsApp, OnlyFans or bio links, \"link in bio\" pitches or crypto contract addresses. It can miss some and may hide a genuine one.</string>
     <string name="web_opening_link">Opening link…</string>

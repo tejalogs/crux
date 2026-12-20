@@ -1324,6 +1324,11 @@ internal val SiteTweak.rule: TweakRule
                 )
             }
 
+            SiteTweak.InstagramStoryAdData -> {
+                // Data only, like XFilterAdData: no selector and no page-engine script.
+                TweakRule(scriptlets = INSTAGRAM_STORY_AD_SCRIPTLETS)
+            }
+
             SiteTweak.InstagramSuggested -> {
                 TweakRule(
                     css = listOf("aside:has(a[href*=\"/explore/people/\"])"),

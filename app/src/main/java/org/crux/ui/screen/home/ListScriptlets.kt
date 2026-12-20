@@ -292,9 +292,11 @@ internal fun scriptletScript(
 }
 
 /**
- * Sites that stay hide-only: lists may hide things there but never run a scriptlet, so nothing
- * patches the page's own functions or blocks a request. Signed-in Instagram and LinkedIn accounts
- * notice such changes (Instagram flagged one for automation in October 2026).
+ * Sites where the lists stay hide-only: lists may hide things there but never run a scriptlet, so no
+ * list patches the page's own functions or blocks a request. Signed-in Instagram and LinkedIn
+ * accounts notice such changes (Instagram flagged one for automation in October 2026). The one
+ * exception is Crux's own "Remove story ads from Instagram's data" switch, a single uBlock Origin
+ * rule chosen by the owner in December 2026 (INSTAGRAM_STORY_AD_SCRIPTLETS); it runs as a built-in.
  */
 private val HIDE_ONLY_SITES = setOf(LiveWebSite.Instagram, LiveWebSite.LinkedIn)
 
