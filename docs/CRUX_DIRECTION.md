@@ -17,7 +17,7 @@ A change belongs in Crux if it makes a site calmer, more private or more reliabl
 
 ## Rules for deciding
 
-1. **Borrow before inventing.** Take a rule from uBlock Origin, Brave, AdGuard or EasyList when one exists. Write a Crux rule only where the lists have none, and pin it with a test.
+1. **Ads and trackers belong to the lists.** uBlock Origin, Brave, AdGuard and EasyList do that work, and Crux carries their rules through the mirror. Crux writes no new ad or tracker rules of its own. An ad the lists miss is reported to the list, not patched in Crux. Crux's existing own ad rules (Instagram feed ads, ad-address labels) are frozen: if one breaks it is switched off remotely, not chased. Crux's time goes to the interface.
 2. **Fix without a release.** Anything that depends on a site's page or data goes in the site fixes file or the mirror. App releases are for app code.
 3. **Fail visible, never hide the wrong thing.** A rule that misfires switches itself off. Every control hidden by mistake becomes a must-stay-visible test.
 4. **Account safety beats ad removal.** Instagram and LinkedIn stay hide-only apart from Instagram's two ad-data switches chosen on 20 Dec. Every data rule has a remote off switch. No request blocking on those two sites.
@@ -44,8 +44,13 @@ A change belongs in Crux if it makes a site calmer, more private or more reliabl
 - Add the `fdroid` build flavor without the in-app updater in January.
 - File the new request on or after 8 Feb 2027.
 
-### 5. Deepen the reader (ongoing, between site fixes)
-- The RSS reader, Digest, Best reads and Reading List are the part of Crux no site can break. New feature work goes here first.
+### 5. UI and UX (the main work from now)
+- Start with a walk through the main flows on a real phone: first launch and onboarding, moving between the five tabs, the dock, Settings, the reader and the Reading List. List what is slow, confusing or inconsistent before building anything.
+- Make the tabs feel like one app: the same dock behaviour, back behaviour, loading, error and "Page stopped" states on every site.
+- Accessibility as a floor: 48dp tap targets, TalkBack labels, reduced motion, text scaling.
+- Smoothness: no scroll hitches, no layout jumps when something is hidden, fast tab switches.
+- The RSS reader, Digest, Best reads and Reading List are the part of Crux no site can break, so new features go there first.
+- Per-site tweaks that are about calm, not ads (Reels, trends, counts, video on tap), stay Crux's own work and are treated as interface.
 
 ### 6. Debt
 - Use the full public suffix list in `registrableDomain()`.
@@ -65,6 +70,8 @@ A change belongs in Crux if it makes a site calmer, more private or more reliabl
 - A site change is fixed through the fixes file in under a day, with no app update.
 - Three app releases a month or fewer.
 - No account flag on any of the five sites.
+- No Crux-written ad or tracker rule added after 21 Dec 2026.
+- Each release changes something a user can see or feel in the interface.
 - At least ten outside installs reporting back before the F-Droid request.
 
 ## Building on this machine (Windows + WSL)
