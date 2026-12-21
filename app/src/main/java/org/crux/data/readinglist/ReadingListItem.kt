@@ -32,3 +32,9 @@ public data class ReadingListItem(
     val folderId: String = DEFAULT_BOOKMARK_FOLDER_ID,
     val note: String = "",
 )
+
+/** An item taken out of the reading list, with the position it had, so it can be put back. */
+public data class RemovedReadingListItem(
+    val item: ReadingListItem,
+    val index: Int,
+)

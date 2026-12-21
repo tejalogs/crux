@@ -48,18 +48,24 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -92,6 +98,8 @@ import compose.icons.fontawesomeicons.solid.Plus
 import compose.icons.fontawesomeicons.solid.TrashCan
 import compose.icons.fontawesomeicons.solid.WandMagicSparkles
 import compose.icons.fontawesomeicons.solid.Xmark
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.crux.R
 import org.crux.common.OfflineMediaPrefetcher
@@ -176,6 +184,24 @@ internal fun ReadingListScreen(
     var showCreateFolderDialog by remember { mutableStateOf(false) }
     var folderPendingEdit by remember { mutableStateOf<BookmarkFolder?>(null) }
     var folderPendingDelete by remember { mutableStateOf<BookmarkFolder?>(null) }
+
+    val snackbarHostState = remember { SnackbarHostState() }
+    val removedMessage = stringResource(id = R.string.reading_list_ux_removed)
+    val undoLabel = stringResource(id = R.string.reading_list_ux_undo)
+
+    fun removeWithUndo(id: String) {
+        scope.launch {
+            val removed = repository.remove(id) ?: return@launch
+            snackbarHostState.currentSnackbarData?.dismiss()
+            val result =
+                snackbarHostState.showSnackbar(
+                    message = removedMessage,
+                    actionLabel = undoLabel,
+                    duration = SnackbarDuration.Short,
+                )
+            if (result == SnackbarResult.ActionPerformed) repository.restoreRemoved(removed)
+        }
+    }
 
     val foldersById = remember(folders) { folders.associateBy { it.id } }
     val selectedItemForDetail = remember(items, selectedItemForDetailId) {
@@ -320,14 +346,16 @@ internal fun ReadingListScreen(
             onMoveFolder = { targetFolderId ->
                 scope.launch { repository.moveToFolder(detailItem.id, targetFolderId) }
             },
-            onUpdateNote = { newNote ->
-                scope.launch { repository.updateNote(detailItem.id, newNote) }
+            onUpdateNote = { itemId, newNote ->
+                // Undispatched: the save starts at once, so a save from the sheet's onDispose still
+                // runs when the whole screen (and this scope) is leaving at the same moment.
+                scope.launch(start = CoroutineStart.UNDISPATCHED) { repository.updateNote(itemId, newNote) }
             },
             onToggleRead = {
                 scope.launch { repository.markAsRead(detailItem.id, !detailItem.isRead) }
             },
             onDelete = {
-                scope.launch { repository.remove(detailItem.id) }
+                removeWithUndo(detailItem.id)
                 selectedItemForDetailId = null
             },
             onOpenSource = {
@@ -339,6 +367,7 @@ internal fun ReadingListScreen(
 
     CruxScaffold(
         modifier = modifier.fillMaxSize(),
+        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         topBar = {
             Column {
                 CruxTopAppBar(
@@ -555,7 +584,6 @@ internal fun ReadingListScreen(
                                 ) {
                                     IconButton(
                                         onClick = { folderPendingEdit = folder },
-                                        modifier = Modifier.size(32.dp),
                                     ) {
                                         FAIcon(
                                             imageVector = FontAwesomeIcons.Solid.Pen,
@@ -566,7 +594,6 @@ internal fun ReadingListScreen(
                                     }
                                     IconButton(
                                         onClick = { folderPendingDelete = folder },
-                                        modifier = Modifier.size(32.dp),
                                     ) {
                                         FAIcon(
                                             imageVector = FontAwesomeIcons.Solid.Xmark,
@@ -741,24 +768,50 @@ internal fun ReadingListScreen(
                                 modifier = Modifier.size(26.dp),
                             )
                         }
+                        val emptyState = readingListEmptyState(totalItems = items.size, searchQuery = searchQuery)
                         Text(
                             text =
-                                when {
-                                    searchQuery.isNotBlank() -> stringResource(id = R.string.reading_list_empty_no_match)
-                                    activeFolder != null -> "No bookmarks in \"${activeFolder.name}\" yet"
-                                    else -> "Your Universal Bookmarks folder is ready"
-                                },
+                                stringResource(
+                                    id =
+                                        when (emptyState) {
+                                            ReadingListEmptyState.NothingSaved -> R.string.reading_list_empty
+                                            ReadingListEmptyState.NoSearchMatch -> R.string.reading_list_empty_no_match
+                                            ReadingListEmptyState.NoFilterMatch -> R.string.reading_list_ux_empty_filtered
+                                        },
+                                ),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             textAlign = TextAlign.Center,
                         )
-                        Text(
-                            text =
-                                "Tap the Bookmark icon in the bottom dock while browsing X, Instagram, LinkedIn, or Reddit to save any post into your folders.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            textAlign = TextAlign.Center,
-                        )
+                        when (emptyState) {
+                            ReadingListEmptyState.NothingSaved ->
+                                Text(
+                                    text = stringResource(id = R.string.reading_list_empty_hint),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    textAlign = TextAlign.Center,
+                                )
+                            ReadingListEmptyState.NoSearchMatch -> {
+                                Text(
+                                    text = stringResource(id = R.string.reading_list_ux_no_match_hint),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    textAlign = TextAlign.Center,
+                                )
+                                TextButton(onClick = { searchQuery = "" }) {
+                                    Text(stringResource(id = R.string.reading_list_ux_clear_search))
+                                }
+                            }
+                            ReadingListEmptyState.NoFilterMatch ->
+                                TextButton(
+                                    onClick = {
+                                        selectedFolderId = null
+                                        selectedFilter = BookmarkPlatformFilter.ALL
+                                    },
+                                ) {
+                                    Text(stringResource(id = R.string.reading_list_ux_show_everything))
+                                }
+                        }
                     }
                 }
             } else {
@@ -779,7 +832,7 @@ internal fun ReadingListScreen(
                                 scope.launch { repository.moveToFolder(item.id, targetFolderId) }
                             },
                             onToggleRead = { scope.launch { repository.markAsRead(item.id, !item.isRead) } },
-                            onDelete = { scope.launch { repository.remove(item.id) } },
+                            onDelete = { removeWithUndo(item.id) },
                         )
                     }
                 }
@@ -1044,7 +1097,8 @@ private fun ReadingListItemCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                TextButton(onClick = onOpenSource) {
+                // Shrinks first, so the 48dp Mark read and Delete targets always fit.
+                TextButton(onClick = onOpenSource, modifier = Modifier.weight(1f, fill = false)) {
                     FAIcon(
                         imageVector = FontAwesomeIcons.Solid.ArrowUpRightFromSquare,
                         contentDescription = null,
@@ -1055,6 +1109,8 @@ private fun ReadingListItemCard(
                         text = "Open in ${platformDisplayName(item.platformId)}",
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
 
@@ -1090,7 +1146,7 @@ private fun ReadingListItemCard(
                         )
                     }
 
-                    IconButton(onClick = onToggleRead, modifier = Modifier.size(34.dp)) {
+                    IconButton(onClick = onToggleRead) {
                         FAIcon(
                             imageVector = FontAwesomeIcons.Solid.Check,
                             contentDescription = stringResource(id = if (item.isRead) R.string.reading_list_mark_unread else R.string.reading_list_mark_read),
@@ -1099,7 +1155,9 @@ private fun ReadingListItemCard(
                         )
                     }
 
-                    IconButton(onClick = onDelete, modifier = Modifier.size(34.dp)) {
+                    Spacer(modifier = Modifier.width(8.dp))
+
+                    IconButton(onClick = onDelete) {
                         FAIcon(
                             imageVector = FontAwesomeIcons.Solid.TrashCan,
                             contentDescription = stringResource(id = R.string.reading_list_delete),
@@ -1121,7 +1179,7 @@ private fun ReadingListDetailSheet(
     folders: List<BookmarkFolder>,
     onDismiss: () -> Unit,
     onMoveFolder: (String) -> Unit,
-    onUpdateNote: (String) -> Unit,
+    onUpdateNote: (itemId: String, note: String) -> Unit,
     onToggleRead: () -> Unit,
     onDelete: () -> Unit,
     onOpenSource: () -> Unit,
@@ -1133,7 +1191,28 @@ private fun ReadingListDetailSheet(
     val noteRequester = remember { BringIntoViewRequester() }
     var isNoteFocused by remember { mutableStateOf(false) }
     val isImeVisible = WindowInsets.isImeVisible
-    var noteDraft by remember(item.id, item.note) { mutableStateOf(item.note) }
+    // Keyed on the id only: a saved note coming back must never replace newer typing.
+    var noteDraft by remember(item.id) { mutableStateOf(item.note) }
+    var lastSentNote by remember(item.id) { mutableStateOf(item.note) }
+    val currentOnUpdateNote by rememberUpdatedState(onUpdateNote)
+    val itemId = item.id
+
+    fun saveNoteIfChanged() {
+        val trimmed = noteDraft.trim()
+        if (trimmed != lastSentNote) {
+            lastSentNote = trimmed
+            currentOnUpdateNote(itemId, trimmed)
+        }
+    }
+
+    // Save shortly after typing stops, and once more when the sheet goes away.
+    LaunchedEffect(itemId, noteDraft) {
+        delay(NOTE_SAVE_DELAY_MS)
+        saveNoteIfChanged()
+    }
+    DisposableEffect(itemId) {
+        onDispose { saveNoteIfChanged() }
+    }
 
     LaunchedEffect(isNoteFocused, isImeVisible, scrollState.maxValue, noteDraft.length) {
         if (isNoteFocused && isImeVisible) {
@@ -1143,9 +1222,7 @@ private fun ReadingListDetailSheet(
 
     ModalBottomSheet(
         onDismissRequest = {
-            if (noteDraft.trim() != item.note) {
-                onUpdateNote(noteDraft.trim())
-            }
+            saveNoteIfChanged()
             onDismiss()
         },
         sheetState = sheetState,
@@ -1264,10 +1341,7 @@ private fun ReadingListDetailSheet(
             // Personal Note Editor
             OutlinedTextField(
                 value = noteDraft,
-                onValueChange = {
-                    noteDraft = it
-                    onUpdateNote(it)
-                },
+                onValueChange = { noteDraft = it },
                 label = { Text("Personal note") },
                 placeholder = { Text("Add your thoughts or why you saved this post…") },
                 modifier =
@@ -1317,7 +1391,13 @@ private fun ReadingListDetailSheet(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                TextButton(onClick = onDelete) {
+                TextButton(
+                    onClick = {
+                        // Save the note first, so Undo brings back the latest text.
+                        saveNoteIfChanged()
+                        onDelete()
+                    },
+                ) {
                     FAIcon(
                         imageVector = FontAwesomeIcons.Solid.TrashCan,
                         contentDescription = null,
@@ -1341,6 +1421,8 @@ private fun ReadingListDetailSheet(
         }
     }
 }
+
+private const val NOTE_SAVE_DELAY_MS = 500L
 
 private enum class BookmarkPlatformFilter(
     val label: String,
