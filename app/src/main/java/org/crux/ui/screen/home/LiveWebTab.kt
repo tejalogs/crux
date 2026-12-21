@@ -1345,6 +1345,15 @@ internal fun parseFileChooserActivityResult(
     return WebChromeClient.FileChooserParams.parseResult(resultCode, data)
 }
 
+/**
+ * Bottom padding for the notes and snackbar over a live tab. The page itself reaches under the
+ * floating dock, so these sit above the part the shown dock covers ([dockOverlap]) as well.
+ */
+internal fun liveTabNotesBottomPadding(
+    pageBottom: Dp,
+    dockOverlap: Dp,
+): Dp = pageBottom + dockOverlap.coerceAtLeast(0.dp)
+
 @OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
 internal fun LiveWebTab(
@@ -1747,7 +1756,7 @@ internal fun LiveWebTab(
                 modifier =
                     Modifier
                         .align(Alignment.BottomCenter)
-                        .padding(bottom = contentPadding.calculateBottomPadding()),
+                        .padding(bottom = liveTabNotesBottomPadding(contentPadding.calculateBottomPadding(), dockOverlap)),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 // On WebViews without profiles every site shares one cookie store, so say so once
@@ -1786,7 +1795,8 @@ internal fun LiveWebTab(
     val imageUrl = contextImageUrl
     if (imageUrl != null) {
         val copyLabel = stringResource(R.string.media_menu_copy_link)
-        val shareTitle = stringResource(R.string.media_menu_share_image)
+        val shareTitle = stringResource(R.string.live_web_share_image_link)
+        val shareFailMsg = stringResource(R.string.live_web_share_image_link_failed)
         val downloadStartedMsg = stringResource(R.string.media_download_started)
         val saveSuccessMsg = stringResource(R.string.media_save_success)
         val saveFailMsg = stringResource(R.string.media_save_fail)
@@ -1883,6 +1893,8 @@ internal fun LiveWebTab(
                                 }
                             runCatching {
                                 context.startActivity(Intent.createChooser(shareIntent, shareTitle))
+                            }.onFailure {
+                                Toast.makeText(context, shareFailMsg, Toast.LENGTH_SHORT).show()
                             }
                         },
                 )
