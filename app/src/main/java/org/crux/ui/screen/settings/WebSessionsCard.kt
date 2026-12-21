@@ -245,7 +245,10 @@ private fun ClearAllSitesButton(onCleared: () -> Unit) {
         AlertDialog(
             onDismissRequest = { confirming = false },
             title = { Text(text = stringResource(R.string.web_tweaks_clear_all_title)) },
-            text = { Text(text = stringResource(R.string.web_tweaks_clear_all_message)) },
+            text = {
+                val siteNames = joinSiteNames(LiveWebSite.entries.map { it.name })
+                Text(text = stringResource(R.string.web_tweaks_clear_all_message, siteNames))
+            },
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -269,6 +272,14 @@ private fun ClearAllSitesButton(onCleared: () -> Unit) {
         )
     }
 }
+
+/** Joins names as English prose: "A", "A and B", "A, B and C". */
+internal fun joinSiteNames(names: List<String>): String =
+    when (names.size) {
+        0 -> ""
+        1 -> names.first()
+        else -> names.dropLast(1).joinToString(", ") + " and " + names.last()
+    }
 
 /** Label on a site's row button: sign out when signed in, otherwise just clear stored data. */
 internal fun webSessionActionLabelRes(signedIn: Boolean): Int =

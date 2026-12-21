@@ -811,7 +811,7 @@
     <string name="web_tweaks_ai_privacy_note">%1$s\'s own privacy and data choices, including AI training where the site offers it, live in your account. Open them in %1$s\'s Crux tab:</string>
     <string name="web_tweaks_clear_all_data">Clear all sites\' data</string>
     <string name="web_tweaks_clear_all_title">Clear all sites\' data?</string>
-    <string name="web_tweaks_clear_all_message">This signs you out of Instagram, X, LinkedIn, and Reddit and clears their cookies, cache, and saved positions.</string>
+    <string name="web_tweaks_clear_all_message">This signs you out of %1$s and clears their cookies, cache, and saved positions.</string>
     <string name="web_tweaks_cleared_all">Cleared all sites\' data</string>
     <string name="web_tweaks_reset_defaults">Reset tweaks to defaults</string>
     <string name="web_tweaks_reset_title">Reset privacy &amp; tweaks?</string>
@@ -1266,7 +1266,7 @@
     <string name="settings_accounts_sites_title">Accounts and sites</string>
     <string name="settings_accounts_sites_subtitle">Platforms, feeds and signed-in web sessions</string>
     <string name="settings_browsing_title">Browsing and feeds</string>
-    <string name="settings_browsing_subtitle">Refresh, how links open and web tab behavior</string>
+    <string name="settings_browsing_subtitle">How links open, web tabs, zoom and haptics</string>
     <string name="settings_browsing_links_info">Links to Instagram, X, LinkedIn and Reddit open in their Crux tabs. Choose how other links open below. Link cleaning is in Privacy and security.</string>
     <string name="settings_privacy_security_title">Privacy and security</string>
     <string name="settings_storage_backup_title">Storage and backup</string>
