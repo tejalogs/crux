@@ -71,8 +71,8 @@ class App :
                 repository.observe()
             }
         }
-        // Site rule fixes published after this release: the saved file loads first, then a check
-        // runs while "Get site fixes" is on (on by default; refresh skips otherwise).
+        // Site rule fixes published after this release: the saved file loads first; checks for
+        // new ones run while "Get site fixes" is on (on by default; refresh skips otherwise).
         // The saved file is at most 64 KiB, so it loads before any page builds its scripts.
         // uBlock Origin's scriptlets, shipped in the app (about 260 KB): reading starts in the
         // background now; the rule loads below wait for it rather than read it twice.
@@ -81,10 +81,8 @@ class App :
         org.crux.ui.screen.home.SiteRulesStore.load(this)
         // The public block lists: only the saved lines for the five sites, a small read.
         org.crux.ui.screen.home.CommunityRulesStore.load(this)
-        CoroutineScope(Dispatchers.IO).launch {
-            org.crux.ui.screen.home.SiteRulesUpdater.refresh(this@App)
-            org.crux.ui.screen.home.CommunityListsUpdater.refresh(this@App)
-        }
+        // No check from here: SiteFixesRefresher (started by MainActivity) looks for fixes, and only
+        // once onboarding is done, so a fresh install contacts no fix or list host before that.
         koinApplication.koin.getOrNull<org.crux.data.cache.CacheEvictionManager>()?.let { evictionManager ->
             CoroutineScope(Dispatchers.IO).launch {
                 runCatching {

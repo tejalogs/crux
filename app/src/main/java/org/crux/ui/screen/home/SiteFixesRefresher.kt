@@ -15,6 +15,8 @@ import kotlinx.coroutines.launch
  * - Take effect: new rules rebuild open pages, so they apply only at the next start. Coming back to
  *   the app is no safe moment: the screen may only have been off, or a photo picker, call or
  *   browser tab in front, with a half-written post on the page.
+ * - Not before onboarding is done: a fresh install contacts no fix or list host until the tour
+ *   (which shows the Get site fixes switch) is finished. MainActivity reports that via [setAllowed].
  */
 internal object SiteFixesRefresher {
     private const val PROBLEM_GAP_MS: Long = 30L * 60L * 1000L
@@ -23,8 +25,25 @@ internal object SiteFixesRefresher {
 
     @Volatile private var lastProblemAtMs = 0L
 
+    @Volatile private var allowed = false
+
+    /**
+     * Onboarding finished, or this person finished it before (a replayed tour clears only
+     * onboardingCompleted; liveWebTabsMigrated is set only once onboarding was completed).
+     */
+    internal fun mayStart(
+        onboardingCompleted: Boolean,
+        liveWebTabsMigrated: Boolean,
+    ): Boolean = onboardingCompleted || liveWebTabsMigrated
+
+    /** Whether looking for fixes may start yet; false until onboarding is done. */
+    fun setAllowed(value: Boolean) {
+        allowed = value
+    }
+
     /** The app came to the front: look for fixes (each updater's own gate decides). */
     fun onAppStarted(context: Context) {
+        if (!allowed) return
         check(context.applicationContext)
     }
 
@@ -36,6 +55,7 @@ internal object SiteFixesRefresher {
         context: Context,
         nowMs: Long = System.currentTimeMillis(),
     ) {
+        if (!allowed) return
         if (!shouldCheckForProblem(lastProblemAtMs, nowMs)) return
         lastProblemAtMs = nowMs
         check(context.applicationContext)
