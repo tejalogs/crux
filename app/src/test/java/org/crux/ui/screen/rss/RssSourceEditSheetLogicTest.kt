@@ -1,5 +1,6 @@
 package org.crux.ui.screen.rss
 
+import org.crux.rss.RssSyncError
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -31,8 +32,8 @@ class RssSourceEditSheetLogicTest {
 
     @Test
     fun networkFailureAllowsAddAnywayOnlyForValidUrl() {
-        assertTrue(canSaveNewSource(FeedDiscoveryState.Failed("x"), true, 0))
-        assertFalse(canSaveNewSource(FeedDiscoveryState.Failed("x"), false, 0))
+        assertTrue(canSaveNewSource(FeedDiscoveryState.Failed(RssSyncError.Unreachable), true, 0))
+        assertFalse(canSaveNewSource(FeedDiscoveryState.Failed(RssSyncError.Unreachable), false, 0))
     }
 
     @Test
@@ -52,7 +53,7 @@ class RssSourceEditSheetCheckingLabelTest {
     fun checkingNotShownForInvalidUrlOrFinishedStates() {
         assertFalse(isCheckingNewSource(FeedDiscoveryState.Idle, urlLooksValid = false))
         assertFalse(isCheckingNewSource(FeedDiscoveryState.NoFeed, urlLooksValid = true))
-        assertFalse(isCheckingNewSource(FeedDiscoveryState.Failed("x"), urlLooksValid = true))
+        assertFalse(isCheckingNewSource(FeedDiscoveryState.Failed(RssSyncError.Unreachable), urlLooksValid = true))
     }
 
     @Test

@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Remove feed confirmation, shared by the Subscriptions list and the edit sheet. -->
+    <string name="ux_rss_remove_feed_title">Remove feed?</string>
+    <string name="ux_rss_remove_feed_message">Unsubscribe from \u201c%1$s\u201d and delete its articles on this device?</string>
+    <string name="ux_rss_remove_feed_confirm">Remove</string>
+
+    <!-- OPML import failures. -->
+    <string name="ux_rss_opml_error_no_feeds">This file has no feeds in it</string>
+    <string name="ux_rss_opml_error_not_opml">This file isn\'t an OPML feed list</string>
+    <string name="ux_rss_opml_error_too_large">The file is too large (over %1$d MB)</string>
+    <string name="ux_rss_opml_error_unreadable">Couldn\'t read the file</string>
+    <string name="ux_rss_opml_error_import_failed">Couldn\'t import the feeds. Try again.</string>
+
+    <!-- One-line sync status under the article list header. -->
+    <string name="ux_rss_sync_updated_at">Updated %1$s</string>
+    <plurals name="ux_rss_sync_feeds_failed">
+        <item quantity="one">%1$d feed couldn\'t be updated</item>
+        <item quantity="other">%1$d feeds couldn\'t be updated</item>
+    </plurals>
+    <string name="ux_rss_sync_all_failed">Couldn\'t update any feeds. Check your connection.</string>
+    <string name="ux_rss_sync_open_subscriptions">Open subscriptions</string>
+</resources>
