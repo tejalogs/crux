@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="crux_onboarding_skip_setup">Skip setup</string>
+    <string name="crux_onboarding_site_fixes_body">Every couple of hours Crux checks GitHub for site fixes and ad-list updates, so GitHub sees your IP address.</string>
+    <string name="crux_onboarding_protection_body_short">Each site gets its own private profile, tracking is stripped from links you open, and Reddit trackers are blocked. On by default: hiding the ads and promoted posts Crux recognises (some can still get through), and Instagram Reels and Explore. On X and Instagram Crux also takes the ads it recognises out of the data the page reads, which the site could notice. Turn any back on, or hide more, in Site protection. Crux doesn\'t notify you about messages or mentions; open the site to see them.</string>
+    <string name="crux_onboarding_protection_body_shared_short">Tracking is stripped from links you open, and Reddit trackers are blocked. This phone\'s WebView cannot give each site its own profile, so the sites share one cookie store until you update Android System WebView. On by default: hiding the ads and promoted posts Crux recognises (some can still get through), and Instagram Reels and Explore. On X and Instagram Crux also takes the ads it recognises out of the data the page reads, which the site could notice. Turn any back on, or hide more, in Site protection. Crux doesn\'t notify you about messages or mentions; open the site to see them.</string>
+</resources>

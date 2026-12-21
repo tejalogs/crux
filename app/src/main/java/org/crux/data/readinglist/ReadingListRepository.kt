@@ -198,12 +198,33 @@ public class ReadingListRepository internal constructor(
             commitItems(current)
         }
 
-    public suspend fun remove(id: String) {
+    /**
+     * Removes the item with [id]. Returns what was removed and where, so [restoreRemoved] can put it
+     * back; null when there was no such item or the write failed.
+     */
+    public suspend fun remove(id: String): RemovedReadingListItem? =
         mutex.withLock {
             val current = _items.value.toMutableList()
-            if (current.removeAll { it.id == id }) commitItems(current)
+            val index = current.indexOfFirst { it.id == id }
+            if (index < 0) return@withLock null
+            val removed = current.removeAt(index)
+            if (commitItems(current)) RemovedReadingListItem(removed, index) else null
         }
-    }
+
+    /**
+     * Puts a removed item back unchanged at its old position (clamped to the list size). Does nothing
+     * when an item with the same id was saved again meanwhile. If its folder was deleted meanwhile,
+     * it goes to the default folder. Returns true when the item is in the list afterwards.
+     */
+    public suspend fun restoreRemoved(removed: RemovedReadingListItem): Boolean =
+        mutex.withLock {
+            val current = _items.value.toMutableList()
+            if (current.any { it.id == removed.item.id }) return@withLock true
+            val folderKnown = _folders.value.any { it.id == removed.item.folderId }
+            val item = if (folderKnown) removed.item else removed.item.copy(folderId = DEFAULT_BOOKMARK_FOLDER_ID)
+            current.add(removed.index.coerceIn(0, current.size), item)
+            commitItems(current)
+        }
 
     public suspend fun markAsRead(
         id: String,

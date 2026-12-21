@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="live_web_share_image_link">Share image link</string>
+    <string name="live_web_share_image_link_failed">Couldn\'t open sharing on this phone</string>
+</resources>

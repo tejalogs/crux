@@ -66,7 +66,9 @@ import org.crux.rss.DiscoveredFeed
 import org.crux.rss.RssFeedDisplayMode
 import org.crux.rss.RssNetworkClient
 import org.crux.rss.RssRepository
+import org.crux.rss.RssSyncError
 import org.crux.rss.UpdateFeedResult
+import org.crux.rss.toRssSyncError
 import org.crux.ui.component.FAIcon
 import org.crux.ui.theme.screenHorizontalPadding
 import org.crux.ui.theme.segmentedShapes2
@@ -84,8 +86,9 @@ internal sealed interface FeedDiscoveryState {
         val feeds: List<DiscoveredFeed>,
     ) : FeedDiscoveryState
 
+    /** Discovery could not finish; [error] is the plain reason shown to the user, never the raw exception text. */
     data class Failed(
-        val message: String,
+        val error: RssSyncError,
     ) : FeedDiscoveryState
 }
 
@@ -151,6 +154,7 @@ internal fun RssSourceEditSheet(
     val selectedDiscovered = remember { mutableStateListOf<DiscoveredFeed>() }
     var saving by remember { mutableStateOf(false) }
     var saveErrorRes by remember { mutableStateOf<Int?>(null) }
+    var confirmRemove by remember { mutableStateOf(false) }
     var confirmedUrl by remember(id, initialUrl) { mutableStateOf<String?>(null) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
 
@@ -199,7 +203,7 @@ internal fun RssSourceEditSheet(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                FeedDiscoveryState.Failed(e.message ?: "Could not reach feed")
+                FeedDiscoveryState.Failed(e.toRssSyncError())
             }
     }
 
@@ -260,7 +264,8 @@ internal fun RssSourceEditSheet(
                         discoveryState is FeedDiscoveryState.NoFeed -> stringResource(R.string.rss_source_no_feed_found)
                         else ->
                             when (val ds = discoveryState) {
-                                is FeedDiscoveryState.Failed -> ds.message
+                                is FeedDiscoveryState.Failed ->
+                                    stringResource(syncErrorMessageRes(ds.error), (ds.error as? RssSyncError.Http)?.status ?: 0)
                                 else -> stringResource(R.string.subscription_url_hint)
                             }
                     }
@@ -483,19 +488,27 @@ internal fun RssSourceEditSheet(
         }
 
         if (id != null) {
-            TextButton(
-                onClick = {
-                    scope.launch {
-                        try {
-                            repo.deleteFeed(id.toLong())
-                            onDismissRequest()
-                        } catch (e: CancellationException) {
-                            throw e
-                        } catch (e: Exception) {
-                            saveErrorRes = R.string.rss_source_remove_failed
+            if (confirmRemove) {
+                RemoveFeedDialog(
+                    feedTitle = existingFeed?.title?.takeIf { it.isNotBlank() } ?: titleText.ifBlank { urlText },
+                    onConfirm = {
+                        confirmRemove = false
+                        scope.launch {
+                            try {
+                                repo.deleteFeed(id.toLong())
+                                onDismissRequest()
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (e: Exception) {
+                                saveErrorRes = R.string.rss_source_remove_failed
+                            }
                         }
-                    }
-                },
+                    },
+                    onDismiss = { confirmRemove = false },
+                )
+            }
+            TextButton(
+                onClick = { confirmRemove = true },
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Text("Remove subscription", color = MaterialTheme.colorScheme.error)

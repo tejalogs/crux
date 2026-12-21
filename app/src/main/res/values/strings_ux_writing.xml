@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Smart Reply: the primary button opens the composer with the draft as a new post, not a threaded reply. -->
+    <string name="smart_reply_write_as_new_post">Write as a new post</string>
+
+    <!-- Omni-Scribe: true for every path. Share adds the images, posting to a site saves them to the gallery, the composer gets text only. -->
+    <string name="omni_scribe_attach_carousel_desc_by_path">Adds the 4:5 slide images when you share, and saves them to your gallery when you post to a site. The composer gets the text only.</string>
+    <string name="omni_scribe_slides_kept_hint">Slides you edited stay as they are when the post text changes.</string>
+    <string name="omni_scribe_reset_slides">Reset slides</string>
+</resources>
