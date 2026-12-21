@@ -191,10 +191,19 @@ internal fun OmniScribeBottomSheet(
         }
 
     val editableSlides = remember { mutableStateListOf<CarouselSlide>() }
+    // Positions the user changed by hand. A new deck from the post text never overwrites these.
+    var editedSlideIndices by remember { mutableStateOf(emptySet<Int>()) }
 
     LaunchedEffect(initialCarouselDeck.slides) {
+        val merged =
+            mergeGeneratedSlides(
+                current = editableSlides.toList(),
+                generated = initialCarouselDeck.slides,
+                editedIndices = editedSlideIndices,
+            )
         editableSlides.clear()
-        editableSlides.addAll(initialCarouselDeck.slides)
+        editableSlides.addAll(merged.slides)
+        editedSlideIndices = merged.editedIndices
     }
 
     val activeDeck =
@@ -644,6 +653,17 @@ internal fun OmniScribeBottomSheet(
         InteractiveCarouselStudioWidget(
             deck = activeDeck,
             editableSlides = editableSlides,
+            hasEditedSlides = editedSlideIndices.isNotEmpty(),
+            onSlideEdited = { index -> editedSlideIndices = editedSlideIndices + index },
+            onResetSlides = {
+                haptic.perform(CruxHapticEvent.Confirm)
+                editedSlideIndices = emptySet()
+                slidesBeforeFixes = null
+                editableSlides.clear()
+                editableSlides.addAll(initialCarouselDeck.slides)
+                // Review the fresh deck again so its fixes can apply to untouched slides.
+                reviewRun++
+            },
             selectedTemplate = selectedCarouselTemplate,
             onTemplateSelect = { tmpl ->
                 selectedCarouselTemplate = tmpl
@@ -717,7 +737,7 @@ internal fun OmniScribeBottomSheet(
                         color = MaterialTheme.colorScheme.onSurface,
                     )
                     Text(
-                        text = stringResource(id = R.string.omni_scribe_attach_carousel_desc),
+                        text = stringResource(id = R.string.omni_scribe_attach_carousel_desc_by_path),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -890,23 +910,14 @@ internal fun OmniScribeBottomSheet(
                 }
 
 
-                // Open Standalone Composer with Rewritten Text + Rendered Carousel Slides Attached
+                // Open the standalone composer with the rewritten text. The composer route takes
+                // text only, so no slide images are rendered here.
                 FilledTonalButton(
                     onClick = {
                         if (isOpeningComposer) return@FilledTonalButton
                         haptic.perform(CruxHapticEvent.Confirm)
                         isOpeningComposer = true
                         scope.launch {
-                            val mediaUris =
-                                if (attachCarouselToPost) {
-                                    runCatching {
-                                        CarouselBitmapRenderer
-                                            .renderDeckToFileUris(context, activeDeck)
-                                            .map { it.toString() }
-                                    }.getOrDefault(emptyList())
-                                } else {
-                                    emptyList()
-                                }
                             isOpeningComposer = false
                             onBack()
                             navigate(
@@ -956,6 +967,9 @@ internal fun OmniScribeBottomSheet(
 private fun InteractiveCarouselStudioWidget(
     deck: CarouselDeck,
     editableSlides: SnapshotStateList<CarouselSlide>,
+    hasEditedSlides: Boolean,
+    onSlideEdited: (Int) -> Unit,
+    onResetSlides: () -> Unit,
     selectedTemplate: CarouselTemplate,
     onTemplateSelect: (CarouselTemplate) -> Unit,
     onSavePngs: () -> Unit,
@@ -1322,6 +1336,7 @@ private fun InteractiveCarouselStudioWidget(
                             value = currentSlide.headline,
                             onValueChange = { newHeadline ->
                                 editableSlides[currentIndex] = currentSlide.copy(headline = newHeadline)
+                                onSlideEdited(currentIndex)
                             },
                             label = { Text(stringResource(id = R.string.omni_scribe_slide_headline)) },
                             modifier = Modifier.fillMaxWidth(),
@@ -1334,6 +1349,7 @@ private fun InteractiveCarouselStudioWidget(
                             value = currentSlide.body,
                             onValueChange = { newBody ->
                                 editableSlides[currentIndex] = currentSlide.copy(body = newBody)
+                                onSlideEdited(currentIndex)
                             },
                             label = { Text(stringResource(id = R.string.omni_scribe_slide_body)) },
                             modifier =
@@ -1343,6 +1359,27 @@ private fun InteractiveCarouselStudioWidget(
                             shape = RoundedCornerShape(10.dp),
                             textStyle = MaterialTheme.typography.bodySmall,
                         )
+
+                        if (hasEditedSlides) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = stringResource(id = R.string.omni_scribe_slides_kept_hint),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                TextButton(
+                                    onClick = onResetSlides,
+                                    modifier = Modifier.heightIn(min = 48.dp),
+                                ) {
+                                    Text(text = stringResource(id = R.string.omni_scribe_reset_slides))
+                                }
+                            }
+                        }
                     }
                 }
             }

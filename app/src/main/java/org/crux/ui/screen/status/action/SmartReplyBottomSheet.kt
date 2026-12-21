@@ -74,8 +74,8 @@ import compose.icons.fontawesomeicons.Solid
 import compose.icons.fontawesomeicons.solid.Bolt
 import compose.icons.fontawesomeicons.solid.Copy
 import compose.icons.fontawesomeicons.solid.Lightbulb
+import compose.icons.fontawesomeicons.solid.PenToSquare
 import compose.icons.fontawesomeicons.solid.Question
-import compose.icons.fontawesomeicons.solid.Reply
 import compose.icons.fontawesomeicons.solid.ScaleBalanced
 import compose.icons.fontawesomeicons.solid.WandMagicSparkles
 import compose.icons.fontawesomeicons.solid.Xmark
@@ -950,14 +950,15 @@ internal fun SmartReplyBottomSheet(
                         ),
                 ) {
                     FAIcon(
-                        imageVector = FontAwesomeIcons.Solid.Reply,
+                        imageVector = FontAwesomeIcons.Solid.PenToSquare,
                         contentDescription = null,
                         modifier = Modifier.size(15.dp),
                         tint = MaterialTheme.colorScheme.onPrimary,
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = stringResource(id = R.string.smart_reply_reply_in_thread),
+                        // Opens the composer with the draft as a new post; it is not threaded as a reply.
+                        text = stringResource(id = R.string.smart_reply_write_as_new_post),
                         fontWeight = FontWeight.Bold,
                     )
                 }
