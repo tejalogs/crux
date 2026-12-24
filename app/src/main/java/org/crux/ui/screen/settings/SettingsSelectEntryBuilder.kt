@@ -131,7 +131,7 @@ internal fun EntryProviderScope<NavKey>.settingsSelectEntryBuilder(
                 navigate(Route.Settings.PrivacyTrafficLog)
             },
             toPrivacyTweaks = {
-                navigate(Route.Settings.PrivacyTweaks)
+                navigate(Route.Settings.PrivacyTweaks())
             },
             toPrivacyCheckup = {
                 navigate(Route.Settings.PrivacyCheckup)

@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.update
 private const val PREFS_NAME = "crux_web_privacy"
 private const val KEY_CLEAN_LINKS = "clean_outgoing_links"
 private const val KEY_OPEN_IN_READER = "open_links_in_reader_v2"
+private const val KEY_OPEN_IN_CRUX = "open_links_in_crux"
 private const val KEY_BLOCK_THIRD_PARTY_COOKIES = "block_third_party_cookies"
 private const val KEY_REMEMBER_TAB_POSITION = "remember_tab_position"
 private const val KEY_HIDE_ENGAGEMENT_COUNTS = "hide_engagement_counts"
@@ -30,8 +31,10 @@ internal const val KEY_WEB_PRIVACY_SCHEMA = "web_privacy_schema"
  * 2 (1.0.13): Reddit NSFW unblur became opt-in and Reddit/LinkedIn became tap-to-play.
  * 3 (1.0.16): X became tap-to-play so video-heavy timelines stay smooth while scrolling.
  * 4 (2.2.0): "Remove ads from X's data" became on by default, as in Brave.
+ * 5 (2.5.0): the calm defaults. Instagram's suggested posts and X's For you tab are hidden, and
+ *   videos wait for a tap on Instagram and Mastodon too (docs/CALM_RULES.md).
  */
-internal const val WEB_PRIVACY_SCHEMA_VERSION = 4
+internal const val WEB_PRIVACY_SCHEMA_VERSION = 5
 
 /**
  * What Crux does when the person taps a site's own bookmark or save button (X, Reddit). Crux only
@@ -80,8 +83,14 @@ private fun autoplayKey(site: LiveWebSite) = "block_autoplay_v2.${site.name}"
 
 private fun tweakKey(tweak: SiteTweak) = "tweak_v2.${tweak.name}"
 
+private fun hidingKey(site: LiveWebSite) = "hiding.${site.name}"
+
 /** Sites whose saved autoplay value is reset once by the schema 2 migration. */
 private val SCHEMA_2_AUTOPLAY_RESET = listOf(LiveWebSite.Reddit, LiveWebSite.LinkedIn)
+
+/** What the schema 5 migration puts back on its new default, once. */
+private val SCHEMA_5_TWEAK_RESET = listOf(SiteTweak.InstagramSuggested, SiteTweak.XHideForYou)
+private val SCHEMA_5_AUTOPLAY_RESET = listOf(LiveWebSite.Instagram, LiveWebSite.Mastodon)
 
 /**
  * Moves values saved under an older schema onto this release's defaults, once.
@@ -105,6 +114,10 @@ internal fun migrateWebPrivacyPrefs(prefs: SharedPreferences) {
         if (stored < 4) {
             // "Remove ads from X's data" became on by default (December 2026, as in Brave).
             remove(tweakKey(SiteTweak.XFilterAdData))
+        }
+        if (stored < 5) {
+            SCHEMA_5_TWEAK_RESET.forEach { remove(tweakKey(it)) }
+            SCHEMA_5_AUTOPLAY_RESET.forEach { remove(autoplayKey(it)) }
         }
         putInt(KEY_WEB_PRIVACY_SCHEMA, WEB_PRIVACY_SCHEMA_VERSION)
     }
@@ -153,6 +166,7 @@ internal class LiveWebPrivacyStore internal constructor(
                             .filter { prefs.getBoolean(tweakKey(it), it.defaultOn) }
                             .toSet(),
                     blockAutoplay = prefs.getBoolean(autoplayKey(site), defaults.blockAutoplay),
+                    hiding = prefs.getBoolean(hidingKey(site), defaults.hiding),
                 )
             }
         val defaults = WebPrivacySettings.Default
@@ -160,6 +174,7 @@ internal class LiveWebPrivacyStore internal constructor(
             sites = sites,
             cleanOutgoingLinks = prefs.getBoolean(KEY_CLEAN_LINKS, defaults.cleanOutgoingLinks),
             openLinksInReader = prefs.getBoolean(KEY_OPEN_IN_READER, defaults.openLinksInReader),
+            openLinksInCrux = prefs.getBoolean(KEY_OPEN_IN_CRUX, defaults.openLinksInCrux),
             blockThirdPartyCookies = prefs.getBoolean(KEY_BLOCK_THIRD_PARTY_COOKIES, defaults.blockThirdPartyCookies),
             rememberTabPosition = prefs.getBoolean(KEY_REMEMBER_TAB_POSITION, defaults.rememberTabPosition),
             hideEngagementCounts = prefs.getBoolean(KEY_HIDE_ENGAGEMENT_COUNTS, defaults.hideEngagementCounts),
@@ -176,10 +191,12 @@ internal class LiveWebPrivacyStore internal constructor(
                 val value = settings.site(site)
                 putString(protectionKey(site), value.protection.name)
                 putBoolean(autoplayKey(site), value.blockAutoplay)
+                putBoolean(hidingKey(site), value.hiding)
                 SiteTweak.forSite(site).forEach { putBoolean(tweakKey(it), value.isOn(it)) }
             }
             putBoolean(KEY_CLEAN_LINKS, settings.cleanOutgoingLinks)
             putBoolean(KEY_OPEN_IN_READER, settings.openLinksInReader)
+            putBoolean(KEY_OPEN_IN_CRUX, settings.openLinksInCrux)
             putBoolean(KEY_BLOCK_THIRD_PARTY_COOKIES, settings.blockThirdPartyCookies)
             putBoolean(KEY_REMEMBER_TAB_POSITION, settings.rememberTabPosition)
             putBoolean(KEY_HIDE_ENGAGEMENT_COUNTS, settings.hideEngagementCounts)

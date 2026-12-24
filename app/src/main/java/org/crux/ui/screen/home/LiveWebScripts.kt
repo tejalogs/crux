@@ -97,6 +97,9 @@ internal object EngineMarks {
     /** On html (Instagram): "1" on a Reel. */
     val reels: String = PageMarkers.attr("reels")
 
+    /** On a row of a re-used list that a switch hides: "1" folds it away, "2" only blanks it. */
+    val row: String = PageMarkers.attr("row")
+
     /** On a Reddit NSFW gate or overlay the NSFW tweak dismissed. */
     val nsfwDismissed: String = PageMarkers.attr("nsfw-dismissed")
 
@@ -142,6 +145,12 @@ internal data class TweakRule(
      */
     val buttonLabels: List<String> = emptyList(),
     val js: String = "",
+    /**
+     * For a list that re-uses its rows ([SiteScriptProfile.rowSelector]): a JavaScript expression over
+     * the row element `r`, true when this switch hides that row. It runs again whenever the row
+     * changes, and the row's mark comes off as soon as it is false, so a re-used row never stays hidden.
+     */
+    val rowTest: String = "",
     /** uBlock Origin scriptlet rules, written as inside `+js(...)`; see [scriptletScript]. */
     val scriptlets: List<String> = emptyList(),
 )
@@ -151,6 +160,12 @@ internal data class SiteScriptProfile(
     val postSelector: String,
     /** Wrapper hidden instead of the post itself, when the site lists posts inside cells. */
     val cellSelector: String? = null,
+    /**
+     * Rows of a list that puts another post into the same element as the person scrolls (X's new web
+     * client). Such a row is never hidden with inline styles or by label: only a switch's
+     * [TweakRule.rowTest] marks it, and the mark is checked again whenever the row changes.
+     */
+    val rowSelector: String = "",
     /** Nearest ancestors treated as one module when its heading matches. */
     val moduleSelector: String = "section,aside",
     /** Text inside these is never treated as a label, so a post's own words cannot hide it. */
@@ -1531,6 +1546,19 @@ internal val SiteTweak.rule: TweakRule
                 )
             }
 
+            SiteTweak.XPaidPartnerships -> {
+                X_PAID_PARTNERSHIP_RULE
+            }
+
+            SiteTweak.XVideoViewer -> {
+                X_VIDEO_VIEWER_RULE
+            }
+
+            // Start pages only (see startUrlForSession and the script that opens X on Following).
+            SiteTweak.XOpenOnFollowing, SiteTweak.InstagramOpenOnFollowing -> {
+                TweakRule()
+            }
+
             SiteTweak.XPromoReplies -> {
                 TweakRule(js = X_PROMO_REPLY_JS)
             }
@@ -2127,6 +2155,22 @@ private val ENGINE_JS =
       var pendingHides=new Set();
       // Blanked elements above the screen (see hideNow), removed once they are below it.
       var blankedAbove=new Set();
+      // What this page has shown and lost so far, as five numbers for the app: ads hidden (a), other
+      // things hidden (x), posts seen (p), swipes to a next video stopped (s), and whether everything
+      // left in the feed is hidden (e). Never an address or a word of the page.
+      var counts={a:0,x:0,p:0,s:0,e:0},sentStats='0,0,0,0,0',statsTimer=0;
+      var report=function(){
+        if(statsTimer)return;
+        statsTimer=nLater(function(){
+          statsTimer=0;
+          var m=[counts.a,counts.x,counts.p,counts.s,counts.e].join(',');
+          if(m===sentStats)return;
+          sentStats=m;
+          nPost(__BRIDGE_STATS__+':'+m);
+        },900);
+      };
+      var swipeStopped=function(){counts.s++;report();};
+      var setCaughtUp=function(on){var v=on?1:0;if(counts.e!==v){counts.e=v;report();}};
       // Whether each waiting element may be a whole post, for the safety check run again before it hides.
       var pendingAllow=new WeakMap();
       try{
@@ -2134,6 +2178,8 @@ private val ENGINE_JS =
       }catch(e){}
       // Each switch's stylesheet is kept apart, so a switch can be paused without the others.
       var baseCss=__CSS__,ruleCss=__RULECSS__,ruleSel=__RULESEL__,ruleIds=__RULEIDS__,ruleLenient=__RULELENIENT__;
+      // Per rule: 'a' for an ad switch, 'x' for any other, 'l' for a public list's rule.
+      var ruleKinds=__RULEKINDS__;
       // Shadow-root styles are held weakly, so a removed shadow tree is never kept alive by this list.
       var paused={},ruleFails={},shadowStyleRefs=[],lastGuard=0;
       __PROCEDURAL_JS__
@@ -2145,9 +2191,11 @@ private val ENGINE_JS =
       };
       var css=buildCss();
       var postSel=__POSTSEL__,cellSel=__CELLSEL__,moduleSel=__MODULESEL__,excludeSel=__EXCLUDESEL__;
+      // Rows of a list that re-uses its elements, and each switch's test for them: [rule, test].
+      var rowSel=__ROWSEL__,rowTests=__ROWTESTS__;
       var hideMetrics=__HIDEMETRICS__;
       var rx=function(s){return s?new RegExp(s,'i'):null};
-      var postLabels=rx(__POSTLABELS__),headingLabels=rx(__HEADINGLABELS__),tabLabels=rx(__TABLABELS__),prompts=rx(__PROMPTS__),buttons=rx(__BUTTONS__);
+      var postLabels=rx(__POSTLABELS__),adLabels=rx(__ADLABELS__),headingLabels=rx(__HEADINGLABELS__),tabLabels=rx(__TABLABELS__),prompts=rx(__PROMPTS__),buttons=rx(__BUTTONS__);
       var accountNotice=rx(__ACCOUNTNOTICE__);
       var styleEl=null;
       // The site's own code failed to load: it shipped new files and removed the ones this page
@@ -2231,6 +2279,7 @@ private val ENGINE_JS =
             var found;
             try{found=document.querySelectorAll(ruleSel[i][j])}catch(e){continue}
             if(overMatches(found,posts,structuralOnly||!!ruleLenient[i])||(ruleIds[i]<0&&unsafeListMatch(found))){pauseRule(i);break}
+            for(var f=0;f<found.length;f++)note(ruleKinds[i],found[f]);
           }
         }
       };
@@ -2667,6 +2716,12 @@ private val ENGINE_JS =
         });
       };
       var hide=function(e,allowPost){
+        if(rowSel&&e&&e.matches&&e.matches(rowSel))return false;
+        var ok=hideEl(e,allowPost);
+        if(ok)note(curKind,e);
+        return ok;
+      };
+      var hideEl=function(e,allowPost){
         if(!canHide(e,allowPost))return false;
         var hideVirtual=function(){
           try{
@@ -2703,6 +2758,104 @@ private val ENGINE_JS =
         }
         hideNow(e);
         return true;
+      };
+      // Counts one hidden thing once, however often a scan or a remounted copy comes by it again. A
+      // part of a post counts as its post. A list's rule counts as an ad when it hides a post.
+      var noted=new WeakSet(),notedKeys=new Set(),curKind='x';
+      var note=function(kind,e){
+        try{
+          if(!kind||!e||e.nodeType!==1)return;
+          var unit=(rowSel&&e.closest(rowSel))||(cellSel&&e.closest(cellSel))||(postSel&&(e.closest(postSel)||e.querySelector(postSel)))||null;
+          var el=unit||e;
+          if(kind==='l')kind=unit?'a':'x';
+          if(noted.has(el)&&!(rowSel&&el.matches(rowSel)))return;
+          noted.add(el);
+          var k=cellKey(el);
+          if(k){
+            k=kind+k;
+            if(notedKeys.has(k))return;
+            if(notedKeys.size>3000)notedKeys.clear();
+            notedKeys.add(k);
+          }else if(rowSel&&el.matches(rowSel))return;
+          counts[kind]++;
+          report();
+        }catch(x){}
+      };
+      // Marks the rows a switch hides in a list that re-uses its elements, and takes the mark off
+      // again as soon as the row holds something else. A row on screen that the person may be reading
+      // is only blanked; it folds away once it is below the screen.
+      var rowMark='${EngineMarks.row}';
+      var markRow=function(r,hits){
+        var hit=-1;
+        for(var t=0;t<rowTests.length&&hit<0;t++){
+          var ri=rowTests[t][0];
+          if(paused[ri])continue;
+          try{if(rowTests[t][1](r))hit=ri;}catch(e){ruleFail(ri);}
+        }
+        var now=r.getAttribute(rowMark);
+        if(hit<0){if(now!==null)r.removeAttribute(rowMark);return;}
+        if(hits)hits[hit]=(hits[hit]||0)+1;
+        note(ruleKinds[hit],r);
+        if(now==='1')return;
+        var want='1';
+        try{
+          if(touchedPath===(location.pathname||'')){
+            var b=r.getBoundingClientRect(),vh=window.innerHeight||document.documentElement.clientHeight||0;
+            if(b.height>4&&b.top<vh)want='2';
+          }
+        }catch(e){}
+        if(now!==want)r.setAttribute(rowMark,want);
+      };
+      var markRows=function(){
+        if(!rowSel||!rowTests.length)return;
+        var rows=document.querySelectorAll(rowSel),hits={};
+        for(var i=0;i<rows.length;i++)markRow(rows[i],hits);
+        for(var h in hits){
+          if(!ruleLenient[h]&&rows.length>=$RULE_GUARD_MIN_POSTS&&hits[h]*5>=rows.length*4){pauseRule(h);markRows();return;}
+        }
+      };
+      // The rows a batch of page changes touched, tested before they are drawn.
+      var markChanged=function(records){
+        if(!rowSel||!rowTests.length||!records)return;
+        var rows=new Set();
+        for(var i=0;i<records.length;i++){
+          var t=records[i].target,own=t&&t.nodeType===1&&t.closest?t.closest(rowSel):null;
+          if(own){rows.add(own);continue;}
+          var add=records[i].addedNodes;
+          for(var j=0;add&&j<add.length;j++){
+            var n=add[j];
+            if(!n||n.nodeType!==1)continue;
+            if(n.matches(rowSel))rows.add(n);
+            else if(n.firstElementChild)n.querySelectorAll(rowSel).forEach(function(r){rows.add(r);});
+          }
+        }
+        rows.forEach(function(r){markRow(r,null);});
+      };
+      // Feed posts that have been in the middle of the screen, each counted once. Not on one post's
+      // own page, in messages, in a full-screen video or while signing in.
+      var postEye=null,eyed=new WeakSet(),seenKeys=new Set();
+      var watchPosts=function(){
+        if(!window.IntersectionObserver)return;
+        if(!postEye){
+          postEye=new IntersectionObserver(function(entries){
+            for(var i=0;i<entries.length;i++){
+              var p=entries[i].target;
+              if(!entries[i].isIntersecting||hiddenEls.has(p)||entries[i].boundingClientRect.height<40)continue;
+              if(rowSel&&p.closest(rowSel+'['+rowMark+']'))continue;
+              // A re-used row keeps being watched, since the next post in it is another post.
+              if(!(rowSel&&p.closest(rowSel)))postEye.unobserve(p);
+              var k=cellKey(p);
+              if(k){
+                if(seenKeys.has(k))continue;
+                if(seenKeys.size>3000)seenKeys.clear();
+                seenKeys.add(k);
+              }
+              counts.p++;
+              report();
+            }
+          },{rootMargin:'-30% 0px -30% 0px',threshold:0});
+        }
+        uScanFeedCards().forEach(function(p){if(!eyed.has(p)){eyed.add(p);postEye.observe(p);}});
       };
       var clean=function(t){return (t||'').replace(/[\u200B-\u200D\uFEFF\u00A0]/g,' ').trim()};
       var bar=function(e){
@@ -2923,11 +3076,13 @@ private val ENGINE_JS =
         try{flushPending();}catch(e){}
         var auth=isAuthPage();
         var immersive=isImmersive()||auth;
+        try{markRows();}catch(e){}
+        curKind='x';
         try{
           var detailId=postDetailId();
           if(postLabels&&postSel&&!immersive&&detailId!==''){
             uScanFeedCards().forEach(function(p){
-              if(hiddenEls.has(p))return;
+              if(hiddenEls.has(p)||(rowSel&&p.closest(rowSel)))return;
               if(detailId&&isOpenedPost(p,detailId))return;
               var len=(p.textContent||'').length;
               var prevLen=scannedPosts.get(p);
@@ -2941,10 +3096,12 @@ private val ENGINE_JS =
                 var txt=clean(raw);
                 if(txt&&txt.length<=60&&postLabels.test(txt)&&!(excludeSel&&el.closest(excludeSel))&&!uInBodyOrMedia(el,p)){
                   var cell=(cellSel&&p.closest(cellSel))||virtualUnitOf(p)||p;
+                  curKind=adLabels&&adLabels.test(txt)?'a':'x';
                   if(hide(cell,true)){
                     hiddenEls.add(cell);
                     hiddenEls.add(p);
                   }
+                  curKind='x';
                   break;
                 }
               }
@@ -2997,14 +3154,16 @@ private val ENGINE_JS =
             scanPromptsInRoot(document,null);
             if(hasShadowDom)walkShadowRoots(document);
           }
-          if(typeof scanProc==='function'&&!immersive)scanProc();
+          if(typeof scanProc==='function'&&!immersive){curKind='l';scanProc();curKind='x';}
           if(buttons&&!auth)scanButtons();
           if(hideMetrics&&!auth&&!immersive)scanMetrics();
         }catch(e){}
         try{guardRules(immersive);}catch(e){}
     __JS__
+        curKind='x';
         // The hides queued by this scan: the ones off screen go now, in one read-then-write pass.
         try{flushPending();}catch(e){}
+        try{if(!immersive&&postDetailId()===null)watchPosts();}catch(e){}
       };
       var timer=0;
       // Scans wait until scrolling and typing pause, with a minimum gap so feeds scroll smoothly.
@@ -3050,6 +3209,7 @@ private val ENGINE_JS =
       };
       var schedule=function(records){
         if(records&&records.length){
+          try{markChanged(records);}catch(e){}
           for(var si=0;si<records.length&&!hasShadowDom;si++){
             var sa=records[si].addedNodes;
             for(var sj=0;sa&&sj<sa.length;sj++){
@@ -3202,7 +3362,8 @@ private fun hideRules(
 ): List<String> {
     val collapsed =
         "height:1px!important;min-height:1px!important;max-height:1px!important;padding:0!important;margin:0!important;border:0!important;overflow:hidden!important;opacity:0!important;pointer-events:none!important"
-    return if (site == LiveWebSite.X && profile.cellSelector != null && selector.startsWith(profile.cellSelector)) {
+    val inCell = profile.cellSelector?.split(',').orEmpty().any { selector.startsWith(it.trim()) }
+    return if (site == LiveWebSite.X && inCell) {
         listOf(
             "$selector{$collapsed}",
             "$selector > *{$collapsed}",
@@ -3226,7 +3387,23 @@ private fun jsArray(items: List<String>): String = items.joinToString(",", prefi
 private fun isolatedRuleJs(
     index: Int,
     js: String,
-): String = "if(!paused[$index]){try{\n$js\n}catch(e){ruleFail($index)}}"
+): String = "if(!paused[$index]){curKind=ruleKinds[$index];try{\n$js\n}catch(e){ruleFail($index)}}"
+
+/** How the engine counts what a switch hides: as an ad, or as one of the other things. */
+private val SiteTweak.countKind: String
+    get() = if (group == TweakGroup.Ads) "'a'" else "'x'"
+
+/** The marks a re-used row carries while a switch hides it (see [SiteScriptProfile.rowSelector]). */
+private fun rowMarkCss(rowSelector: String): List<String> {
+    val gone = "visibility:hidden!important;pointer-events:none!important"
+    val folded = "height:1px!important;min-height:0!important;max-height:1px!important;padding:0!important;margin:0!important;border:0!important;overflow:hidden!important"
+    return listOf(
+        "$rowSelector[${EngineMarks.row}]{$gone}",
+        "$rowSelector[${EngineMarks.row}] *{$gone}",
+        "$rowSelector[${EngineMarks.row}=\"1\"]{$folded}",
+        "$rowSelector[${EngineMarks.row}=\"1\"] > *{$folded}",
+    )
+}
 
 /** Sent by the engine when the page's own code files failed to load (the site shipped new code). */
 internal fun bridgeStaleCodeMessage(bridgeToken: String = ""): String = PageMarkers.bridgeMessage("stale-code", bridgeToken)
@@ -3237,7 +3414,8 @@ internal fun bridgeStaleCodeMessage(bridgeToken: String = ""): String = PageMark
  */
 internal fun siteCodeUrlPattern(site: LiveWebSite): String =
     when (site) {
-        LiveWebSite.X -> "^https://abs\\.twimg\\.com/responsive-web/"
+        // The older client and the one X has been moving people to since autumn 2026.
+        LiveWebSite.X -> "^https://abs\\.twimg\\.com/(responsive-web|x-web)/"
         LiveWebSite.Instagram -> "^https://static\\.cdninstagram\\.com/rsrc\\.php/"
         LiveWebSite.Reddit -> "^https://www\\.redditstatic\\.com/"
         LiveWebSite.LinkedIn -> "^https://static\\.licdn\\.com/"
@@ -3291,12 +3469,15 @@ internal fun buildSiteScript(
     val metricRules = if (hideEngagementCounts) calmMetricsCss(site) else emptyList()
     val baseRules = if (site == LiveWebSite.X && rules.isEmpty() && metricRules.isEmpty()) emptyList() else profile.baseRules
     val hideCss = { selector: String -> hideRules(site, profile, selector) }
-    val baseCss = (baseRules + metricRules.distinct().flatMap(hideCss)).joinToString(" ")
+    val rowTests = rules.mapIndexedNotNull { i, rule -> rule.rowTest.takeIf { it.isNotBlank() }?.let { "[$i,function(r){return !!($it)}]" } }
+    val rowCss = if (profile.rowSelector.isBlank() || rowTests.isEmpty()) emptyList() else rowMarkCss(profile.rowSelector)
+    val baseCss = (baseRules + rowCss + metricRules.distinct().flatMap(hideCss)).joinToString(" ")
     val ruleCss = rules.map { rule -> (rule.rawCss.distinct() + rule.css.distinct().flatMap(hideCss)).joinToString(" ") }
     // Community selectors get a slot each, so the guard can drop one bad rule without the rest.
     val communityCss = community.css.map { hideCss(it).joinToString(" ") }
     val css = (listOf(baseCss) + ruleCss + communityCss).joinToString(" ")
     val postLabels = rules.flatMap { it.postLabels }.distinct()
+    val adLabels = tweaks.zip(rules).filter { (tweak, _) -> tweak.group == TweakGroup.Ads }.flatMap { (_, rule) -> rule.postLabels }.distinct()
     val headingLabels = rules.flatMap { it.headingLabels }.distinct()
     val tabLabels = rules.flatMap { it.tabLabels }.distinct()
     val promptLabels = rules.flatMap { it.promptLabels }.distinct()
@@ -3319,6 +3500,7 @@ internal fun buildSiteScript(
             .replace("__INIT_JS__", profile.initJs)
             // The keep test runs only inside the upsell scan, so a page with no upsell labels never carries it.
             .replace("__KEEPUPSELL__", profile.upsellKeepJs.takeIf { buttonLabels.isNotEmpty() }?.ifBlank { null } ?: "false")
+            .replace("__ROWTESTS__", jsArray(rowTests))
             .replace("__JS__", js)
             .replace("__PROCEDURAL_JS__", if (community.procedural.isEmpty()) "" else PROCEDURAL_JS)
     val values =
@@ -3333,6 +3515,7 @@ internal fun buildSiteScript(
                         community.css.map { jsArray(listOf(escapeJs(it))) },
                 ),
             "__RULEIDS__" to jsArray(tweaks.map { it.ordinal.toString() } + community.css.map { "-1" }),
+            "__RULEKINDS__" to jsArray(tweaks.map { it.countKind } + community.css.map { "'l'" }),
             "__RULELENIENT__" to
                 jsArray(tweaks.map { if (it in RULE_GUARD_LENIENT) "1" else "0" } + community.css.map { "0" }),
             "__PROCEDURAL__" to proceduralJson(community.procedural),
@@ -3340,11 +3523,13 @@ internal fun buildSiteScript(
             "__HIDEMETRICS__" to if (hideEngagementCounts) "true" else "false",
             "__POSTSEL__" to escapeJs(profile.postSelector),
             "__CELLSEL__" to (profile.cellSelector?.let(::escapeJs) ?: "null"),
+            "__ROWSEL__" to escapeJs(profile.rowSelector),
             "__MODULESEL__" to escapeJs(profile.moduleSelector),
             "__EXCLUDESEL__" to escapeJs(profile.labelExcludeSelector),
             "__DETAILRX__" to escapeJs(profile.postDetailPattern),
             "__TABPATHRX__" to escapeJs(profile.tabPathPattern),
             "__POSTLABELS__" to escapeJs(labelPattern(postLabels)),
+            "__ADLABELS__" to escapeJs(labelPattern(adLabels)),
             "__HEADINGLABELS__" to escapeJs(labelPattern(headingLabels)),
             "__TABLABELS__" to escapeJs(labelPattern(tabLabels)),
             "__PROMPTS__" to escapeJs(labelPattern(promptLabels)),
@@ -3355,6 +3540,7 @@ internal fun buildSiteScript(
             "__BRIDGE_PTR_1__" to escapeJs(bridgePtrMessage(allow = true, bridgeToken = bridgeToken)),
             "__BRIDGE_NSFW_NOTE__" to escapeJs(bridgeRedditNsfwNoteMessage(bridgeToken)),
             "__BRIDGE_STALE__" to escapeJs(bridgeStaleCodeMessage(bridgeToken)),
+            "__BRIDGE_STATS__" to escapeJs(bridgeStatsPrefix(bridgeToken)),
             "__CODEHOSTRX__" to escapeJs(siteCodeUrlPattern(site)),
         )
     return ENGINE_PLACEHOLDER.replace(withCode) { match -> values[match.value] ?: match.value }.let(::stripLineComments)

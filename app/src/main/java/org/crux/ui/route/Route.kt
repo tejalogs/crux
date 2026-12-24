@@ -99,9 +99,18 @@ internal sealed interface Route : NavKey {
         @Serializable
         data object HardenedBrowser : Settings
 
-        /** Per-site protection level and focus tweaks for the live web tabs. */
+        /**
+         * What Crux hides on each site. [site] (a LiveWebSite name) opens the page on that site, for
+         * the ways in that start from one, such as its sheet or a settings search result.
+         */
         @Serializable
-        data object PrivacyTweaks : Settings
+        data class PrivacyTweaks(
+            val site: String? = null,
+        ) : Settings
+
+        /** Reels, feeds, pauses and time: everything Crux does to keep the sites calm, on one page. */
+        @Serializable
+        data object Calm : Settings
 
         @Serializable
         data object PrivacyCheckup : Settings
@@ -114,6 +123,12 @@ internal sealed interface Route : NavKey {
         @Serializable
         data object Advanced : Settings
     }
+
+    /** Crux's own browser with ad blocking, for links that leave a feed; an empty one without [url]. */
+    @Serializable
+    data class Browser(
+        val url: String? = null,
+    ) : Route
 
     /** A Crux platform's real site on its own page (X, Reddit, Mastodon). */
     @Serializable

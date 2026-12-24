@@ -18,7 +18,7 @@ class LiveWebInstagramTweaksTest {
         val title = Regex(labelPattern(IG_SUGGESTED_BLOCK_LABELS), RegexOption.IGNORE_CASE)
         listOf("Suggested for you", "Suggested reels", "Suggested Reels").forEach { assertTrue(it, title.containsMatchIn(it)) }
         assertFalse(title.containsMatchIn("Suggested for you based on your activity today"))
-        assertFalse("off by default, so the default script has none of it", script(SiteWebSettings.defaultsFor(LiveWebSite.Instagram).tweaks).contains("igSuggestSeen"))
+        assertTrue("on by default", script(SiteWebSettings.defaultsFor(LiveWebSite.Instagram).tweaks).contains("igSuggestSeen"))
     }
 
     @Test

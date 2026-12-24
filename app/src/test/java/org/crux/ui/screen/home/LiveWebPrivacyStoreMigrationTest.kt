@@ -82,11 +82,46 @@ class LiveWebPrivacyStoreMigrationTest {
         val upgraded = LiveWebPrivacyStore(prefs)
         assertTrue(upgraded.settings.value.site(LiveWebSite.X).isOn(SiteTweak.XFilterAdData))
         assertTrue("other choices stay", upgraded.settings.value.site(LiveWebSite.X).isOn(SiteTweak.XPromoReplies))
-        assertEquals(4, prefs.getInt(KEY_WEB_PRIVACY_SCHEMA, 0))
+        assertEquals(WEB_PRIVACY_SCHEMA_VERSION, prefs.getInt(KEY_WEB_PRIVACY_SCHEMA, 0))
 
         // Turned off after the upgrade: stays off.
         prefs.edit().putBoolean("tweak_v2.${SiteTweak.XFilterAdData.name}", false).commit()
         assertFalse(LiveWebPrivacyStore(prefs).settings.value.site(LiveWebSite.X).isOn(SiteTweak.XFilterAdData))
+    }
+
+    @Test
+    fun schema4UpgradeBringsTheCalmDefaultsOnceAndKeepsLaterChoices() {
+        // What 2.4 saved after any change: everything, with its own defaults.
+        writeAs1012 {
+            putInt(KEY_WEB_PRIVACY_SCHEMA, 4)
+            putBoolean("tweak_v2.${SiteTweak.InstagramSuggested.name}", false)
+            putBoolean("tweak_v2.${SiteTweak.XHideForYou.name}", false)
+            putBoolean("tweak_v2.${SiteTweak.InstagramReels.name}", false)
+            putBoolean("block_autoplay_v2.${LiveWebSite.Instagram.name}", false)
+            putBoolean("block_autoplay_v2.${LiveWebSite.X.name}", false)
+        }
+
+        val upgraded = LiveWebPrivacyStore(prefs)
+        val settings = upgraded.settings.value
+        assertTrue(settings.site(LiveWebSite.Instagram).isOn(SiteTweak.InstagramSuggested))
+        assertTrue(settings.site(LiveWebSite.X).isOn(SiteTweak.XHideForYou))
+        assertTrue(settings.site(LiveWebSite.Instagram).blockAutoplay)
+        assertFalse("Reels were switched off by the person", settings.site(LiveWebSite.Instagram).isOn(SiteTweak.InstagramReels))
+        assertFalse("X video was switched on by the person", settings.site(LiveWebSite.X).blockAutoplay)
+
+        upgraded.update { it.updateSite(LiveWebSite.X) { x -> x.withTweak(SiteTweak.XHideForYou, false) } }
+        assertFalse(LiveWebPrivacyStore(prefs).settings.value.site(LiveWebSite.X).isOn(SiteTweak.XHideForYou))
+    }
+
+    @Test
+    fun theWholeSiteSwitchAndWhereLinksOpenAreSaved() {
+        LiveWebPrivacyStore(prefs).update { settings ->
+            settings.copy(openLinksInCrux = false).updateSite(LiveWebSite.X) { it.withHiding(false) }
+        }
+        val reopened = LiveWebPrivacyStore(prefs).settings.value
+        assertFalse(reopened.openLinksInCrux)
+        assertFalse(reopened.site(LiveWebSite.X).hiding)
+        assertTrue(reopened.site(LiveWebSite.Reddit).hiding)
     }
 
     @Test

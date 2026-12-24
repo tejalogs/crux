@@ -11,6 +11,7 @@ import org.crux.data.repository.SettingsRepository
 import org.crux.di.koinInject
 import org.crux.rss.RssRepository
 import org.crux.ui.screen.home.LiveWebPrivacyStore
+import org.crux.ui.screen.home.calm.CalmSettingsStore
 
 public class ImportDataPresenter(
     private val json: String,
@@ -49,6 +50,10 @@ public class ImportDataPresenter(
                 }
                 payload.webPrivacy?.let { backup ->
                     LiveWebPrivacyStore.get(context).update { it.mergedWith(backup) }
+                }
+                payload.calm?.let { backup ->
+                    // What this phone has already been told stays told, whatever the file says.
+                    CalmSettingsStore.get(context).update { backup.copy(introSeen = it.introSeen) }
                 }
                 payload.opmlXml?.takeIf { it.isNotBlank() }?.let { opml ->
                     RssRepository.get(context).importOpml(opml)

@@ -5,6 +5,7 @@ import android.content.SharedPreferences
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import org.crux.ui.screen.home.calm.DayLog
 import java.net.URI
 
 private const val COUNTERS_PREFS = "crux_web_privacy_counters"
@@ -20,6 +21,7 @@ private fun blockedBySiteKey(site: LiveWebSite): String = "blocked_requests.${si
  */
 internal class LiveWebPrivacyCounters private constructor(
     private val prefs: SharedPreferences,
+    private val dayLog: DayLog,
 ) {
     private val blocked = MutableStateFlow(prefs.getLong(KEY_BLOCKED_REQUESTS, 0L))
     private val blockedPerSite =
@@ -43,6 +45,7 @@ internal class LiveWebPrivacyCounters private constructor(
             val siteNext = (current[site] ?: 0L) + 1L
             blockedPerSite.value = current + (site to siteNext)
             editor.putLong(blockedBySiteKey(site), siteNext)
+            dayLog.add(site) { it.copy(requestsStopped = it.requestsStopped + 1) }
         }
         editor.apply()
     }
@@ -67,6 +70,7 @@ internal class LiveWebPrivacyCounters private constructor(
             instance ?: synchronized(this) {
                 instance ?: LiveWebPrivacyCounters(
                     context.applicationContext.getSharedPreferences(COUNTERS_PREFS, Context.MODE_PRIVATE),
+                    DayLog.get(context),
                 ).also { instance = it }
             }
     }

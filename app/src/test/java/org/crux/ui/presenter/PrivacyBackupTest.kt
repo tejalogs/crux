@@ -10,6 +10,7 @@ import org.crux.data.privacy.PrivacySettings
 import org.crux.ui.screen.home.LiveWebSite
 import org.crux.ui.screen.home.ProtectionLevel
 import org.crux.ui.screen.home.SiteTweak
+import org.crux.ui.screen.home.WEB_PRIVACY_SCHEMA_VERSION
 import org.crux.ui.screen.home.WebPrivacySettings
 
 class PrivacyBackupTest {
@@ -63,9 +64,43 @@ class PrivacyBackupTest {
 
         // Written now: the schema is in the file, so a chosen off is kept.
         val json = JSON.encodeToString(WebPrivacyBackup.serializer(), old)
-        assertTrue(json.contains("\"schema\":4"))
+        assertTrue(json.contains("\"schema\":$WEB_PRIVACY_SCHEMA_VERSION"))
         val now = JSON.decodeFromString(WebPrivacyBackup.serializer(), json)
         assertFalse(WebPrivacySettings.Default.mergedWith(now).site(LiveWebSite.X).isOn(SiteTweak.XFilterAdData))
+    }
+
+    @Test
+    fun aBackupFromBeforeTheCalmDefaultsDoesNotUndoThem() {
+        // 2.4 wrote these three because they were the defaults then, not because anyone chose them.
+        val old =
+            WebPrivacySettings.Default
+                .updateSite(LiveWebSite.Instagram) { it.withTweak(SiteTweak.InstagramSuggested, false).withBlockAutoplay(false) }
+                .updateSite(LiveWebSite.X) { it.withTweak(SiteTweak.XHideForYou, false).withBlockAutoplay(false) }
+                .toBackup()
+        val from24 = WebPrivacySettings.Default.mergedWith(old.copy(schema = 4))
+        assertTrue(from24.site(LiveWebSite.Instagram).isOn(SiteTweak.InstagramSuggested))
+        assertTrue(from24.site(LiveWebSite.Instagram).blockAutoplay)
+        assertTrue(from24.site(LiveWebSite.X).isOn(SiteTweak.XHideForYou))
+        assertFalse(from24.site(LiveWebSite.X).blockAutoplay, "X already waited for a tap in 2.4, so that off was chosen")
+
+        val now = WebPrivacySettings.Default.mergedWith(old)
+        assertFalse(now.site(LiveWebSite.Instagram).isOn(SiteTweak.InstagramSuggested))
+        assertFalse(now.site(LiveWebSite.Instagram).blockAutoplay)
+    }
+
+    @Test
+    fun theWholeSiteSwitchAndWhereLinksOpenComeBackFromABackup() {
+        val chosen =
+            WebPrivacySettings.Default
+                .copy(openLinksInCrux = false)
+                .updateSite(LiveWebSite.Reddit) { it.withHiding(false) }
+        val restored = WebPrivacySettings.Default.mergedWith(chosen.toBackup())
+        assertFalse(restored.openLinksInCrux)
+        assertFalse(restored.site(LiveWebSite.Reddit).hiding)
+        // A file from before 2.5 says neither, so what this phone has stays.
+        val silent = chosen.mergedWith(WebPrivacyBackup(sites = mapOf(LiveWebSite.Reddit.name to SiteWebBackup())))
+        assertFalse(silent.openLinksInCrux)
+        assertFalse(silent.site(LiveWebSite.Reddit).hiding)
     }
 
     @Test

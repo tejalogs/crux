@@ -28,7 +28,7 @@ internal enum class SiteTweak(
     InstagramAds(LiveWebSite.Instagram),
     InstagramStoryReelAdData(LiveWebSite.Instagram),
     InstagramFeedAdData(LiveWebSite.Instagram),
-    InstagramSuggested(LiveWebSite.Instagram, defaultOn = false),
+    InstagramSuggested(LiveWebSite.Instagram),
     InstagramAppPrompts(LiveWebSite.Instagram),
     InstagramReels(LiveWebSite.Instagram),
     InstagramExplore(LiveWebSite.Instagram),
@@ -41,7 +41,7 @@ internal enum class SiteTweak(
     XPremiumGrok(LiveWebSite.X),
     XSpaces(LiveWebSite.X),
     XAppPrompts(LiveWebSite.X),
-    XHideForYou(LiveWebSite.X, defaultOn = false),
+    XHideForYou(LiveWebSite.X),
 
     LinkedInPromoted(LiveWebSite.LinkedIn),
     LinkedInSuggested(LiveWebSite.LinkedIn, defaultOn = false),
@@ -73,6 +73,13 @@ internal enum class SiteTweak(
     XFilterAdData(LiveWebSite.X),
     // Opt-in: replies from ordinary accounts that pitch something. They carry no ad label.
     XPromoReplies(LiveWebSite.X, defaultOn = false),
+    // X's own "Paid partnership" mark on ordinary posts. The ads X places are the two switches above.
+    XPaidPartnerships(LiveWebSite.X),
+    // The full-screen video viewer stays on the video that was opened instead of swiping on to the next.
+    XVideoViewer(LiveWebSite.X),
+    // Start pages: posts from the accounts the person follows, newest first, instead of the ranked feed.
+    XOpenOnFollowing(LiveWebSite.X),
+    InstagramOpenOnFollowing(LiveWebSite.Instagram),
     ;
 
     companion object {
@@ -86,8 +93,12 @@ internal data class SiteWebSettings(
     val tweaks: Set<SiteTweak>,
     /** True keeps WebView's own rule that media only plays after a tap. */
     val blockAutoplay: Boolean,
+    /** The site's one big switch. Off shows the site as it is, and every other choice is kept for later. */
+    val hiding: Boolean = true,
 ) {
     fun isOn(tweak: SiteTweak): Boolean = tweak in tweaks
+
+    fun withHiding(on: Boolean): SiteWebSettings = copy(hiding = on)
 
     fun withProtection(level: ProtectionLevel): SiteWebSettings = copy(protection = level)
 
@@ -99,17 +110,13 @@ internal data class SiteWebSettings(
     fun withBlockAutoplay(on: Boolean): SiteWebSettings = copy(blockAutoplay = on)
 
     companion object {
-        /**
-         * Sites whose feed videos wait for a tap by default, so scrolling stays calm and light on
-         * data. Only the default: a value the person saved for a site is read first and wins.
-         */
-        private val TAP_TO_PLAY_BY_DEFAULT = setOf(LiveWebSite.X, LiveWebSite.Reddit, LiveWebSite.LinkedIn)
-
         fun defaultsFor(site: LiveWebSite): SiteWebSettings =
             SiteWebSettings(
                 protection = site.defaultProtection,
                 tweaks = SiteTweak.forSite(site).filter { it.defaultOn }.toSet(),
-                blockAutoplay = site in TAP_TO_PLAY_BY_DEFAULT,
+                // Feed videos wait for a tap on every site, so scrolling stays calm and light on data.
+                // Only the default: a value the person saved for a site is read first and wins.
+                blockAutoplay = true,
             )
     }
 }
@@ -121,6 +128,8 @@ internal data class WebPrivacySettings(
     val cleanOutgoingLinks: Boolean = true,
     /** Open shared article links inside Crux's built-in reader instead of an external browser. */
     val openLinksInReader: Boolean = false,
+    /** Open links that leave a site in Crux's own browser, which blocks ads, instead of the phone's. */
+    val openLinksInCrux: Boolean = true,
     /** Refuses third-party cookies inside site WebViews. */
     val blockThirdPartyCookies: Boolean = false,
     /** Remembers each tab's last same-site URL and vertical scroll offset across process death. */
@@ -147,17 +156,23 @@ internal data class WebPrivacySettings(
         site: LiveWebSite,
         rulesOverlay: SiteRulesOverlay = SiteRulesStore.overlay.value,
         communityRules: CommunityRules = CommunityRulesStore.rules.value[site] ?: CommunityRules.Empty,
+        shown: ShownForNow? = ShowForNow.on(site),
     ): LiveWebConfig {
         val settings = site(site)
+        // The whole-site switch and "Show everything" both show the site as it is: no rules, no lists
+        // and no blocked requests. The person's own switches stay saved and come back afterwards.
+        val hiding = settings.hiding && (shown == null || shown.tweaks != null)
+        val tweaks = if (hiding) settings.tweaks - shown?.tweaks.orEmpty() else emptySet()
         return LiveWebConfig(
             rulesOverlay = rulesOverlay,
             // Turning every switch off for a site turns the public lists off there too.
-            communityRules = if (settings.tweaks.isEmpty()) CommunityRules.Empty else communityRules,
-            protection = settings.protection,
-            tweaks = settings.tweaks,
+            communityRules = if (tweaks.isEmpty()) CommunityRules.Empty else communityRules,
+            protection = if (hiding) settings.protection else ProtectionLevel.Standard,
+            tweaks = tweaks,
             blockAutoplay = settings.blockAutoplay,
             cleanLinks = cleanOutgoingLinks,
             openInReader = openLinksInReader,
+            openInCrux = openLinksInCrux,
             blockThirdPartyCookies = blockThirdPartyCookies,
             rememberTabPosition = rememberTabPosition,
             hideEngagementCounts = hideEngagementCounts,
@@ -182,6 +197,8 @@ internal data class LiveWebConfig(
     val blockAutoplay: Boolean,
     val cleanLinks: Boolean,
     val openInReader: Boolean = false,
+    /** Links that leave the site open in Crux's own browser. */
+    val openInCrux: Boolean = false,
     val blockThirdPartyCookies: Boolean = false,
     val rememberTabPosition: Boolean = true,
     val hideEngagementCounts: Boolean = false,

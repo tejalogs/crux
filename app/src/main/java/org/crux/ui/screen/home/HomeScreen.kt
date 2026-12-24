@@ -469,7 +469,7 @@ internal fun HomeScreen(afterInit: () -> Unit) {
                         item(
                             selected = currentRoute is Route.Settings.PrivacyTweaks,
                             onClick = {
-                                state.navigate(Route.Settings.PrivacyTweaks)
+                                state.navigate(Route.Settings.PrivacyTweaks())
                             },
                             icon = {
                                 FAIcon(
@@ -597,7 +597,7 @@ private fun presenter(uriHandler: UriHandler) =
                                     Route.Rss.Sources,
                                     Route.ReadingList,
                                     Route.Settings.Accounts,
-                                    Route.Settings.PrivacyTweaks,
+                                    Route.Settings.PrivacyTweaks(),
                                 ),
                             )
                             // Opened from the side panel without a URL; links with a URL still push.

@@ -33,6 +33,8 @@ internal data class SiteWebBackup(
     val offTweaks: List<String> = emptyList(),
     /** Null when the file does not say, so the local value is kept. */
     val blockAutoplay: Boolean? = null,
+    /** The site's one big switch; null in backups from before 2.5, so the local value is kept. */
+    val hiding: Boolean? = null,
 )
 
 /** Backup form of [WebPrivacySettings]. */
@@ -41,6 +43,7 @@ internal data class WebPrivacyBackup(
     val sites: Map<String, SiteWebBackup> = emptyMap(),
     val cleanOutgoingLinks: Boolean = WebPrivacySettings.Default.cleanOutgoingLinks,
     val openLinksInReader: Boolean? = null,
+    val openLinksInCrux: Boolean? = null,
     val blockThirdPartyCookies: Boolean = WebPrivacySettings.Default.blockThirdPartyCookies,
     val rememberTabPosition: Boolean? = null,
     val hideEngagementCounts: Boolean? = null,
@@ -59,7 +62,11 @@ internal data class WebPrivacyBackup(
 )
 
 /** Switches whose default became "on", with the schema that changed it: an older "off" was only the default. */
-private val TWEAKS_TURNED_ON_BY_SCHEMA = mapOf(SiteTweak.XFilterAdData to 4)
+private val TWEAKS_TURNED_ON_BY_SCHEMA =
+    mapOf(SiteTweak.XFilterAdData to 4, SiteTweak.InstagramSuggested to 5, SiteTweak.XHideForYou to 5)
+
+/** The same for "videos wait for a tap", per site. */
+private val TAP_TO_PLAY_BY_SCHEMA = mapOf(LiveWebSite.Instagram to 5, LiveWebSite.Mastodon to 5)
 
 internal fun PrivacySettings.toBackup(): PrivacyBackup =
     PrivacyBackup(
@@ -99,10 +106,12 @@ internal fun WebPrivacySettings.toBackup(): WebPrivacyBackup =
                         tweaks = value.tweaks.map { it.name }.sorted(),
                         offTweaks = SiteTweak.forSite(site).filter { it !in value.tweaks }.map { it.name }.sorted(),
                         blockAutoplay = value.blockAutoplay,
+                        hiding = value.hiding,
                     )
             },
         cleanOutgoingLinks = cleanOutgoingLinks,
         openLinksInReader = openLinksInReader,
+        openLinksInCrux = openLinksInCrux,
         blockThirdPartyCookies = blockThirdPartyCookies,
         rememberTabPosition = rememberTabPosition,
         hideEngagementCounts = hideEngagementCounts,
@@ -127,18 +136,22 @@ internal fun WebPrivacySettings.mergedWith(backup: WebPrivacyBackup): WebPrivacy
         val on = saved.tweaks.mapNotNull { allowed[it] }.toSet()
         val oldDefaults = TWEAKS_TURNED_ON_BY_SCHEMA.filterValues { (backup.schema ?: 0) < it }.keys
         val off = saved.offTweaks.mapNotNull { allowed[it] }.toSet() - on - oldDefaults
+        // An older "videos may play by themselves" was only the default of its time.
+        val oldAutoplay = saved.blockAutoplay == false && (backup.schema ?: 0) < (TAP_TO_PLAY_BY_SCHEMA[site] ?: 0)
         next =
             next.updateSite(site) { local: SiteWebSettings ->
                 local.copy(
                     protection = if (level == ProtectionLevel.Strict) ProtectionLevel.Strict else local.protection,
                     tweaks = mergeTweaks(local.tweaks, on, off, allowed.values, knowsOff = saved.offTweaks.isNotEmpty()),
-                    blockAutoplay = saved.blockAutoplay ?: local.blockAutoplay,
+                    blockAutoplay = saved.blockAutoplay?.takeUnless { oldAutoplay } ?: local.blockAutoplay,
+                    hiding = saved.hiding ?: local.hiding,
                 )
             }
     }
     return next.copy(
         cleanOutgoingLinks = next.cleanOutgoingLinks || backup.cleanOutgoingLinks,
         openLinksInReader = backup.openLinksInReader ?: next.openLinksInReader,
+        openLinksInCrux = backup.openLinksInCrux ?: next.openLinksInCrux,
         blockThirdPartyCookies = next.blockThirdPartyCookies || backup.blockThirdPartyCookies,
         rememberTabPosition = backup.rememberTabPosition ?: next.rememberTabPosition,
         hideEngagementCounts = backup.hideEngagementCounts ?: next.hideEngagementCounts,

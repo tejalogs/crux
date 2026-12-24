@@ -32,9 +32,7 @@ class LiveWebTweaksTest {
         val off = SiteTweak.entries.filterNot { it in SiteWebSettings.defaultsFor(it.site).tweaks }.toSet()
         assertEquals(
             setOf(
-                SiteTweak.InstagramSuggested,
                 SiteTweak.InstagramStories,
-                SiteTweak.XHideForYou,
                 SiteTweak.LinkedInSuggested,
                 SiteTweak.RedditUnblurNsfw,
                 SiteTweak.XHideVideos,
@@ -46,12 +44,38 @@ class LiveWebTweaksTest {
     }
 
     @Test
-    fun everySiteHasTweaksAndOnlyXRedditAndLinkedInBlockAutoplayByDefault() {
-        val autoplayBlocked = setOf(LiveWebSite.X, LiveWebSite.Reddit, LiveWebSite.LinkedIn)
+    fun everySiteHasTweaksAndWaitsForATapBeforeVideoPlays() {
         LiveWebSite.entries.forEach { site ->
             assertTrue("$site has no tweaks", SiteTweak.forSite(site).isNotEmpty())
-            assertEquals("$site blockAutoplay default", site in autoplayBlocked, SiteWebSettings.defaultsFor(site).blockAutoplay)
+            assertTrue("$site plays video by itself", SiteWebSettings.defaultsFor(site).blockAutoplay)
+            assertTrue("$site is not hidden for", SiteWebSettings.defaultsFor(site).hiding)
         }
+    }
+
+    @Test
+    fun theWholeSiteSwitchShowsTheSiteAsItIsAndKeepsEveryChoice() {
+        val rules = CommunityRules(css = listOf(".ad"))
+        val chosen = WebPrivacySettings.Default.updateSite(LiveWebSite.Reddit) { it.withTweak(SiteTweak.RedditAi, false) }
+        val off = chosen.updateSite(LiveWebSite.Reddit) { it.withHiding(false) }
+        val config = off.configFor(LiveWebSite.Reddit, SiteRulesOverlay.Empty, rules)
+        assertTrue(config.tweaks.isEmpty())
+        assertTrue(config.communityRules.isEmpty)
+        assertEquals("nothing is blocked either", ProtectionLevel.Standard, config.protection)
+        assertTrue("video still waits for a tap", config.blockAutoplay)
+        assertEquals(chosen, off.updateSite(LiveWebSite.Reddit) { it.withHiding(true) })
+    }
+
+    @Test
+    fun showForNowRestsOneSwitchOrTheWholeSite() {
+        val rules = CommunityRules(css = listOf(".ad"))
+        fun config(shown: ShownForNow?) = WebPrivacySettings.Default.configFor(LiveWebSite.Instagram, SiteRulesOverlay.Empty, rules, shown)
+        val usual = config(null)
+        val reels = config(ShownForNow(untilMs = 1, tweaks = setOf(SiteTweak.InstagramReels)))
+        assertEquals(usual.tweaks - SiteTweak.InstagramReels, reels.tweaks)
+        assertEquals("the ad lists stay on while Reels are shown", rules, reels.communityRules)
+        val everything = config(ShownForNow(untilMs = 1))
+        assertTrue(everything.tweaks.isEmpty())
+        assertTrue(everything.communityRules.isEmpty)
     }
 
     @Test
@@ -98,8 +122,7 @@ class LiveWebTweaksTest {
         assertTrue(igAll.contains("Sponsored"))
         assertTrue(igAll.contains("Suggested for you"))
         assertTrue(igAll.contains("play.google.com"))
-        // Default Instagram script keeps Suggested posts off to avoid hiding feed content during scroll.
-        assertFalse(all.contains("Suggested for you"))
+        assertTrue("suggested posts are hidden by default", all.contains("Suggested for you"))
 
         val noReels = script(LiveWebSite.Instagram, SiteWebSettings.defaultsFor(LiveWebSite.Instagram).tweaks - SiteTweak.InstagramReels)
         assertFalse(noReels.contains("/reels/"))
@@ -123,12 +146,12 @@ class LiveWebTweaksTest {
         assertTrue(all.contains("data-testid=\\\"trend\\\""))
         assertTrue(all.contains("Grok"))
         assertTrue(all.contains("premium_sign_up"))
-        assertFalse("For you tab is off by default", all.contains("For you"))
+        assertTrue("the For you tab is hidden by default", all.contains("For you"))
         assertFalse("BottomBar must not be hidden so X login works", all.contains("data-testid=\\\"BottomBar\\\""))
         assertFalse("Don't miss what's happening must not be in prompts to avoid hiding login bar", all.contains("Don['’]t miss what['’]s happening"))
 
-        val withForYou = script(LiveWebSite.X, SiteWebSettings.defaultsFor(LiveWebSite.X).tweaks + SiteTweak.XHideForYou)
-        assertTrue(withForYou.contains("For you"))
+        val withoutHideForYou = script(LiveWebSite.X, SiteWebSettings.defaultsFor(LiveWebSite.X).tweaks - SiteTweak.XHideForYou)
+        assertFalse(withoutHideForYou.contains("For you"))
 
         val noGrok = script(LiveWebSite.X, SiteWebSettings.defaultsFor(LiveWebSite.X).tweaks - SiteTweak.XPremiumGrok)
         assertFalse(noGrok.contains("Grok"))

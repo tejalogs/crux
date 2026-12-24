@@ -45,8 +45,8 @@ internal fun siteRequestResponse(
 
 /**
  * Reads the current protection level for service-worker requests, which outlive any one page.
- * The config is rebuilt only when the stored settings object changes, so a request costs one
- * reference compare.
+ * The config is rebuilt only when the stored settings, or what is shown for now, change, so a
+ * request costs two reference compares.
  */
 private class LiveConfigReader(
     context: Context,
@@ -54,16 +54,19 @@ private class LiveConfigReader(
     private val store = LiveWebPrivacyStore.get(context)
 
     @Volatile
-    private var cached: Pair<WebPrivacySettings, Map<LiveWebSite, LiveWebConfig>>? = null
+    private var cached: Triple<WebPrivacySettings, Map<LiveWebSite, ShownForNow>, Map<LiveWebSite, LiveWebConfig>>? = null
 
     fun configFor(site: LiveWebSite): LiveWebConfig {
         val settings = store.settings.value
+        val shown = ShowForNow.state.value
         val current = cached
         val configs =
-            if (current != null && current.first === settings) {
-                current.second
+            if (current != null && current.first === settings && current.second === shown) {
+                current.third
             } else {
-                LiveWebSite.entries.associateWith { settings.configFor(it) }.also { cached = settings to it }
+                LiveWebSite.entries
+                    .associateWith { settings.configFor(it, shown = shown[it]) }
+                    .also { cached = Triple(settings, shown, it) }
             }
         return configs.getValue(site)
     }

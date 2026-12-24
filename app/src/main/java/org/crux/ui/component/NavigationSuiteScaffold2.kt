@@ -85,6 +85,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -210,6 +211,12 @@ class BottomBarAccessory {
 
     // Set by the visible live web tab to save the post currently in view into a Universal Bookmark Folder.
     var bookmarkPost: (() -> Unit)? by mutableStateOf(null)
+
+    // Set by the visible live web tab: opens its sheet with what Crux hid there and the site's switches.
+    var openSiteSheet: (() -> Unit)? by mutableStateOf(null)
+
+    // Ads Crux removed or hid on the visible page so far, shown small on the dock's shield.
+    var siteAdCount: Int by mutableIntStateOf(0)
 }
 
 val LocalBottomBarAccessory = androidx.compose.runtime.staticCompositionLocalOf<BottomBarAccessory?> { null }

@@ -157,7 +157,7 @@ internal fun buildSettingsSearchIndex(
         add(entry("clean_links_web", R.string.settings_privacy_clean_links_web, listOf(pr, cleanLinks), Route.Settings.Privacy, "clean outgoing links", "utm", "redirects"))
         add(entry("third_party_cookies", R.string.web_tweaks_block_third_party_cookies, listOf(pr, webProtection), Route.Settings.Privacy, "cookies", "tracking"))
         add(entry("gpc", R.string.web_tweaks_gpc, listOf(pr, webProtection), Route.Settings.Privacy, "do not track", "opt out"))
-        add(entry("site_tweaks", R.string.web_tweaks_title, listOf(pr, webProtection), Route.Settings.PrivacyTweaks, "strict", "ads", "reels", "focus", "autoplay", "protection"))
+        add(entry("site_tweaks", R.string.web_tweaks_title, listOf(pr, webProtection), Route.Settings.PrivacyTweaks(), "strict", "ads", "reels", "focus", "autoplay", "protection"))
         add(entry("privacy_checkup", R.string.privacy_checkup_title, listOf(pr), Route.Settings.PrivacyCheckup, "ad settings", "data"))
         add(entry("record_requests", R.string.settings_privacy_traffic_log, listOf(pr, trafficLog), Route.Settings.Privacy, "logging", "network"))
         add(entry("traffic_log", R.string.settings_privacy_traffic_log_title, listOf(pr, trafficLog), Route.Settings.PrivacyTrafficLog, "requests", "hosts"))

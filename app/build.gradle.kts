@@ -104,6 +104,13 @@ android {
         }
     }
 
+    testOptions {
+        unitTests {
+            // Screens are drawn on the JVM with the app's real strings and icons (see ui/picture).
+            isIncludeAndroidResources = true
+        }
+    }
+
     // Reproducible, F-Droid friendly: no signing-block dependency metadata.
     dependenciesInfo {
         includeInApk = false
@@ -157,6 +164,8 @@ dependencies {
     testImplementation(kotlin("test-junit"))
     testImplementation(libs.robolectric)
     testImplementation(libs.kotlinx.coroutines.test)
+    testImplementation(platform(libs.compose.bom))
+    testImplementation(libs.ui.test.junit4)
     androidTestImplementation(libs.androidx.test.ext.junit)
     androidTestImplementation(libs.espresso.core)
     androidTestImplementation(platform(libs.compose.bom))

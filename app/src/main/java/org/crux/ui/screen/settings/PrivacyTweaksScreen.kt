@@ -66,66 +66,12 @@ import org.crux.ui.screen.home.SiteReportInfo
 import org.crux.ui.screen.home.SiteRuleHealth
 import org.crux.ui.screen.home.SiteRulesPrefs
 import org.crux.ui.screen.home.SiteRulesStore
+import org.crux.ui.screen.home.descriptionRes
+import org.crux.ui.screen.home.labelRes
 import org.crux.ui.screen.home.siteReportUrl
 import org.crux.ui.screen.home.SiteTweak
 import org.crux.ui.screen.home.WebPrivacySettings
 import org.crux.ui.theme.screenHorizontalPadding
-
-@StringRes
-private fun SiteTweak.labelRes(): Int =
-    when (this) {
-        SiteTweak.InstagramAds -> R.string.web_tweak_instagram_ads
-        SiteTweak.InstagramSuggested -> R.string.web_tweak_instagram_suggested
-        SiteTweak.InstagramAppPrompts -> R.string.web_tweak_instagram_app_prompts
-        SiteTweak.InstagramReels -> R.string.web_tweak_instagram_reels
-        SiteTweak.InstagramExplore -> R.string.web_tweak_instagram_explore
-        SiteTweak.InstagramAi -> R.string.web_tweak_instagram_ai
-        SiteTweak.InstagramStories -> R.string.web_tweak_instagram_stories
-        SiteTweak.XPromoted -> R.string.web_tweak_x_promoted
-        SiteTweak.XWhoToFollow -> R.string.web_tweak_x_who_to_follow
-        SiteTweak.XTrends -> R.string.web_tweak_x_trends
-        SiteTweak.XPremiumGrok -> R.string.web_tweak_x_premium_grok
-        SiteTweak.XSpaces -> R.string.web_tweak_x_spaces
-        SiteTweak.XAppPrompts -> R.string.web_tweak_x_app_prompts
-        SiteTweak.XHideForYou -> R.string.web_tweak_x_hide_for_you
-        SiteTweak.LinkedInPromoted -> R.string.web_tweak_linkedin_promoted
-        SiteTweak.LinkedInSuggested -> R.string.web_tweak_linkedin_suggested
-        SiteTweak.LinkedInPremium -> R.string.web_tweak_linkedin_premium
-        SiteTweak.LinkedInAppPrompts -> R.string.web_tweak_linkedin_app_prompts
-        SiteTweak.LinkedInNews -> R.string.web_tweak_linkedin_news
-        SiteTweak.LinkedInAi -> R.string.web_tweak_linkedin_ai
-        SiteTweak.LinkedInJobsAndGames -> R.string.web_tweak_linkedin_games
-        SiteTweak.RedditPromoted -> R.string.web_tweak_reddit_promoted
-        SiteTweak.RedditNags -> R.string.web_tweak_reddit_nags
-        SiteTweak.RedditRecommended -> R.string.web_tweak_reddit_recommended
-        SiteTweak.RedditAi -> R.string.web_tweak_reddit_ai
-        SiteTweak.RedditTrending -> R.string.web_tweak_reddit_trending
-        SiteTweak.RedditUnblurNsfw -> R.string.web_tweak_reddit_unblur_nsfw
-        SiteTweak.MastodonTrending -> R.string.web_tweak_mastodon_trending
-        SiteTweak.XDiscoverMore -> R.string.web_tweak_x_discover_more
-        SiteTweak.XHideVideos -> R.string.web_tweak_x_hide_videos
-        SiteTweak.InstagramHideVideos -> R.string.web_tweak_instagram_hide_videos
-        SiteTweak.XFilterAdData -> R.string.web_tweak_x_filter_ad_data
-        SiteTweak.InstagramStoryReelAdData -> R.string.web_tweak_instagram_story_reel_ad_data
-        SiteTweak.InstagramFeedAdData -> R.string.web_tweak_instagram_feed_ad_data
-        SiteTweak.XPromoReplies -> R.string.web_tweak_x_promo_replies
-    }
-
-@StringRes
-private fun SiteTweak.descriptionRes(): Int? =
-    when (this) {
-        SiteTweak.InstagramSuggested -> R.string.web_tweak_instagram_suggested_description
-        SiteTweak.XHideForYou -> R.string.web_tweak_x_hide_for_you_description
-        SiteTweak.XDiscoverMore -> R.string.web_tweak_x_discover_more_description
-        SiteTweak.XHideVideos -> R.string.web_tweak_x_hide_videos_description
-        SiteTweak.InstagramHideVideos -> R.string.web_tweak_instagram_hide_videos_description
-        SiteTweak.XFilterAdData -> R.string.web_tweak_x_filter_ad_data_description
-        SiteTweak.InstagramStoryReelAdData -> R.string.web_tweak_instagram_story_reel_ad_data_description
-        SiteTweak.InstagramFeedAdData -> R.string.web_tweak_instagram_feed_ad_data_description
-        SiteTweak.XPromoReplies -> R.string.web_tweak_x_promo_replies_description
-        SiteTweak.RedditUnblurNsfw -> R.string.web_tweak_reddit_unblur_nsfw_description
-        else -> null
-    }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
