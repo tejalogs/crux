@@ -344,8 +344,6 @@
     <string name="article_content_gate_subscription_description_with_fee">Den här artikeln är endast tillgänglig för supportrar från ¥%1$d. Öppna den i webbläsaren för att stödja skaparen och läsa hela innehållet.</string>
     <string name="deeplink_account_selection_save_default">Öppna alltid så här</string>
     <string name="settings_link_open_defaults_title">Länköppning</string>
-    <string name="settings_link_open_defaults_description">Välj standarder för länkar som stöds per värd</string>
-    <string name="settings_link_open_default_ask_every_time">Fråga varje gång</string>
     <string name="creator_supported_title">Stöder</string>
     <string name="recommended_creators_title">Rekommenderade skapare</string>
     <string name="clear_search">Rensa sökning</string>

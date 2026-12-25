@@ -346,8 +346,6 @@
     <string name="article_content_gate_subscription_description_with_fee">Эта статья доступна только для поддерживающих пользователей от ¥%1$d. Откройте её в браузере, чтобы поддержать автора и прочитать полный текст.</string>
     <string name="deeplink_account_selection_save_default">Всегда открывать так</string>
     <string name="settings_link_open_defaults_title">Открытие ссылок</string>
-    <string name="settings_link_open_defaults_description">Выберите значения по умолчанию для поддерживаемых ссылок по хосту</string>
-    <string name="settings_link_open_default_ask_every_time">Спрашивать каждый раз</string>
     <string name="creator_supported_title">Поддерживаю</string>
     <string name="recommended_creators_title">Рекомендуемые авторы</string>
     <string name="clear_search">Очистить поиск</string>

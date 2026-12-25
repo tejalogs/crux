@@ -346,8 +346,6 @@
     <string name="article_content_gate_subscription_description_with_fee">Tento článek je dostupný pouze podporovatelům od ¥%1$d. Otevřete jej v prohlížeči, podpořte autora a přečtěte si celý obsah.</string>
     <string name="deeplink_account_selection_save_default">Vždy otevírat tímto způsobem</string>
     <string name="settings_link_open_defaults_title">Otevírání odkazů</string>
-    <string name="settings_link_open_defaults_description">Vyberte výchozí chování podporovaných odkazů podle hostitele</string>
-    <string name="settings_link_open_default_ask_every_time">Pokaždé se zeptat</string>
     <string name="creator_supported_title">Podporováno</string>
     <string name="recommended_creators_title">Doporučení tvůrci</string>
     <string name="clear_search">Vymazat hledání</string>

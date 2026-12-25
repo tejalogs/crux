@@ -344,8 +344,6 @@
     <string name="article_content_gate_subscription_description_with_fee">Tämä artikkeli on saatavilla vain tukijoille alkaen ¥%1$d. Avaa se selaimessa tukeaksesi tekijää ja lukeaksesi koko sisällön.</string>
     <string name="deeplink_account_selection_save_default">Avaa aina näin</string>
     <string name="settings_link_open_defaults_title">Linkkien avaaminen</string>
-    <string name="settings_link_open_defaults_description">Valitse oletukset tuetuille linkeille isännän mukaan</string>
-    <string name="settings_link_open_default_ask_every_time">Kysy joka kerta</string>
     <string name="creator_supported_title">Tuetaan</string>
     <string name="recommended_creators_title">Suositellut tekijät</string>
     <string name="clear_search">Tyhjennä haku</string>

@@ -389,8 +389,6 @@
     <string name="gallery_detail_expand_content_description">Expand</string>
     <string name="deeplink_account_selection_save_default">Always open this way</string>
     <string name="settings_link_open_defaults_title">Link opening</string>
-    <string name="settings_link_open_defaults_description">Choose defaults for supported links by host</string>
-    <string name="settings_link_open_default_ask_every_time">Ask every time</string>
     <string name="creator_supported_title">Supporting</string>
     <string name="recommended_creators_title">Recommended creators</string>
     <string name="clear_search">Clear search</string>
@@ -479,16 +477,8 @@
     <!-- Web Screen Toasts & Labels -->
     <string name="linkedin_reading_list_removed">Removed from Reading List</string>
     <string name="linkedin_reading_list_saved">Saved to Reading List</string>
-    <string name="linkedin_session_cleared">LinkedIn session cleared</string>
-    <string name="linkedin_logout_title">Log out of LinkedIn?</string>
-    <string name="linkedin_logout_description">This will clear all cookies, local cache, and saved session tokens for LinkedIn.</string>
-    <string name="linkedin_logout_confirm">Log Out</string>
     <string name="action_cancel">Cancel</string>
-    <string name="web_privacy_dialog_title">Feed connection</string>
-    <string name="web_privacy_dialog_description">Crux loads your feed inside this view and reads your home timeline to show posts in your unified feed. Your password is never stored by Crux.</string>
     <string name="web_open_in_browser">Open in browser</string>
-    <string name="web_clear_session">Clear session</string>
-    <string name="web_privacy_info">Privacy info</string>
     <string name="web_overflow_menu">More options</string>
 
     <!-- Settings Sections -->

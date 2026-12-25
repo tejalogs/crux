@@ -344,8 +344,6 @@
     <string name="article_content_gate_subscription_description_with_fee">Questo articolo è disponibile solo per i sostenitori da ¥%1$d. Aprilo nel browser per supportare il creatore e leggere il contenuto completo.</string>
     <string name="deeplink_account_selection_save_default">Apri sempre in questo modo</string>
     <string name="settings_link_open_defaults_title">Apertura dei link</string>
-    <string name="settings_link_open_defaults_description">Scegli le impostazioni predefinite per i link supportati per host</string>
-    <string name="settings_link_open_default_ask_every_time">Chiedi ogni volta</string>
     <string name="creator_supported_title">Sostenuti</string>
     <string name="recommended_creators_title">Creatori consigliati</string>
     <string name="clear_search">Cancella ricerca</string>

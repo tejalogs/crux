@@ -344,8 +344,6 @@
     <string name="article_content_gate_subscription_description_with_fee">Aquest article només està disponible per als qui donen suport des de ¥%1$d. Obre\'l al navegador per donar suport al creador i llegir tot el contingut.</string>
     <string name="deeplink_account_selection_save_default">Obre sempre així</string>
     <string name="settings_link_open_defaults_title">Obertura d\'enllaços</string>
-    <string name="settings_link_open_defaults_description">Tria valors per defecte dels enllaços compatibles per amfitrió</string>
-    <string name="settings_link_open_default_ask_every_time">Pregunta-ho sempre</string>
     <string name="creator_supported_title">Donant suport</string>
     <string name="recommended_creators_title">Creadors recomanats</string>
     <string name="gallery_bookmarks">Marcadors</string>
