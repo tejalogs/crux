@@ -77,6 +77,8 @@ class App :
         // uBlock Origin's scriptlets, shipped in the app (about 260 KB): reading starts in the
         // background now; the rule loads below wait for it rather than read it twice.
         org.crux.ui.screen.home.ScriptletCatalogStore.init(this)
+        // Read when the first link needs it.
+        org.crux.ui.screen.home.LinkCleaningStore.init(this)
         CoroutineScope(Dispatchers.IO).launch { org.crux.ui.screen.home.ScriptletCatalogStore.load(this@App) }
         org.crux.ui.screen.home.SiteRulesStore.load(this)
         // The public block lists: only the saved lines for the five sites, a small read.

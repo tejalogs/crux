@@ -7,7 +7,9 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import org.crux.CruxLinks
 import org.crux.data.privacy.UBlockLiteFilter
+import org.crux.ui.screen.home.LinkCleaningStore
 import org.crux.ui.screen.home.ScriptletCatalogStore
 
 /** A third-party library that ships inside Crux, as listed by the AboutLibraries Gradle plugin. */
@@ -29,11 +31,11 @@ internal data class OpenSourceLibrary(
  */
 internal val UNDECLARED_LICENSE_OVERRIDES: Map<String, String> = emptyMap()
 
-/**
- * Data files shipped in assets are not Gradle dependencies, so AboutLibraries cannot list them;
- * they are credited by hand. Each entry's id is "asset:" plus the file name.
- */
-internal val BUNDLED_DATA_CREDITS: List<OpenSourceLibrary> =
+/** How the page lists them. Stands before the lists below, which are sorted while this file loads. */
+private val LIBRARY_ORDER = compareBy<OpenSourceLibrary>({ it.name.lowercase() }, { it.id })
+
+/** Data files shipped in assets. Each entry's id is "asset:" plus the file name. */
+private val ASSET_CREDITS: List<OpenSourceLibrary> =
     listOf(
         OpenSourceLibrary(
             id = "asset:" + UBlockLiteFilter.ASSET_NAME,
@@ -51,9 +53,73 @@ internal val BUNDLED_DATA_CREDITS: List<OpenSourceLibrary> =
             licenses = listOf("GNU General Public License v3.0 or later"),
             website = "https://github.com/gorhill/uBlock",
         ),
+        // Shipped as data, reduced from Brave's lists (tools/link-cleaning/build.py).
+        OpenSourceLibrary(
+            id = "asset:" + LinkCleaningStore.ASSET,
+            name = "Brave's lists of tracking parameters",
+            version = "",
+            licenses = listOf("Mozilla Public License 2.0"),
+            website = "https://github.com/brave/adblock-lists",
+        ),
     )
 
-private val LIBRARY_ORDER = compareBy<OpenSourceLibrary>({ it.name.lowercase() }, { it.id })
+/**
+ * What blocks ads in Crux's own browser: a Rust library, which AboutLibraries cannot see either, and
+ * the public lists it reads. The lists are fetched from their publishers and not shipped, but the
+ * blocking is their authors' work, so they are named here too.
+ */
+private val BROWSER_BLOCKING_CREDITS: List<OpenSourceLibrary> =
+    listOf(
+        OpenSourceLibrary(
+            id = "native:adblock",
+            name = "Brave's ad-block engine (adblock-rust)",
+            version = "0.14.0",
+            licenses = listOf("Mozilla Public License 2.0"),
+            website = "https://github.com/brave/adblock-rust",
+        ),
+        OpenSourceLibrary(
+            id = "native:crates",
+            name = "Rust libraries in the ad-block engine",
+            version = "",
+            licenses = listOf("MIT License", "Apache License 2.0", "Mozilla Public License 2.0", "Unicode License v3", "The Unlicense"),
+            website = CruxLinks.REPOSITORY + "/blob/main/native/adblock/README.md",
+        ),
+        OpenSourceLibrary(
+            id = "list:easylist",
+            name = "EasyList, EasyPrivacy, EasyList Cookie Notices and IndianList",
+            version = "",
+            licenses = listOf("GNU General Public License v3.0 or later", "Creative Commons Attribution-ShareAlike 3.0"),
+            website = "https://easylist.to/",
+        ),
+        OpenSourceLibrary(
+            id = "list:ublock",
+            name = "uBlock filters",
+            version = "",
+            licenses = listOf("GNU General Public License v3.0"),
+            website = "https://github.com/uBlockOrigin/uAssets",
+        ),
+        OpenSourceLibrary(
+            id = "list:adguard",
+            name = "AdGuard filters",
+            version = "",
+            licenses = listOf("GNU General Public License v3.0"),
+            website = "https://github.com/AdguardTeam/AdguardFilters",
+        ),
+        OpenSourceLibrary(
+            id = "list:brave",
+            name = "Brave's ad-block lists",
+            version = "",
+            licenses = listOf("Mozilla Public License 2.0"),
+            website = "https://github.com/brave/adblock-lists",
+        ),
+    )
+
+/**
+ * What AboutLibraries cannot list, because it is no Gradle dependency, credited by hand and in the
+ * order the page shows it.
+ */
+internal val BUNDLED_DATA_CREDITS: List<OpenSourceLibrary> =
+    (ASSET_CREDITS + BROWSER_BLOCKING_CREDITS).sortedWith(LIBRARY_ORDER)
 
 /**
  * Reads the `aboutlibraries.json` generated at build time (res/raw). Unknown or malformed entries

@@ -1,0 +1,86 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Settings, the two rows on top. The first counts what the last seven days\' log holds. -->
+    <string name="ads_home_count">%1$s on %3$s in %2$d days</string>
+    <plurals name="ads_home_sites">
+        <item quantity="one">%1$d site</item>
+        <item quantity="other">%1$d sites</item>
+    </plurals>
+    <string name="ads_home_on">On for all five sites</string>
+    <string name="ads_home_all_off">Off for all five sites</string>
+    <!-- One to four sites: "X", "X and Reddit", "X, Reddit and Mastodon" -->
+    <string name="ads_home_off">Off for %1$s</string>
+    <string name="ads_home_shown">Everything shown for now: %1$s</string>
+
+    <!-- Settings, Ads and distractions -->
+    <string name="ads_page_intro">What Crux hides on each site. A change counts at once, and an open page loads again.</string>
+    <string name="ads_site_off">Off</string>
+    <plurals name="ads_site_switches_on">
+        <item quantity="one">%1$d of %2$d switches on</item>
+        <item quantity="other">%1$d of %2$d switches on</item>
+    </plurals>
+    <!-- %1$s is "128 ads hidden" or "9 suggestions and prompts hidden" -->
+    <string name="ads_site_week">%1$s in %2$d days</string>
+    <string name="ads_site_open">Show the switches</string>
+    <string name="ads_site_close">Hide the switches</string>
+    <string name="ads_site_is_open">Open</string>
+    <string name="ads_site_is_closed">Closed</string>
+
+    <!-- Standard and Strict, one line each -->
+    <string name="ads_standard_shows">Only changes what the page shows. Its requests are left alone.</string>
+    <string name="ads_standard_reads">Only changes what the page reads and shows. Its requests are left alone.</string>
+    <string name="ads_strict_trackers">Also stops requests to known ad and tracker servers.</string>
+    <string name="ads_strict_own">Also stops requests to known ad and tracker servers, and the site\'s own requests for ads.</string>
+
+    <!-- The end of a site\'s card -->
+    <string name="ads_site_more">More</string>
+    <string name="ads_report_text">Opens a report on GitHub, with your app version and this site\'s switches filled in. You read it and send it yourself.</string>
+    <string name="ads_site_privacy">%1$s\'s own privacy settings</string>
+    <string name="ads_site_privacy_text">Your data, ads and AI training, in your account there.</string>
+
+    <!-- Below the sites -->
+    <string name="ads_feeds">Feeds</string>
+    <string name="ads_rules">Rules</string>
+    <string name="ads_rules_get_text">Keeps the rules for the five sites and the block lists of Crux\'s browser up to date.</string>
+    <string name="ads_rules_how">How this works</string>
+    <string name="ads_rules_how_what">Sites change often, and ads come back when they do. So Crux downloads newer rules: its own fixes from GitHub, and public block lists, such as the ones from uBlock Origin, EasyList and Brave.</string>
+    <string name="ads_rules_how_size">Every few hours Crux looks for one small file. The full lists are a few MB and come much less often. For the five sites the large ones wait for Wi-Fi. For Crux\'s browser they also come on mobile data, but not by themselves while Data Saver is on.</string>
+    <string name="ads_rules_how_sites">On X, Reddit and mastodon.social a list can also run uBlock Origin\'s own small scripts. On Instagram and LinkedIn lists only hide things.</string>
+    <string name="ads_rules_how_who">The servers that hold the files see your IP address, as with every download. They learn nothing about what you read.</string>
+    <string name="ads_rules_how_off">When this is off, the five sites use the rules Crux came with, and the lists of Crux\'s browser are no longer updated by themselves.</string>
+    <string name="ads_calm_text">Pauses, the end of a feed, time limits and quiet nights.</string>
+    <string name="ads_reset_all">Reset all sites</string>
+    <string name="ads_reset_all_text">Every switch of the five sites goes back to how it came. Your sign-ins, links and other settings stay.</string>
+    <string name="ads_reset_all_done">All sites are back to how they came.</string>
+
+    <!-- About -->
+    <string name="about_version">Version %1$s (%2$d)</string>
+    <string name="about_check_text">Asks GitHub whether there is a newer one</string>
+    <string name="about_section_updates">Updates</string>
+    <string name="about_section_credits">Built on the work of</string>
+    <string name="about_site_fixes_moved">Now in Ads and distractions, under Rules</string>
+    <string name="about_report_issue_text">On GitHub, in your browser. You need an account there.</string>
+    <string name="about_credit_ublock">uBlock Origin</string>
+    <string name="about_credit_ublock_text">Its filters and the small scripts that take ads out of a page\'s data</string>
+    <string name="about_credit_brave">Brave</string>
+    <string name="about_credit_brave_text">The ad-block engine in Crux\'s browser, and block lists</string>
+    <string name="about_credit_easylist">EasyList</string>
+    <string name="about_credit_easylist_text">The lists of ads and trackers most blockers start from</string>
+    <string name="about_credit_adguard">AdGuard</string>
+    <string name="about_credit_adguard_text">Rules for app prompts, for LinkedIn and for ads between Reels</string>
+    <string name="about_credit_flare">Flare by DimensionDev</string>
+    <string name="about_credit_flare_text">The app Crux grew out of</string>
+
+    <!-- Privacy: the one card with numbers -->
+    <string name="privacy_numbers_title">In the sites\' tabs so far</string>
+    <string name="privacy_open_log">See the log</string>
+
+    <!-- Advanced -->
+    <string name="ai_chip_text">Automatic tries the graphics chip first and falls back to the main processor.</string>
+    <string name="ai_chip_auto">Automatic</string>
+    <string name="ai_chip_gpu">Graphics chip (GPU)</string>
+    <string name="ai_chip_npu">AI chip (NPU)</string>
+    <string name="ai_chip_cpu">Main processor (CPU)</string>
+    <!-- Saved posts taken off the phone -->
+    <string name="storage_old_posts_removed">Old posts removed: %1$d</string>
+</resources>

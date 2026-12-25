@@ -18,10 +18,13 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import java.io.File
 import org.crux.App
 import org.crux.data.model.appearance.GlobalAppearance
+import org.crux.rss.RssPreferences
 import org.crux.rss.RssRepository
 import org.crux.ui.component.LocalGlobalAppearance
+import org.crux.ui.screen.home.InstagramCareStore
 import org.crux.ui.screen.home.LiveWebPrivacyCounters
 import org.crux.ui.screen.home.LiveWebPrivacyStore
+import org.crux.ui.screen.home.calm.CalmSession
 import org.crux.ui.screen.home.calm.CalmSettingsStore
 import org.crux.ui.screen.home.calm.DayLog
 import org.crux.ui.theme.CruxTheme
@@ -77,10 +80,13 @@ abstract class ScreenPictureTest {
 private val STORES_KEPT_IN_A_FIELD =
     listOf(
         RssRepository::class,
+        RssPreferences::class,
         LiveWebPrivacyStore::class,
         LiveWebPrivacyCounters::class,
         DayLog::class,
         CalmSettingsStore::class,
+        CalmSession::class,
+        InstagramCareStore::class,
     )
 
 private fun forgetLastApp() =

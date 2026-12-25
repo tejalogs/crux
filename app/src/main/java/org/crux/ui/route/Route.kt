@@ -264,6 +264,8 @@ internal sealed interface Route : NavKey {
                     )
                 }
 
+                is DeeplinkRoute.Browser -> Browser(url = deeplinkRoute.url)
+
                 is DeeplinkRoute.Rss.Detail -> {
                     Rss.Detail(
                         url = deeplinkRoute.url,

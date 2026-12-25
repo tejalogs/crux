@@ -44,7 +44,7 @@ internal enum class SiteTweak(
     XHideForYou(LiveWebSite.X),
 
     LinkedInPromoted(LiveWebSite.LinkedIn),
-    LinkedInSuggested(LiveWebSite.LinkedIn, defaultOn = false),
+    LinkedInSuggested(LiveWebSite.LinkedIn),
     LinkedInPremium(LiveWebSite.LinkedIn),
     LinkedInAppPrompts(LiveWebSite.LinkedIn),
     LinkedInNews(LiveWebSite.LinkedIn),
@@ -157,6 +157,18 @@ internal data class WebPrivacySettings(
         rulesOverlay: SiteRulesOverlay = SiteRulesStore.overlay.value,
         communityRules: CommunityRules = CommunityRulesStore.rules.value[site] ?: CommunityRules.Empty,
         shown: ShownForNow? = ShowForNow.on(site),
+        care: InstagramCare? = null,
+    ): LiveWebConfig {
+        val config = configOf(site, rulesOverlay, communityRules, shown)
+        // After a notice about the account, nothing of Crux runs in Instagram's pages.
+        return if (site == LiveWebSite.Instagram && care != null) config.steppedBack() else config
+    }
+
+    private fun configOf(
+        site: LiveWebSite,
+        rulesOverlay: SiteRulesOverlay,
+        communityRules: CommunityRules,
+        shown: ShownForNow?,
     ): LiveWebConfig {
         val settings = site(site)
         // The whole-site switch and "Show everything" both show the site as it is: no rules, no lists
@@ -166,16 +178,19 @@ internal data class WebPrivacySettings(
         return LiveWebConfig(
             rulesOverlay = rulesOverlay,
             // Turning every switch off for a site turns the public lists off there too.
-            communityRules = if (tweaks.isEmpty()) CommunityRules.Empty else communityRules,
+            communityRules =
+                if (tweaks.isEmpty()) {
+                    CommunityRules.Empty
+                } else {
+                    communityRules.forSwitches(tweaks.filterNotTo(HashSet()) { rulesOverlay.disables(it) })
+                },
             protection = if (hiding) settings.protection else ProtectionLevel.Standard,
             tweaks = tweaks,
             blockAutoplay = settings.blockAutoplay,
             cleanLinks = cleanOutgoingLinks,
-            openInReader = openLinksInReader,
-            openInCrux = openLinksInCrux,
             blockThirdPartyCookies = blockThirdPartyCookies,
             rememberTabPosition = rememberTabPosition,
-            hideEngagementCounts = hideEngagementCounts,
+            hideEngagementCounts = hiding && hideEngagementCounts,
             sendGpc = sendGlobalPrivacyControl,
             allowPinchZoom = allowPinchZoom,
         )
@@ -189,16 +204,14 @@ internal data class WebPrivacySettings(
 
 /**
  * The settings one WebView is built from. Comparing two of these tells whether a site's page has
- * to be recreated: scripts and request blocking are fixed when the WebView is created.
+ * to be recreated: scripts and request blocking are fixed when the WebView is created. So nothing
+ * belongs here that can be read later, such as where a tapped link opens.
  */
 internal data class LiveWebConfig(
     val protection: ProtectionLevel,
     val tweaks: Set<SiteTweak>,
     val blockAutoplay: Boolean,
     val cleanLinks: Boolean,
-    val openInReader: Boolean = false,
-    /** Links that leave the site open in Crux's own browser. */
-    val openInCrux: Boolean = false,
     val blockThirdPartyCookies: Boolean = false,
     val rememberTabPosition: Boolean = true,
     val hideEngagementCounts: Boolean = false,
@@ -208,23 +221,38 @@ internal data class LiveWebConfig(
     val rulesOverlay: SiteRulesOverlay = SiteRulesOverlay.Empty,
     /** Rules from the public lists and Crux's own published ones, while "Get site fixes" is on (the default). */
     val communityRules: CommunityRules = CommunityRules.Empty,
+    /** No script of Crux runs in the page at all, see [steppedBack]. */
+    val leavesPageAlone: Boolean = false,
 ) {
     fun blocks(
         site: LiveWebSite,
         host: String?,
     ): Boolean = shouldBlockHost(site, protection, host)
 
+    /** A scriptlet script as built for any page of a site, and as filled in for the page with [bridgeToken]. */
+    private class BuiltScriptlets(
+        val catalog: ScriptletCatalog?,
+        val script: String,
+        val bridgeToken: String,
+        val forPage: String,
+    )
+
     /** The scriptlet script can run to a few hundred KB, so each config builds it once per site and catalog. */
-    private val scriptletScripts = ConcurrentHashMap<LiveWebSite, Pair<ScriptletCatalog?, String>>()
+    private val scriptletScripts = ConcurrentHashMap<LiveWebSite, BuiltScriptlets>()
 
     private fun scriptletScriptFor(
         site: LiveWebSite,
         catalog: ScriptletCatalog?,
+        bridgeToken: String,
     ): String? {
-        scriptletScripts[site]?.let { (built, script) -> if (built === catalog) return script.ifEmpty { null } }
-        val script = scriptletScript(site, tweaks, rulesOverlay, communityRules, catalog, protection).orEmpty()
-        scriptletScripts[site] = catalog to script
-        return script.ifEmpty { null }
+        val known = scriptletScripts[site]?.takeIf { it.catalog === catalog }
+        val built =
+            known?.takeIf { it.bridgeToken == bridgeToken } ?: run {
+                val script = known?.script ?: scriptletScript(site, tweaks, rulesOverlay, communityRules, catalog, protection).orEmpty()
+                BuiltScriptlets(catalog, script, bridgeToken, withAdsRemovedBridge(script, bridgeToken))
+                    .also { scriptletScripts[site] = it }
+            }
+        return built.forPage.ifEmpty { null }
     }
 
     /**
@@ -235,9 +263,10 @@ internal data class LiveWebConfig(
         site: LiveWebSite,
         bridgeToken: String = "",
         catalog: ScriptletCatalog? = ScriptletCatalogStore.catalog,
-    ): List<String> =
-        listOfNotNull(
-            scriptletScriptFor(site, catalog),
+    ): List<String> {
+        if (leavesPageAlone) return emptyList()
+        return listOfNotNull(
+            scriptletScriptFor(site, catalog, bridgeToken),
             buildSiteScript(site, tweaks, hideEngagementCounts, bridgeToken, rulesOverlay, communityRules),
             forwardLabelScript(KNOWN_FORWARDING_DOMAINS + rulesOverlay.forwardingDomains),
             xAdLeakScript(bridgeToken).takeIf {
@@ -249,6 +278,7 @@ internal data class LiveWebConfig(
             tapToPlayScript().takeIf { blockAutoplay },
             unreadObserverScript(site, bridgeToken),
         )
+    }
 
     companion object {
         fun defaultsFor(site: LiveWebSite): LiveWebConfig = WebPrivacySettings.Default.configFor(site)
@@ -303,7 +333,8 @@ internal fun gpcScript(): String =
 
 /**
  * Blocks muted feed-video autoplay that Chromium still allows under mediaPlaybackRequiresUserGesture.
- * Allows playback as soon as the user performs a real tap (not a scroll fling) or keypress.
+ * Allows playback as soon as the user performs a real tap (not a scroll fling) or keypress. What a
+ * person opened on Instagram plays however long it takes to load, and stories run on by themselves.
  */
 internal fun tapToPlayScript(): String =
     """
@@ -314,6 +345,21 @@ internal fun tapToPlayScript(): String =
         var origPlay=proto.play;
         var allowed=new WeakSet();
         var lastTap=0,tx=0,ty=0,moved=false;
+        // Instagram: a story runs by itself once it was opened. A Reel, a post or a video in a chat
+        // opens through a new page or layer that may take longer than three seconds to load, and one
+        // opened from a link has no tap in this page at all, so there the large video may start.
+        var onInstagram=/(^|\.)instagram\.com$/i.test(location.hostname||'');
+        var oneRx=/^\/(?:[^\/]+\/)?(?:p|reels?|tv)\/(?!audio(?:\/|$))[^\/]+/i;
+        var landed=onInstagram&&oneRx.test(location.pathname||'')?location.pathname:'';
+        var wasOpened=function(v){
+          if(!onInstagram)return false;
+          var path=location.pathname||'';
+          if(/^\/stories\//i.test(path))return true;
+          if(!oneRx.test(path)&&!/^\/direct\//i.test(path))return false;
+          if(landed!==path&&Date.now()-lastTap>=20000)return false;
+          var r=v.getBoundingClientRect(),w=window.innerWidth||0,h=window.innerHeight||0;
+          return r.width>=w*0.8&&Math.min(r.bottom,h)-Math.max(r.top,0)>=h*0.25;
+        };
         var markTap=function(ev){if(ev&&ev.isTrusted)lastTap=Date.now();};
         window.addEventListener('touchstart',function(ev){
           var t=ev.touches&&ev.touches[0];
@@ -322,7 +368,7 @@ internal fun tapToPlayScript(): String =
         window.addEventListener('touchmove',function(ev){
           if(moved)return;
           var t=ev.touches&&ev.touches[0];
-          if(t&&(Math.abs(t.clientX-tx)>12||Math.abs(t.clientY-ty)>12)){moved=true;lastTap=0;}
+          if(t&&(Math.abs(t.clientX-tx)>12||Math.abs(t.clientY-ty)>12)){moved=true;lastTap=0;landed='';}
         },{capture:true,passive:true});
         window.addEventListener('touchend',function(ev){if(!moved)markTap(ev);},{capture:true,passive:true});
         window.addEventListener('click',markTap,{capture:true,passive:true});
@@ -341,7 +387,7 @@ internal fun tapToPlayScript(): String =
         };
         proto.play=function(){
           if(this&&this.tagName==='VIDEO'&&!allowed.has(this)){
-            if(Date.now()-lastTap<3000){
+            if(Date.now()-lastTap<3000||wasOpened(this)){
               allowed.add(this);
               refused.delete(this);
             }else{
@@ -353,7 +399,7 @@ internal fun tapToPlayScript(): String =
         document.addEventListener('play',function(ev){
           var v=ev&&ev.target;
           if(!v||v.tagName!=='VIDEO'||allowed.has(v))return;
-          if(Date.now()-lastTap<3000){allowed.add(v);refused.delete(v);return;}
+          if(Date.now()-lastTap<3000||wasOpened(v)){allowed.add(v);refused.delete(v);return;}
           if(v.paused)return;
           try{v.autoplay=false;v.pause();}catch(e){}
         },true);

@@ -14,7 +14,8 @@ Updated 17 Dec 2026. App ID `org.crux.social`, version 2.3.0 (versionCode 38), A
 - [x] FOSS-only build: no Firebase, no Google Play Services, no SNAPSHOT dependencies.
 - [x] `dependenciesInfo` is off, and no timestamps or git hashes are written into the APK.
 - [x] The only non-free Gradle plugin (the foojay toolchain resolver) sits between `// START/END Non-FOSS component` markers in `settings.gradle.kts`, and the recipe's prebuild strips it.
-- [x] Unicode data is vendored in `third_party/unicode-ucd-16.0.0`, so the build downloads nothing beyond Maven.
+- [x] Unicode data is vendored in `third_party/unicode-ucd-16.0.0`, so the build downloads nothing beyond Maven and the ad-block engine's pinned crates from crates.io.
+- [ ] The recipe for the version with the ad-block engine installs Rust 1.100.1 with `aarch64-linux-android` and `armv7-linux-androideabi`, and names an NDK (r25 or later). Not tried yet.
 - [x] JDK 17 is enough. The toolchain is set to 17, and the recipe deletes `gradle/gradle-daemon-jvm.properties`.
 - [x] Version lives in `fdroid.properties` (`versionName=2.3.0`, `versionCode=38`).
 - [x] Store text in `fastlane/metadata/android/en-US/`: title, short and full description, a changelog for every release (`changelogs/1.txt` to `38.txt`), `images/icon.png`.
@@ -65,7 +66,7 @@ Updated 17 Dec 2026. App ID `org.crux.social`, version 2.3.0 (versionCode 38), A
   2. Reddit tab
   3. Feeds list
   4. Paged reader
-  5. Site protection and tweaks
+  5. Ads and distractions
   6. Onboarding welcome
 - Use a clean test account or signed-out pages. No personal timelines, names or DMs: these images go public.
 - Optional: `images/featureGraphic.png` at 1024×500.

@@ -25,6 +25,8 @@ internal data class PageRequest(
     val pageUrl: String,
     /** The likely kinds, best guess first. WebView does not say, so a request can have two. */
     val kinds: List<RequestKind>,
+    /** GET, POST and so on, or empty when not known. */
+    val method: String = "",
 )
 
 /** What the lists hide on a page, and the scriptlets they run in it. */
@@ -60,6 +62,8 @@ internal data class BlockerStatus(
     val lists: List<String> = emptyList(),
     /** True while lists are being fetched or built. */
     val updating: Boolean = false,
+    /** This build came without the engine, so the lists would be of no use. Only known once the browser was used. */
+    val engineMissing: Boolean = false,
 )
 
 /**

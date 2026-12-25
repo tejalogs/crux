@@ -82,4 +82,29 @@ class DeeplinkContentSafetyTest {
         val inner = DeeplinkRoute.OpenLinkDirectly(DeeplinkRoute.BlockUser(account, user).toUri()).toUri()
         assertNull(DeeplinkRoute.parse(DeeplinkRoute.OpenLinkDirectly(inner).toUri()))
     }
+
+    @Test
+    fun aLinkInsideAPostCannotOpenCruxsBrowserByItself() {
+        val browser = DeeplinkRoute.Browser("https://evil.example/").toUri()
+        assertFalse(DeeplinkRoute.isSafeFromContent(browser))
+        assertNull(DeeplinkRoute.parse(DeeplinkRoute.OpenLinkDirectly(browser).toUri()))
+    }
+
+    @Test
+    fun cruxsBrowserOnlyEverGetsWebAddresses() {
+        val page = "https://example.com/a?b=c"
+        assertEquals(DeeplinkRoute.Browser(page), DeeplinkRoute.parse(DeeplinkRoute.Browser(page).toUri()))
+        // An http address is kept as it was written: the page says so when only that one works.
+        assertEquals(DeeplinkRoute.Browser("http://example.com/"), DeeplinkRoute.parse(DeeplinkRoute.Browser("http://example.com/").toUri()))
+        listOf(
+            "javascript:alert(1)",
+            "file:///data/data/org.crux/files/x",
+            "content://org.crux/x",
+            "data:text/html,hello",
+            "about:blank",
+            "crux://abcd",
+            "https://",
+            "",
+        ).forEach { address -> assertNull(DeeplinkRoute.parse(DeeplinkRoute.Browser(address).toUri()), address) }
+    }
 }

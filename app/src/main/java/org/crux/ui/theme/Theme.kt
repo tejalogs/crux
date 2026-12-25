@@ -22,67 +22,15 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
-import com.materialkolor.PaletteStyle
-import com.materialkolor.dynamiccolor.ColorSpec
-import com.materialkolor.rememberDynamicColorScheme
 import org.crux.common.isMiuiOrHyperOs
 import org.crux.data.model.Theme
 import org.crux.ui.component.LocalGlobalAppearance
 import org.crux.ui.component.platform.LocalWindowSizeClass
 import org.crux.ui.component.platform.calculateWindowSizeClass
-
-private object MoreColors {
-    val Gray50 = Color(0xFFFAFAFA)
-    val Gray100 = Color(0xFFF5F5F5)
-    val Gray200 = Color(0xFFEEEEEE)
-    val Gray300 = Color(0xFFE0E0E0)
-    val Gray400 = Color(0xFFBDBDBD)
-    val Gray500 = Color(0xFF9E9E9E)
-    val Gray600 = Color(0xFF757575)
-    val Gray700 = Color(0xFF616161)
-    val Gray800 = Color(0xFF424242)
-    val Gray900 = Color(0xFF141414)
-}
-
-private fun ColorScheme.withPureColorLightMode(): ColorScheme =
-    copy(
-        background = MoreColors.Gray100,
-        surface = Color.White,
-        onBackground = Color.Black,
-        onSurface = Color.Black,
-        surfaceContainer = Color.White,
-        surfaceContainerLow = MoreColors.Gray100,
-        surfaceContainerHigh = Color.White,
-        surfaceContainerLowest = Color.White,
-        surfaceContainerHighest = Color.White,
-        onSurfaceVariant = MoreColors.Gray700,
-        outlineVariant = Color(0xFFE2E8F0),
-        outline = Color(0xFF94A3B8),
-    )
-
-private fun ColorScheme.withPureColorDarkMode(): ColorScheme =
-    copy(
-        background = Color.Black,
-        surface = Color.Black,
-        surfaceDim = Color.Black,
-        surfaceBright = Color(0xFF121316),
-        onBackground = Color.White,
-        onSurface = Color.White,
-        surfaceContainer = Color.Black,
-        surfaceContainerLow = Color.Black,
-        surfaceContainerLowest = Color.Black,
-        surfaceContainerHigh = Color(0xFF0D0E11),
-        surfaceContainerHighest = Color(0xFF16181D),
-        surfaceVariant = Color(0xFF121418),
-        onSurfaceVariant = MoreColors.Gray400,
-        outlineVariant = Color(0xFF22252C),
-        outline = Color(0xFF383C46),
-    )
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -95,7 +43,7 @@ fun CruxTheme(
     val context = LocalContext.current
     val fontSizeDiff = LocalGlobalAppearance.current.fontSizeDiff
     val lineHeightDiff = LocalGlobalAppearance.current.lineHeightDiff
-    val seed = Color(LocalGlobalAppearance.current.colorSeed)
+    val seed = LocalGlobalAppearance.current.colorSeed
     val pureColorMode = LocalGlobalAppearance.current.pureColorMode
     val baseColorScheme =
         if (dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -110,44 +58,15 @@ fun CruxTheme(
                 }
             }
         } else {
-            rememberDynamicColorScheme(
-                seedColor = seed,
-                isAmoled = pureColorMode,
-                specVersion = ColorSpec.SpecVersion.SPEC_2025,
-                style = PaletteStyle.Expressive,
-                isDark = darkTheme,
-            )
-        }.let {
-            remember(it, pureColorMode, darkTheme) {
-                if (pureColorMode) {
-                    if (!darkTheme) {
-                        it.withPureColorLightMode()
-                    } else {
-                        it.withPureColorDarkMode()
-                    }
-                } else {
-                    if (darkTheme) {
-                        it.copy(
-                            background = it.surfaceContainer,
-                            surface = it.surfaceBright,
-                            surfaceContainer = it.surfaceContainerHighest,
-                        )
-                    } else {
-                        it.copy(
-                            background = it.surfaceContainer,
-                            surfaceContainer = it.surfaceContainerHighest,
-                        )
-                    }
-                }
+            remember(seed, darkTheme, pureColorMode) {
+                ownColorScheme(seed = seed, dark = darkTheme, pure = pureColorMode)
             }
         }
     val grayscale = LocalGlobalAppearance.current.grayscale
     val paperTint = LocalGlobalAppearance.current.paperTint
     val colorScheme =
-        remember(baseColorScheme, grayscale, paperTint, darkTheme) {
-            baseColorScheme
-                .let { if (paperTint) it.withPaperTint(dark = darkTheme) else it }
-                .let { if (grayscale) it.desaturated(keepPaper = paperTint) else it }
+        remember(baseColorScheme, pureColorMode, grayscale, paperTint, darkTheme) {
+            baseColorScheme.forCrux(dark = darkTheme, pure = pureColorMode, paper = paperTint, grayscale = grayscale)
         }
     val view = LocalView.current
     if (!view.isInEditMode && view.context is Activity) {

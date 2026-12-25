@@ -194,6 +194,13 @@ class SiteRulesOverlayTest {
     }
 
     @Test
+    fun aFixCanTakeBackARuleForXsNewClientToo() {
+        val patched = TweakRule(css = listOf("a"), nextCss = listOf("n", "m")).withPatch(TweakPatch(removeCss = listOf("n")))
+        assertEquals(listOf("a"), patched.css)
+        assertEquals(listOf("m"), patched.nextCss)
+    }
+
+    @Test
     fun withPatchNullOrEmptyChangesNothing() {
         val rule = TweakRule(css = listOf("a"), tabLabels = listOf("T"))
         assertEquals(rule, rule.withPatch(null))

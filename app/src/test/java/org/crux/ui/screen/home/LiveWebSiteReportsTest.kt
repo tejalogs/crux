@@ -75,6 +75,13 @@ class LiveWebSiteReportsTest {
     }
 
     @Test
+    fun theWatcherSeesTheAdsOfBothOfXsClients() {
+        val cases = LiveWebXPages.run("leaks.js")
+        assertEquals(6, cases.size)
+        cases.forEach { (name, problem) -> assertNull("$name: $problem", problem) }
+    }
+
+    @Test
     fun theWatcherCountsEachNewAdOnce() {
         val node = NodeHarness.require()
         val js = xAdLeakScript("tok")

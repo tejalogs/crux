@@ -87,11 +87,11 @@ internal fun shouldReloadAfterFailure(
 
 /**
  * Never reload on its own where it could throw away what the person typed or is signing in with:
- * messages, compose and submit pages, and sign-in pages.
+ * messages, compose and submit pages, sign-in pages, and pages where Instagram wants an answer.
  */
 internal fun mayReloadUnasked(url: String?): Boolean {
     if (url.isNullOrBlank() || !url.startsWith("https://")) return false
-    if (isMessagingUrl(url) || LiveWebSessionState.isAuthOrLoginUrl(url)) return false
+    if (isMessagingUrl(url) || LiveWebSessionState.isAuthOrLoginUrl(url) || isInstagramHandsOffPage(url)) return false
     val path = runCatching { java.net.URI(url).path.orEmpty() }.getOrDefault("")
     return !DRAFT_PATH.containsMatchIn(path)
 }

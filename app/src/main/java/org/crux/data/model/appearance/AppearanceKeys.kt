@@ -17,7 +17,8 @@ public object AppearanceKeys {
 
     public object DynamicTheme : Global<Boolean>("app.dynamic_theme", true, Boolean.serializer())
 
-    public object ColorSeed : Global<ULong>("app.color_seed", 0x02EBD2u, ULong.serializer())
+    /** A packed `Color.value`; the default is the indigo of the app's icon (`BRAND_SEED` in the theme). */
+    public object ColorSeed : Global<ULong>("app.color_seed", 0xFF4B3BFF00000000uL, ULong.serializer())
 
     public object AvatarShape : PerTimeline<AppearanceAvatarShape>(
         "timeline.avatar_shape",

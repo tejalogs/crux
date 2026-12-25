@@ -32,10 +32,11 @@ internal enum class UpdateFeedResult {
  * Pure-Android reactive RSS repository with bounded parallel ETag/304 syncing, offline full-text
  * caching, unread state, OPML 2.0 import/export, and automatic legacy feed migration.
  */
-internal class RssRepository private constructor(
+internal class RssRepository internal constructor(
     private val appContext: Context,
     private val db: RssDatabase = RssDatabase(appContext),
     private val network: RssNetworkClient = RssNetworkClient(),
+    private val preferences: RssPreferences = RssPreferences.get(appContext),
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val syncMutex = Mutex()
@@ -80,9 +81,24 @@ internal class RssRepository private constructor(
         }
     }
 
+    val hideSponsored: StateFlow<Boolean> get() = preferences.hideSponsored
+
+    /** Turning it off fetches every feed again, because the posts left out were never stored. */
+    fun setHideSponsored(hide: Boolean) {
+        preferences.setHideSponsored(hide)
+        scope.launch {
+            ensureLoaded()
+            withContext(Dispatchers.IO) { reloadStateFromDb() }
+            if (!hide) syncAll(force = true)
+        }
+    }
+
     private fun reloadStateFromDb() {
+        val (sponsored, loadedArticles) =
+            db.getRecentArticles(limit = 500).partition { hideSponsored.value && SponsoredItems.isSponsored(it.title, it.link) }
+        // Stored by an older version: marked read, so no feed counts a post that nobody can see.
+        db.markArticlesRead(sponsored.map { it.id }, isRead = true)
         _feeds.value = db.getAllFeeds()
-        val loadedArticles = db.getRecentArticles(limit = 500)
         val loadedSignals = db.getAllSignals()
         _articles.value = loadedArticles
         _signals.value = loadedSignals
@@ -237,7 +253,8 @@ internal class RssRepository private constructor(
                         syncedAt = now,
                         error = null,
                     )
-                    db.upsertArticles(feed.id, result.feed.articles, fetchedAt = now)
+                    val articles = result.feed.articles.let { if (hideSponsored.value) SponsoredItems.withoutSponsored(it) else it }
+                    db.upsertArticles(feed.id, articles, fetchedAt = now)
                 }
             }
             true

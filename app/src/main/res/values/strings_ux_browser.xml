@@ -1,0 +1,93 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Crux's own browser: the bar over a page and its menu. "My browser" is the one the person uses on this phone. -->
+    <string name="ux_browser_title">Crux\'s browser</string>
+    <string name="ux_browser_close">Close this page</string>
+    <string name="ux_browser_site_secure">%1$s, secure connection</string>
+    <string name="ux_browser_site_not_secure">%1$s, not secure</string>
+    <string name="ux_browser_not_secure">Not secure</string>
+    <string name="ux_browser_loading">Loading the page</string>
+    <string name="ux_browser_open_outside">Open in my browser</string>
+    <string name="ux_browser_always_outside">Always open %1$s in my browser</string>
+    <string name="ux_browser_always_outside_done">%1$s now opens in your browser. The list is in Settings, under Browsing and feeds.</string>
+    <string name="ux_browser_reader">Reader view</string>
+    <string name="ux_browser_share">Share</string>
+    <string name="ux_browser_copied">Link copied</string>
+    <string name="ux_browser_cannot_save">Crux can\'t save this file. Open the page in your browser to get it.</string>
+
+    <string name="ux_browser_cannot_send">Crux\'s browser can\'t send files. Open the page in your browser for that.</string>
+
+    <!-- The shield in the bar -->
+    <plurals name="ux_browser_stopped">
+        <item quantity="one">%1$d ad or tracker stopped on this page</item>
+        <item quantity="other">%1$d ads and trackers stopped on this page</item>
+    </plurals>
+    <string name="ux_browser_stopped_none">No ads or trackers stopped on this page so far</string>
+    <string name="ux_browser_shield_open">Show what is blocked</string>
+    <string name="ux_browser_shield_off">Ad blocking is off for %1$s</string>
+
+    <!-- The sheet behind the shield -->
+    <string name="ux_browser_block_on_site">Block ads on %1$s</string>
+    <string name="ux_browser_blocking_on">Ads and trackers are stopped here.</string>
+    <string name="ux_browser_blocking_off">Ads are let through here until you close this page.</string>
+    <string name="ux_browser_blocking_reloads">Changing this reloads the page. The next link you open has blocking on again.</string>
+    <string name="ux_browser_left_alone">Crux blocks and hides nothing on this site here. People sign in to it, and it can flag accounts when something is missing.</string>
+    <string name="ux_browser_blocker_brave">Brave\'s ad blocker is at work, with public lists updated %1$s.</string>
+    <string name="ux_browser_blocker_brave_undated">Brave\'s ad blocker is at work, with public lists.</string>
+    <string name="ux_browser_blocker_built_in">The built-in list is at work until the full lists (about 2.5\u00A0MB) are here. They come by themselves, unless Data Saver is on.</string>
+    <string name="ux_browser_blocker_built_in_only">The built-in list is at work. The full lists (about 2.5\u00A0MB) are not downloaded by themselves, because site fixes are off in Settings.</string>
+    <string name="ux_browser_blocker_built_in_for_good">The built-in list is at work. This copy of Crux was built without Brave\'s ad blocker, which the full lists need.</string>
+    <string name="ux_browser_blocker_lists">Lists: %1$s</string>
+    <string name="ux_browser_lists_get">Get them now</string>
+    <string name="ux_browser_lists_getting">Getting the full lists. You can go on reading.</string>
+    <string name="ux_browser_lists_failed">The full lists could not be downloaded, so the built-in list stays at work. Check your connection and try again.</string>
+    <string name="ux_browser_broken_title">Something looks broken?</string>
+    <string name="ux_browser_broken_reload">Reload without blocking</string>
+
+    <!-- A page that asks people to sign in -->
+    <string name="ux_browser_sign_in_note">Crux forgets sign-ins when you close this page.</string>
+    <string name="ux_browser_sign_in_dismiss">Dismiss</string>
+
+    <!-- Opened without an address -->
+    <string name="ux_browser_start_title">Open a page</string>
+    <string name="ux_browser_start_text">Without ads and trackers. When you close it, Crux forgets everything about it, sign-ins too.</string>
+    <string name="ux_browser_start_field">Web address</string>
+    <string name="ux_browser_start_example">example.com</string>
+    <string name="ux_browser_start_open">Open</string>
+    <string name="ux_browser_start_invalid">This is not a web address. There is no search here.</string>
+
+    <!-- Instead of a page -->
+    <string name="ux_browser_no_answer_title">%1$s did not open</string>
+    <string name="ux_browser_no_answer_text">Check your connection and try again, or open the page in your own browser.</string>
+    <string name="ux_browser_not_encrypted_title">%1$s is not secure</string>
+    <string name="ux_browser_not_encrypted_text">This link uses http, and the site gave no answer over an encrypted connection. Others on the network could read or change such a page, so Crux does not open it.</string>
+    <string name="ux_browser_certificate_title">%1$s could not prove who it is</string>
+    <string name="ux_browser_certificate_text">Its security certificate is not valid. That can be a mistake by the site, or somebody pretending to be it, so Crux does not open the page.</string>
+    <string name="ux_browser_ended_title">The page stopped</string>
+    <string name="ux_browser_ended_text">Android closed it, often to free memory. Reload to open it again.</string>
+    <string name="ux_browser_try_again">Try again</string>
+    <string name="ux_browser_unavailable_title">Crux\'s browser can\'t open here</string>
+    <string name="ux_browser_unavailable_text">This phone\'s WebView can\'t keep pages apart from the sites you are signed in to. Updating Android System WebView may help. Until then, links open in your own browser.</string>
+
+    <!-- Settings, Browsing: where links open -->
+    <string name="ux_links_title">Open links in</string>
+    <string name="ux_links_crux">Crux, without ads</string>
+    <string name="ux_links_crux_text">Ads and trackers are stopped, and the page is forgotten when you close it.</string>
+    <string name="ux_links_crux_missing">Not possible on this phone yet: its WebView can\'t keep pages apart from the sites you are signed in to.</string>
+    <string name="ux_links_browser">Your browser</string>
+    <string name="ux_links_browser_text">The one you use for everything else, with your own sign-ins.</string>
+    <string name="ux_links_reader_then_crux">Articles open as plain text, other links in Crux without ads.</string>
+    <string name="ux_links_reader_then_browser">Articles open as plain text, other links in your browser.</string>
+    <string name="ux_links_exceptions_none">None yet</string>
+    <plurals name="ux_links_exceptions_some">
+        <item quantity="one">%1$d site</item>
+        <item quantity="other">%1$d sites</item>
+    </plurals>
+    <string name="ux_links_exceptions_text">Links to these sites always open in your own browser. That helps where you want to stay signed in, or where a page needs its ads to work.</string>
+    <string name="ux_links_exceptions_empty">No sites yet. The menu of a page in Crux\'s browser can add its site too.</string>
+    <string name="ux_links_exceptions_add">Add a site</string>
+    <string name="ux_links_exceptions_add_button">Add</string>
+    <string name="ux_links_exceptions_refused">This is not a web address. Try something like example.com.</string>
+    <string name="ux_links_exceptions_own_tab">%1$s has its own tab in Crux, so its links open there.</string>
+    <string name="ux_links_exceptions_remove">Remove %1$s from the list</string>
+</resources>

@@ -77,6 +77,8 @@ internal data class ParsedArticle(
     val commentCount: Int? = null,
     val score: Int? = null,
     val wordCount: Int? = null,
+    /** The publisher's own categories. Read for [SponsoredItems] only and not stored. */
+    val categories: List<String> = emptyList(),
 )
 
 internal data class ParsedFeed(

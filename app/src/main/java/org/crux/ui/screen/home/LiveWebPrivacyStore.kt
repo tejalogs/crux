@@ -31,8 +31,8 @@ internal const val KEY_WEB_PRIVACY_SCHEMA = "web_privacy_schema"
  * 2 (1.0.13): Reddit NSFW unblur became opt-in and Reddit/LinkedIn became tap-to-play.
  * 3 (1.0.16): X became tap-to-play so video-heavy timelines stay smooth while scrolling.
  * 4 (2.2.0): "Remove ads from X's data" became on by default, as in Brave.
- * 5 (2.5.0): the calm defaults. Instagram's suggested posts and X's For you tab are hidden, and
- *   videos wait for a tap on Instagram and Mastodon too (docs/CALM_RULES.md).
+ * 5 (2.5.0): the calm defaults. Suggested posts on Instagram and LinkedIn and X's For you tab are
+ *   hidden, and videos wait for a tap on Instagram and Mastodon too (docs/CALM_RULES.md).
  */
 internal const val WEB_PRIVACY_SCHEMA_VERSION = 5
 
@@ -89,7 +89,7 @@ private fun hidingKey(site: LiveWebSite) = "hiding.${site.name}"
 private val SCHEMA_2_AUTOPLAY_RESET = listOf(LiveWebSite.Reddit, LiveWebSite.LinkedIn)
 
 /** What the schema 5 migration puts back on its new default, once. */
-private val SCHEMA_5_TWEAK_RESET = listOf(SiteTweak.InstagramSuggested, SiteTweak.XHideForYou)
+private val SCHEMA_5_TWEAK_RESET = listOf(SiteTweak.InstagramSuggested, SiteTweak.LinkedInSuggested, SiteTweak.XHideForYou)
 private val SCHEMA_5_AUTOPLAY_RESET = listOf(LiveWebSite.Instagram, LiveWebSite.Mastodon)
 
 /**
@@ -131,6 +131,8 @@ internal fun migrateWebPrivacyPrefs(prefs: SharedPreferences) {
  */
 internal class LiveWebPrivacyStore internal constructor(
     private val prefs: SharedPreferences,
+    /** Whether Crux has stepped back from Instagram, asked again for every page. */
+    private val care: () -> InstagramCare? = { null },
 ) {
     private val mutable = MutableStateFlow(migrateThenRead())
     val settings: StateFlow<WebPrivacySettings> = mutable.asStateFlow()
@@ -142,7 +144,7 @@ internal class LiveWebPrivacyStore internal constructor(
         mutable.update { next }
     }
 
-    fun configFor(site: LiveWebSite): LiveWebConfig = mutable.value.configFor(site)
+    fun configFor(site: LiveWebSite): LiveWebConfig = mutable.value.configFor(site, care = care())
 
     private fun migrateThenRead(): WebPrivacySettings {
         runCatching { migrateWebPrivacyPrefs(prefs) }
@@ -220,8 +222,10 @@ internal class LiveWebPrivacyStore internal constructor(
 
         fun get(context: Context): LiveWebPrivacyStore =
             instance ?: synchronized(this) {
+                val app = context.applicationContext
                 instance ?: LiveWebPrivacyStore(
-                    context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE),
+                    prefs = app.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE),
+                    care = { InstagramCareStore.get(app).state.value },
                 ).also { instance = it }
             }
     }

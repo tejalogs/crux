@@ -40,9 +40,6 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -53,6 +50,8 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -63,26 +62,19 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.OutlinedButton
-import compose.icons.fontawesomeicons.solid.ArrowUpRightFromSquare
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -100,10 +92,10 @@ import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -117,7 +109,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
-import androidx.webkit.WebSettingsCompat
+import androidx.webkit.ScriptHandler
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import compose.icons.FontAwesomeIcons
@@ -125,12 +117,15 @@ import compose.icons.fontawesomeicons.Solid
 import compose.icons.fontawesomeicons.solid.Bookmark
 import compose.icons.fontawesomeicons.solid.Copy
 import compose.icons.fontawesomeicons.solid.Download
-import compose.icons.fontawesomeicons.solid.RotateRight
 import compose.icons.fontawesomeicons.solid.ShareNodes
 import compose.icons.fontawesomeicons.solid.Xmark
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.crux.BuildConfig
@@ -141,17 +136,16 @@ import org.crux.data.model.tab.TimelineSpecIds
 import org.crux.data.model.tab.UiTimelineTabItem
 import org.crux.data.readinglist.DEFAULT_BOOKMARK_FOLDER_ID
 import org.crux.data.readinglist.ReadingListItem
-import org.crux.data.readinglist.ReadingListLoadProblem
 import org.crux.data.readinglist.ReadingListRepository
 import org.crux.ui.component.FAIcon
 import org.crux.ui.component.LocalBottomBarAccessory
 import org.crux.ui.lock.AppLock
-import org.crux.ui.screen.crux.CruxPlatform
-import org.crux.ui.screen.crux.PlatformBadge
 import org.crux.ui.screen.crux.hasSession
+import org.crux.ui.screen.home.calm.CalmHold
+import org.crux.ui.screen.home.calm.CalmPageHold
+import org.crux.ui.screen.home.calm.DayLog
 import org.crux.ui.screen.media.MediaLandscapeEffect
 import org.koin.compose.koinInject
-import java.io.ByteArrayInputStream
 import java.lang.ref.WeakReference
 import java.util.WeakHashMap
 import kotlin.math.abs
@@ -233,13 +227,17 @@ internal class LiveWebPages {
                 val currentUrl = existing.webView.url
                 if (site.isSignedOutXRoot(currentUrl)) {
                     existing.webView.loadUrl(site.startUrlForSession())
-                } else if (site.hasSession() && LiveWebSessionState.isAuthOrLoginUrl(currentUrl)) {
-                    existing.webView.loadUrl(site.homeUrl)
+                } else if (site.hasSession() && LiveWebSessionState.isLeftoverSignInUrl(currentUrl)) {
+                    existing.webView.loadUrl(site.startUrlFor(config.tweaks))
                 } else if (!site.hasSession() && isExternalOAuthUrl(currentUrl)) {
                     existing.webView.loadUrl(site.startUrlForSession())
                 }
             }
             ?: run {
+                // A page that is only built again, because a setting changed, keeps its place. It is saved
+                // here: the tab saves it too, but only after the new page has already been opened.
+                val isOpening = pages[site] == null
+                pages[site]?.takeIf { !it.rendererCrashed }?.saveSessionState()
                 dropPage(site)
                 clearSharedWebDataOnce(context)
                 val saved =
@@ -249,13 +247,16 @@ internal class LiveWebPages {
                         LiveWebSessionState.clear(context, site)
                         null
                     }
+                val startUrl = site.reopenUrl(saved?.first, config.tweaks, isOpening)
                 LiveWebPage(
                     site = site,
                     context = context,
-                    startUrl = saved?.first ?: site.startUrlForSession(),
-                    initialScrollY = saved?.second ?: 0,
+                    startUrl = startUrl,
+                    // The place belongs to the saved page; another feed starts at its top.
+                    initialScrollY = saved?.takeIf { it.first == startUrl }?.second ?: 0,
                     persistSession = config.rememberTabPosition,
                     config = config,
+                    opensSite = isOpening,
                 ).also {
                     it.onSiteLoaded = { onPageFinished?.invoke() }
                     it.onUnreadChanged = { count -> unread.set(site, count) }
@@ -312,9 +313,10 @@ internal class LiveWebPages {
 
     /** Reloads a site's home tab, e.g. after signing in on a separate page. */
     fun reload(site: LiveWebSite) {
-        val wv = pages[site]?.takeIf { !it.rendererCrashed }?.webView ?: return
-        if (site.hasSession() && LiveWebSessionState.isAuthOrLoginUrl(wv.url)) {
-            wv.loadUrl(site.homeUrl)
+        val page = pages[site]?.takeIf { !it.rendererCrashed } ?: return
+        val wv = page.webView
+        if (site.hasSession() && LiveWebSessionState.isLeftoverSignInUrl(wv.url)) {
+            wv.loadUrl(site.startUrlFor(page.config.tweaks))
         } else {
             wv.reload()
         }
@@ -365,21 +367,6 @@ internal class LiveWebPages {
 
 internal val LocalLiveWebPages = staticCompositionLocalOf<LiveWebPages?> { null }
 
-internal fun blockedTrackerResponse(): WebResourceResponse =
-    WebResourceResponse(
-        "text/plain",
-        "UTF-8",
-        204,
-        "No Content",
-        mapOf(
-            "Access-Control-Allow-Origin" to "*",
-            "Access-Control-Allow-Methods" to "GET, POST, OPTIONS",
-            "Access-Control-Allow-Headers" to "*",
-            "Cache-Control" to "no-store",
-        ),
-        ByteArrayInputStream(ByteArray(0)),
-    )
-
 /** Each [LiveWebPage] by its view, held weakly both ways, so a view's host can find its page. */
 private val pagesByView = WeakHashMap<WebView, WeakReference<LiveWebPage>>()
 
@@ -401,6 +388,8 @@ internal class LiveWebPage(
     initialScrollY: Int = 0,
     private val persistSession: Boolean = false,
     val config: LiveWebConfig = LiveWebPrivacyStore.get(context).configFor(site),
+    /** True when the app opens the site with this page, false when it only builds its page again. */
+    opensSite: Boolean = false,
 ) {
     private val appContext = context.applicationContext
     private val privacyCounters = LiveWebPrivacyCounters.get(appContext)
@@ -410,12 +399,69 @@ internal class LiveWebPage(
     private val ptrEnableBridgeMsg = bridgePtrMessage(allow = true, bridgeToken = bridgeToken)
     private val nsfwNoteBridgeMsg = bridgeRedditNsfwNoteMessage(bridgeToken)
     private val staleCodeBridgeMsg = bridgeStaleCodeMessage(bridgeToken)
+    private val reportTracker = PageReportTracker(site, DayLog.get(appContext))
     private var pendingRestoreScrollY = initialScrollY.coerceAtLeast(0)
+
+    /** What runs before the first page alone, such as "open on Following" on X. */
+    private var firstPageScript: ScriptHandler? = null
+
+    /** From the first page on, the person's own choice of feed counts. */
+    private fun letFirstPageScriptGo() {
+        firstPageScript?.remove()
+        firstPageScript = null
+    }
 
     var canGoBack by mutableStateOf(false)
         private set
     var currentUrl by mutableStateOf(startUrl)
         private set
+
+    /** What Crux took out of this page since it was loaded, for the site's sheet and its pauses. */
+    val report: StateFlow<PageReport> get() = reportTracker.report
+
+    private val mutableNotes = MutableSharedFlow<PageNote>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+
+    /** What just happened here and is worth a line to the person. Nobody listening means nothing is said. */
+    val notes: SharedFlow<PageNote> = mutableNotes.asSharedFlow()
+
+    private val reelsGate = InstagramReelsGate()
+
+    /** True when Instagram showed a notice about the account just now, until the person has read what Crux does. */
+    var hasSteppedBack by mutableStateOf(false)
+        private set
+
+    fun onStepBackRead() {
+        hasSteppedBack = false
+    }
+
+    /** Every address the page gets, from a load or from a page change of the site's own. */
+    private fun onAddress(url: String?) {
+        if (url.isNullOrBlank() || url == "about:blank") return
+        currentUrl = url
+        if (site == LiveWebSite.Instagram && noteInstagramPage(appContext, url, signedIn = isSignedIn)) hasSteppedBack = true
+    }
+
+    /** Turns back from Instagram's page of nothing but Reels, as [step] says. True when it did. */
+    private fun turnBack(
+        view: WebView,
+        step: ReelsStep,
+    ): Boolean {
+        when (step) {
+            ReelsStep.Continue -> return false
+            ReelsStep.Stay -> Unit
+            ReelsStep.GoBack -> view.post { view.goBack() }
+            ReelsStep.OpenFeed -> view.post { view.loadUrl(site.startUrlFor(config.tweaks)) }
+        }
+        if (step.showsNote) mutableNotes.tryEmit(PageNote.ReelsOff)
+        return true
+    }
+
+    private fun turnsBackFromReels(
+        view: WebView,
+        request: WebResourceRequest,
+    ): Boolean =
+        request.isForMainFrame &&
+            turnBack(view, reelsGate.onLoad(request.url?.toString(), config.tweaks, hasPage = hasCommittedVisible))
 
     // Physical pixels the shown dock covers at the bottom of this page; the page lifts its own bottom
     // bar by this much (dockLiftScript). Kept so a new page load gets the lift again.
@@ -538,7 +584,9 @@ internal class LiveWebPage(
     var onSiteLoaded: (() -> Unit)? = null
 
     /** The signed-in state last reported through [onSiteLoaded]; null until the first check. */
-    private var lastSessionState: Boolean? = null
+    private var lastSessionState: Boolean? by mutableStateOf(null)
+
+    val isSignedIn: Boolean get() = lastSessionState ?: site.hasSession()
 
     private val unblurRedditNsfw = site == LiveWebSite.Reddit && SiteTweak.RedditUnblurNsfw in config.tweaks
 
@@ -639,6 +687,9 @@ internal class LiveWebPage(
                 documentStartScripts.forEach { script ->
                     WebViewCompat.addDocumentStartJavaScript(this, script, site.documentStartOriginRules)
                 }
+                config.firstPageScript(site)?.takeIf { opensSite }?.let { script ->
+                    firstPageScript = WebViewCompat.addDocumentStartJavaScript(this, script, site.documentStartOriginRules)
+                }
             }
             configureWebViewHeadersAndDarkening(settings)
             attachSafeDownloadListener(this)
@@ -665,8 +716,9 @@ internal class LiveWebPage(
                             return
                         }
                         setRedditOver18Cookie()
+                        reportTracker.onPageStarted()
                         if (url != null && url != "about:blank") {
-                            currentUrl = url
+                            onAddress(url)
                             loadError = null
                             isLoading = true
                             loadProgress = 10
@@ -696,13 +748,14 @@ internal class LiveWebPage(
                         request: WebResourceRequest,
                     ): WebResourceResponse? =
                         // Runs on WebView's network thread: a map lookup and a counter, no locks.
-                        siteRequestResponse(site, config, request.url.host, privacyCounters)
+                        siteRequestResponse(site, config, request, privacyCounters)
+                            ?.also { reportTracker.onRequestStopped() }
                             ?: super.shouldInterceptRequest(view, request)
 
                     override fun shouldOverrideUrlLoading(
                         view: WebView,
                         request: WebResourceRequest,
-                    ): Boolean = handleMainFrameUrlOverride(view, request, site, config)
+                    ): Boolean = turnsBackFromReels(view, request) || handleMainFrameUrlOverride(view, request, site, config)
 
                     override fun onPageCommitVisible(
                         view: WebView?,
@@ -726,6 +779,7 @@ internal class LiveWebPage(
                             view.post { view.loadUrl(site.startUrlForSession()) }
                             return
                         }
+                        if (site.hasSession()) letFirstPageScriptGo()
                         // Fallback for WebViews that cannot inject at document start. Scope to site's own origins.
                         if (
                             !WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT) &&
@@ -735,7 +789,8 @@ internal class LiveWebPage(
                             config.documentStartScripts(site, bridgeToken).forEach { view.evaluateJavascript(it, null) }
                         }
                         val scrollToRestore = pendingRestoreScrollY
-                        if (scrollToRestore > 0) {
+                        // After an account notice nothing of Crux touches the page, not even its place.
+                        if (scrollToRestore > 0 && !config.leavesPageAlone) {
                             pendingRestoreScrollY = 0
                             val restoreScrollJs =
                                 if (site.feedScrollsInnerContainer) {
@@ -753,7 +808,7 @@ internal class LiveWebPage(
                                 350L,
                             )
                         }
-                        (url ?: view.url)?.takeIf { it.isNotBlank() && it != "about:blank" }?.let { currentUrl = it }
+                        onAddress(url ?: view.url)
                         canGoBack = computeWebViewCanGoBack(view.canGoBack(), url ?: view.url)
                         // The bridge only reports changes, so its last word must not be overwritten.
                         if (!ptrBridgeHeard) canPullToRefresh = true
@@ -776,7 +831,8 @@ internal class LiveWebPage(
                             view.post { view.loadUrl(site.startUrlForSession()) }
                             return
                         }
-                        (url ?: view.url)?.takeIf { it.isNotBlank() && it != "about:blank" }?.let { currentUrl = it }
+                        onAddress(url ?: view.url)
+                        turnBack(view, reelsGate.onVisited(url ?: view.url, config.tweaks, view.canGoBack()))
                         canGoBack = computeWebViewCanGoBack(view.canGoBack(), url ?: view.url)
                         if (redditNsfwNoteKey(redditNsfwNoteUrl) != redditNsfwNoteKey(url ?: view.url)) redditNsfwNoteUrl = null
                         notifyIfSessionChanged()
@@ -825,6 +881,7 @@ internal class LiveWebPage(
                     ): Boolean = handleCreateWindow(view, site, config, isUserGesture, resultMsg)
 
                     override fun onConsoleMessage(consoleMessage: ConsoleMessage?): Boolean {
+                        if (countsOnThisSite() && reportTracker.onMessage(consoleMessage?.message(), bridgeToken)) return true
                         val badgeCount = parseUnreadBridgeMessage(consoleMessage?.message(), bridgeToken)
                         if (badgeCount != null) {
                             // Page script can post this too, so it counts only from the site's own host.
@@ -895,6 +952,12 @@ internal class LiveWebPage(
                         return if (BuildConfig.DEBUG) super.onConsoleMessage(consoleMessage) else true
                     }
 
+                    /** Page script can post counts too, so they are read only on the site's own pages. */
+                    private fun countsOnThisSite(): Boolean {
+                        val host = this@LiveWebPage.webView.url?.let { runCatching { java.net.URI(it).host }.getOrNull() }
+                        return site.allows(host)
+                    }
+
                     // Page alerts and prompts are system dialogs in their own window: while App Lock
                     // is on they would draw above the cover (a fake PIN prompt), so cancel them.
                     override fun onJsAlert(
@@ -951,10 +1014,12 @@ internal class LiveWebPage(
                         callback: GeolocationPermissions.Callback?,
                     ) {
                         callback?.invoke(origin, false, false)
+                        mutableNotes.tryEmit(PageNote.LocationRefused)
                     }
 
                     override fun onPermissionRequest(request: PermissionRequest?) {
                         request?.deny()
+                        refusedAskOf(request?.resources)?.let(mutableNotes::tryEmit)
                     }
 
                     override fun onShowFileChooser(
@@ -1028,7 +1093,7 @@ internal class LiveWebPage(
             webView.clearFormData()
             webView.clearHistory()
         }
-        webView.loadUrl(site.startUrlForSession())
+        webView.loadUrl(site.startUrlFor(config.tweaks))
     }
 
     /**
@@ -1038,10 +1103,11 @@ internal class LiveWebPage(
     fun saveSessionState() {
         if (!persistSession) return
         val currentUrl = webView.url
-        val nativeY = webView.scrollY.coerceAtLeast(0)
-        // Saved at once with the view's own offset, since the page may be destroyed before the
-        // script below answers; the page's scroll position then refines it.
-        LiveWebSessionState.save(appContext, site, currentUrl, nativeY)
+        val viewY = webView.scrollY.coerceAtLeast(0)
+        // Saved at once with what is known, since the page may be destroyed before the script below
+        // answers; the page's scroll position then refines it.
+        val knownY = maxOf(viewY, toldPlace?.takeIf { (url, _) -> url == currentUrl }?.second ?: 0)
+        LiveWebSessionState.save(appContext, site, currentUrl, knownY)
         val readScrollJs =
             if (site.feedScrollsInnerContainer) {
                 "(function(){var m=document.querySelector('main#workspace,main,[role=\"main\"]');return Math.round(Math.max(window.scrollY||document.documentElement.scrollTop||0,(m&&m.scrollTop)||0));})()"
@@ -1049,10 +1115,14 @@ internal class LiveWebPage(
                 "Math.round(window.scrollY||document.documentElement.scrollTop||0)"
             }
         webView.evaluateJavascript(readScrollJs) { raw ->
-            val jsY = raw?.trim()?.toIntOrNull()?.coerceAtLeast(0) ?: 0
-            if (jsY > nativeY) LiveWebSessionState.save(appContext, site, currentUrl, jsY)
+            val pageY = raw?.trim()?.toIntOrNull()?.coerceAtLeast(0) ?: return@evaluateJavascript
+            toldPlace = currentUrl to pageY
+            LiveWebSessionState.save(appContext, site, currentUrl, maxOf(viewY, pageY))
         }
     }
+
+    /** The address and the place the page last told of. A page that scrolls inside itself, as LinkedIn's does, never moves the view. */
+    private var toldPlace: Pair<String?, Int>? = null
 
     /** Same as tapping a feed pill again: back to the top, or reload if already there. */
     fun readPostInView(onResult: (LiveWebPost?) -> Unit) {
@@ -1098,7 +1168,7 @@ internal class LiveWebPage(
                     420L,
                 )
             } else if (!isAtSiteHomeUrl(site, webView.url, signedIn = site.hasSession())) {
-                webView.loadUrl(reselectHomeUrl(site, signedIn = site.hasSession()))
+                webView.loadUrl(reselectHomeUrl(site, signedIn = site.hasSession(), config.tweaks))
             } else {
                 webView.reload()
             }
@@ -1354,26 +1424,44 @@ internal fun liveTabNotesBottomPadding(
     dockOverlap: Dp,
 ): Dp = pageBottom + dockOverlap.coerceAtLeast(0.dp)
 
+/** What the bars and the shown dock cover of a live tab, for whatever is drawn over its whole page. */
+@Composable
+private fun liveTabCoveredEdges(
+    contentPadding: PaddingValues,
+    dockOverlap: Dp,
+    dockRoom: Dp,
+): PaddingValues {
+    val direction = LocalLayoutDirection.current
+    return PaddingValues(
+        start = contentPadding.calculateStartPadding(direction),
+        top = contentPadding.calculateTopPadding(),
+        end = contentPadding.calculateEndPadding(direction),
+        bottom = maxOf(liveTabNotesBottomPadding(contentPadding.calculateBottomPadding(), dockOverlap), dockRoom),
+    )
+}
+
 @OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
 internal fun LiveWebTab(
     site: LiveWebSite,
     isCurrentlyVisible: Boolean,
     contentPadding: PaddingValues,
+    exits: SiteExits,
     dockOverlap: Dp = 0.dp,
+    /**
+     * What the shown dock takes at the bottom of the screen. A pause or a stop keeps clear of it, also
+     * on a Reel, where the page itself does not and [dockOverlap] is 0.
+     */
+    dockRoom: Dp = 0.dp,
+    over: SiteOverPage = remember(site) { SiteOverPage() },
 ) {
     val context = LocalContext.current
     val pages = LocalLiveWebPages.current ?: return
     val homeUrl = site.homeUrl
-    val store = remember(context) { LiveWebPrivacyStore.get(context) }
-    val allSettings by store.settings.collectAsState()
-    val rulesOverlay by SiteRulesStore.overlay.collectAsState()
-    val communityRules by CommunityRulesStore.rules.collectAsState()
+    val isInFront = isCurrentlyVisible && AppLock.isUnlocked
+    EndWhatIsOver(site, isInFront)
     // A changed setting or rule fix gives a new config, which makes the pages holder build a fresh page.
-    val config =
-        remember(allSettings, rulesOverlay, communityRules, site) {
-            allSettings.configFor(site, rulesOverlay, communityRules[site] ?: CommunityRules.Empty)
-        }
+    val config = rememberSiteConfig(site, hold = over.keepsPage)
     val sharedStoreSeen by remember(context) { SharedStoreNotice.seen(context) }.collectAsState()
     var crashGeneration by remember(site) { mutableIntStateOf(0) }
     // Set when the renderer died and the page waits for a tap instead of reloading by itself.
@@ -1399,7 +1487,9 @@ internal fun LiveWebTab(
         WebViewUnavailablePane(contentPadding = contentPadding) { buildAttempt += 1 }
         return
     }
+    SideEffect { over.page = page }
     LiveWebDockImmersiveReporter(owner = site, isVisible = isCurrentlyVisible, url = page.currentUrl)
+    SitePageDockReporter(page, over, isVisible = isCurrentlyVisible)
     LaunchedEffect(page.rendererCrashed) {
         if (page.rendererCrashed) {
             lastLossWasCrash = page.rendererDidCrash
@@ -1485,69 +1575,8 @@ internal fun LiveWebTab(
                 }
             }
         }
-    // A tap on the site's own bookmark or save button is only listened to. The Crux dock button
-    // above still opens the sheet at once; this reaction follows the Ask / Always / Off setting.
-    val nativeBookmarkMode by rememberUpdatedState(allSettings.nativeBookmarkMode)
     val bookmarkSnackbarHost = remember { SnackbarHostState() }
-    val bookmarkRepository = koinInject<ReadingListRepository>()
-    val bookmarkScope = rememberCoroutineScope()
-    val savedToCruxMsg = stringResource(R.string.linkedin_reading_list_saved)
-    val saveFailedMsg = stringResource(R.string.reading_list_save_failed)
-    val loadBlockedMsg = stringResource(R.string.reading_list_load_blocked)
-    val offerSaveActionLabel = stringResource(R.string.web_native_bookmark_snackbar_action)
-    val offerSaveMessage =
-        stringResource(R.string.web_native_bookmark_snackbar)
-    val nativeBookmarkAction =
-        remember(site, page) {
-            {
-                val reaction = nativeBookmarkReactionFor(site, nativeBookmarkMode)
-                if (reaction == null) {
-                    // Outside X and Reddit: the old behaviour, the save sheet opens for the person to decide.
-                    extractPostFromWebView(site, page.webView) { extracted ->
-                        if (AppLock.isUnlocked) pendingBookmarkPost = extracted
-                    }
-                } else if (reaction != NativeBookmarkReaction.Ignore) {
-                    extractPostFromWebView(site, page.webView) { extracted ->
-                        // The extraction is async: drop a result that lands after the app re-locked.
-                        if (AppLock.isUnlocked) {
-                            bookmarkSnackbarHost.currentSnackbarData?.dismiss()
-                            bookmarkScope.launch {
-                                when (reaction) {
-                                    NativeBookmarkReaction.SaveSilently -> {
-                                        val saved =
-                                            saveNativeBookmarkSilently(
-                                                repository = bookmarkRepository,
-                                                prefetcher = OfflineMediaPrefetcher(context),
-                                                post = extracted,
-                                            )
-                                        val message =
-                                            when {
-                                                saved -> savedToCruxMsg
-                                                bookmarkRepository.itemsLoadProblem.value == ReadingListLoadProblem.Blocked -> loadBlockedMsg
-                                                else -> saveFailedMsg
-                                            }
-                                        bookmarkSnackbarHost.showSnackbar(message, duration = SnackbarDuration.Short)
-                                    }
-
-                                    else -> {
-                                        val result =
-                                            bookmarkSnackbarHost.showSnackbar(
-                                                message = offerSaveMessage,
-                                                actionLabel = offerSaveActionLabel,
-                                                duration = SnackbarDuration.Short,
-                                            )
-                                        if (result == SnackbarResult.ActionPerformed && AppLock.isUnlocked) {
-                                            pendingBookmarkPost = extracted
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-                Unit
-            }
-        }
+    val nativeBookmarkAction = rememberNativeBookmarkAction(site, page, bookmarkSnackbarHost) { pendingBookmarkPost = it }
     DisposableEffect(accessory, isCurrentlyVisible, smartReply, bookmarkAction, nativeBookmarkAction, page) {
         if (isCurrentlyVisible) {
             accessory?.bookmarkPost = bookmarkAction
@@ -1581,9 +1610,17 @@ internal fun LiveWebTab(
     // Also runs this tab's private-screen guard, which stays on behind App Lock (isCurrentlyVisible).
     WebSessionLifecycleSuspender(
         webView = page.webView,
-        isVisible = isCurrentlyVisible && AppLock.isUnlocked,
+        isVisible = isInFront && over.hold != CalmHold.Still,
         privateScreenVisible = isCurrentlyVisible,
     )
+    CalmPageHold(page.webView, over.hold)
+    LaunchedEffect(accessory, over.hold, isCurrentlyVisible, page.currentUrl) {
+        // A pause or a stop never leaves the person without the way to the other tabs.
+        if (over.hold != CalmHold.None && isCurrentlyVisible) {
+            accessory?.webDockExpanded = true
+            accessory?.peekDock()
+        }
+    }
     BackHandler(enabled = isCurrentlyVisible && (page.customVideoView != null || page.canGoBack)) {
         if (page.customVideoView != null) {
             page.exitFullscreenVideo()
@@ -1642,110 +1679,16 @@ internal fun LiveWebTab(
                     it.removeAllViews()
                 },
             )
-            AnimatedVisibility(
-                visible = page.isLoading && page.loadError == null,
-                enter = fadeIn(),
-                exit = fadeOut(),
-                modifier =
-                    Modifier
-                        .align(Alignment.TopCenter)
-                        .fillMaxWidth()
-                        .padding(top = contentPadding.calculateTopPadding()),
-            ) {
-                LinearProgressIndicator(
-                    progress = { (page.loadProgress / 100f).coerceIn(0.05f, 1f) },
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .height(2.dp),
+            val belowStatusBar = Modifier.padding(top = contentPadding.calculateTopPadding())
+            SiteLoadProgress(page, Modifier.align(Alignment.TopCenter).then(belowStatusBar))
+            SiteOpeningPane(site, page, belowStatusBar)
+            if (page.loadError != null) {
+                SiteLoadErrorPane(
+                    site = site,
+                    onRetry = { page.webView.reload() },
+                    modifier = Modifier.padding(contentPadding),
+                    onOpenInBrowser = { openInSystemBrowser(context, page.currentUrl) },
                 )
-            }
-            AnimatedVisibility(
-                visible = !page.hasLoadedOnce && !page.hasCommittedVisible && page.isLoading && page.loadProgress < 50 && page.loadError == null,
-                enter = fadeIn(),
-                exit = fadeOut(),
-                modifier =
-                    Modifier
-                        .fillMaxSize()
-                        .padding(top = contentPadding.calculateTopPadding()),
-            ) {
-                Surface(
-                    modifier = Modifier.fillMaxSize(),
-                    color = MaterialTheme.colorScheme.background,
-                ) {
-                    Column(
-                        modifier = Modifier.fillMaxSize(),
-                        verticalArrangement = Arrangement.Center,
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        PlatformBadge(platform = CruxPlatform.forSite(site), size = 56.dp)
-                        Spacer(Modifier.height(16.dp))
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(24.dp),
-                            strokeWidth = 2.5.dp,
-                        )
-                        Spacer(Modifier.height(12.dp))
-                        Text(
-                            text = stringResource(R.string.live_web_opening_site, site.label),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-            }
-            val error = page.loadError
-            if (error != null) {
-                Surface(
-                    modifier =
-                        Modifier
-                            .fillMaxSize()
-                            .padding(contentPadding),
-                    color = MaterialTheme.colorScheme.background,
-                ) {
-                    Column(
-                        modifier = Modifier.fillMaxSize().padding(24.dp),
-                        verticalArrangement = Arrangement.Center,
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        PlatformBadge(platform = CruxPlatform.forSite(site), size = 56.dp)
-                        Spacer(Modifier.height(16.dp))
-                        Text(
-                            text = stringResource(R.string.crux_web_error_title, site.label),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                        )
-                        Spacer(Modifier.height(6.dp))
-                        Text(
-                            text = stringResource(R.string.crux_web_error_subtitle),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            textAlign = TextAlign.Center,
-                        )
-                        Spacer(Modifier.height(20.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            FilledTonalButton(onClick = { page.webView.reload() }) {
-                                FAIcon(
-                                    FontAwesomeIcons.Solid.RotateRight,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(14.dp),
-                                )
-                                Spacer(Modifier.width(8.dp))
-                                Text(stringResource(R.string.crux_web_error_retry))
-                            }
-                            OutlinedButton(onClick = {
-                                openInSystemBrowser(context, page.currentUrl)
-                            }) {
-                                FAIcon(
-                                    FontAwesomeIcons.Solid.ArrowUpRightFromSquare,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(14.dp),
-                                )
-                                Spacer(Modifier.width(8.dp))
-                                Text(stringResource(R.string.web_open_in_browser))
-                            }
-                        }
-                    }
-                }
             }
             if (site == LiveWebSite.Reddit) {
                 LaunchedEffect(page, AppLock.isUnlocked) {
@@ -1790,6 +1733,15 @@ internal fun LiveWebTab(
                 SnackbarHost(hostState = bookmarkSnackbarHost)
             }
             FullscreenWebVideoOverlay(page = page)
+            SitePageExtras(
+                site = site,
+                page = page,
+                over = over,
+                isInFront = isInFront,
+                exits = exits,
+                snackbarHost = bookmarkSnackbarHost,
+                coveredEdges = liveTabCoveredEdges(contentPadding, dockOverlap, dockRoom),
+            )
         }
     }
     val imageUrl = contextImageUrl
@@ -2106,7 +2058,7 @@ internal fun handleMainFrameUrlOverride(
         }
 
         is MainFrameUrlAction.OpenOutside -> {
-            view.openTappedLinkOutsideWebView(action.url, config.cleanLinks, config.openInReader, action.hasGesture)
+            view.openTappedLinkOutsideWebView(action.url, config.cleanLinks, action.hasGesture)
             true
         }
 
@@ -2150,7 +2102,7 @@ internal fun handleCreateWindow(
             }
 
             is MainFrameUrlAction.OpenOutside -> {
-                parentWebView.openTappedLinkOutsideWebView(action.url, config.cleanLinks, config.openInReader, action.hasGesture)
+                parentWebView.openTappedLinkOutsideWebView(action.url, config.cleanLinks, action.hasGesture)
                 return false
             }
 
@@ -2225,7 +2177,7 @@ internal fun handleCreateWindow(
                         popup: WebView,
                         request: WebResourceRequest,
                     ): WebResourceResponse? =
-                        siteRequestResponse(site, config, request.url.host, popupCounters)
+                        siteRequestResponse(site, config, request, popupCounters)
                             ?: super.shouldInterceptRequest(popup, request)
 
                     private fun handleTarget(targetUrl: String): Boolean {
@@ -2251,7 +2203,7 @@ internal fun handleCreateWindow(
                             }
 
                             is MainFrameUrlAction.OpenOutside -> {
-                                parentWebView.openTappedLinkOutsideWebView(action.url, config.cleanLinks, config.openInReader, action.hasGesture)
+                                parentWebView.openTappedLinkOutsideWebView(action.url, config.cleanLinks, action.hasGesture)
                             }
 
                             is MainFrameUrlAction.OpenDialOrMail -> {
@@ -2416,11 +2368,44 @@ internal fun PrivateScreenGuard(
 /** How often a site WebView without a [LiveWebPage] is checked for a private page while shown. */
 private const val PRIVATE_SCREEN_POLL_MS = 300L
 
-/** Where reselecting [site]'s tab navigates: Mastodon's root is Explore for some sessions, so signed in it goes to /home. */
+/**
+ * Where reselecting [site]'s tab navigates: Mastodon's root is Explore for some sessions, so signed in it
+ * goes to /home, and Instagram opens on the accounts the person follows while that switch is on.
+ */
 internal fun reselectHomeUrl(
     site: LiveWebSite,
     signedIn: Boolean,
-): String = if (site == LiveWebSite.Mastodon && signedIn) site.homeUrl.trimEnd('/') + "/home" else site.homeUrl
+    tweaks: Set<SiteTweak> = emptySet(),
+): String =
+    when {
+        site == LiveWebSite.Mastodon && signedIn -> site.homeUrl.trimEnd('/') + "/home"
+        site == LiveWebSite.Instagram && signedIn -> instagramStartUrl(tweaks, signedIn = true)
+        else -> site.homeUrl
+    }
+
+/**
+ * Where a site's tab opens: the page the person left, or the site's start. [isOpening] is false when
+ * the page is only built again because a setting changed.
+ */
+internal fun LiveWebSite.reopenUrl(
+    savedUrl: String?,
+    tweaks: Set<SiteTweak>,
+    isOpening: Boolean,
+): String =
+    when {
+        savedUrl == null -> startUrlFor(tweaks)
+        this == LiveWebSite.Instagram && isOpening -> instagramReopenUrl(savedUrl, tweaks, signedIn = hasSession())
+        else -> savedUrl
+    }
+
+/** What to tell the person when a page asked for the camera or the microphone and was turned down. */
+internal fun refusedAskOf(resources: Array<String>?): PageNote? =
+    when {
+        resources == null -> null
+        PermissionRequest.RESOURCE_VIDEO_CAPTURE in resources -> PageNote.CameraRefused
+        PermissionRequest.RESOURCE_AUDIO_CAPTURE in resources -> PageNote.MicrophoneRefused
+        else -> null
+    }
 
 /** True when [url] is already at [site]'s main home feed (or sign-in page), so reselecting reloads instead of navigating home. */
 internal fun isAtSiteHomeUrl(

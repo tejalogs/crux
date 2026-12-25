@@ -12,6 +12,7 @@ import org.crux.ui.screen.home.ProtectionLevel
 import org.crux.ui.screen.home.SiteTweak
 import org.crux.ui.screen.home.WEB_PRIVACY_SCHEMA_VERSION
 import org.crux.ui.screen.home.WebPrivacySettings
+import org.crux.ui.screen.home.calm.CalmSettings
 
 class PrivacyBackupTest {
     @Test
@@ -222,5 +223,16 @@ class PrivacyBackupTest {
             WebPrivacySettings.Default.updateSite(LiveWebSite.X) { it.withTweak(SiteTweak.XPromoted, false) }
         val restored = WebPrivacySettings.Default.mergedWith(original.toBackup())
         assertFalse(SiteTweak.XPromoted in restored.site(LiveWebSite.X).tweaks)
+    }
+
+    @Test
+    fun aBackupCarriesTheCalmRulesAndTheFeedChoiceAndAnOlderOneSaysNothing() {
+        val payload = CruxBackupPayload(calm = CalmSettings(pauseSeconds = 0, dailyMinutes = 60), hideSponsoredFeedPosts = false)
+        val read = JSON.decodeFromString(CruxBackupPayload.serializer(), JSON.encodeToString(CruxBackupPayload.serializer(), payload))
+        assertEquals(payload.calm, read.calm)
+        assertEquals(false, read.hideSponsoredFeedPosts)
+        val older = JSON.decodeFromString(CruxBackupPayload.serializer(), """{"version":3}""")
+        assertNull(older.calm)
+        assertNull(older.hideSponsoredFeedPosts)
     }
 }

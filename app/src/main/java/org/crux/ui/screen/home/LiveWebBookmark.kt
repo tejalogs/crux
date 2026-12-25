@@ -150,7 +150,8 @@ internal val EXTRACT_BOOKMARK_POST_SCRIPT =
             if (candidates.indexOf(uFound[uf]) === -1) candidates.push(uFound[uf]);
           }
         }
-        var best = null, bestDist = 1e9;
+        var best = null, bestDist = 1e9, viewed = xNextViewed(candidates);
+        candidates = xNextPosts(candidates);
         // The page engine keeps the post tapped last (within a few seconds) in its own closure and
         // hands it over through this event; nothing about the tap is written into the page. Only a
         // connected post element is taken, so nothing else on the page can choose what is saved.
@@ -160,6 +161,8 @@ internal val EXTRACT_BOOKMARK_POST_SCRIPT =
         try {
           if (tapped && tapped.nodeType === 1 && tapped.isConnected && tapped.matches && tapped.matches(sel)) best = tapped;
         } catch (e) {}
+        // In X's newer client: the post whose video or photo is open, else the whole post, not one it quotes.
+        best = viewed || xNextPost(best || tapped) || best;
         if (!best && tapped && tapped.nodeType === 1 && tapped.isConnected) {
           best = uClimbToCard(tapped) || (isUniversalCard(tapped) ? tapped : null);
         }
@@ -211,6 +214,8 @@ internal val EXTRACT_BOOKMARK_POST_SCRIPT =
           authorName = xp.name;
           authorHandle = xp.handle;
           text = xp.text;
+          // The newer client: a post that is only a picture is known by who posted it.
+          if (xp.url) { link = xp.url; linkFound = true; avatar = xp.avatar; text = text || 'Post by ' + (xp.name || 'X'); }
           // The post's own time link, not a quoted post's (a plain loop: older WebViews reject has-selectors).
           var sl = null;
           var sls = root.querySelectorAll('a[href*="/status/"]');
@@ -218,9 +223,9 @@ internal val EXTRACT_BOOKMARK_POST_SCRIPT =
             if (sls[si].querySelector('time') && !xQuoteOf(sls[si], root) && !uSubCardOf(sls[si], root)) sl = sls[si];
           }
           if (!sl) sl = sls.length ? sls[0] : null;
-          if (sl && sl.href) { link = sl.href.split('?')[0]; linkFound = true; }
+          if (!linkFound && sl && sl.href) { link = sl.href.split('?')[0]; linkFound = true; }
           var avImg = root.querySelector('[data-testid*="UserAvatar"] img, img[src*="profile_images"]');
-          if (avImg && avImg.src) avatar = avImg.src;
+          if (!avatar && avImg && avImg.src) avatar = avImg.src;
         } else if (host.indexOf('instagram.com') !== -1) {
           var igPath = location.pathname || '';
           var igUserMatch = igPath.match(/^\/([a-zA-Z0-9._]+)\/(?:reel|p)\//);

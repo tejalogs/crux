@@ -50,7 +50,22 @@ class SettingsSearchFocusTest {
         assertEquals(Route.Settings.PrivacyTrafficLog, byId.getValue("traffic_log").route)
     }
 
-    /** Every result that scrolls to a row has exactly that row tagged in the settings sources. */
+    @Test
+    fun aSitesSwitchScrollsToItsRowAndASitesCardComesUpByItself() {
+        val byId = buildSettingsSearchIndex(text = { "t$it" }, sdkInt = 99, isDebug = true).associateBy { it.id }
+        val switch = byId.getValue("site_instagram_instagramreels")
+        assertEquals(Route.Settings.PrivacyTweaks("Instagram"), switch.route)
+        assertTrue(switch.scrollsToRow())
+        val card = byId.getValue("site_instagram")
+        assertEquals(Route.Settings.PrivacyTweaks("Instagram"), card.route)
+        assertFalse(card.scrollsToRow())
+    }
+
+    /**
+     * Every result that scrolls to a row has exactly that row tagged in the settings sources. The rows
+     * of the site cards and of the Calm page are named while they are drawn: SiteSettingsScreenTest and
+     * the Calm page's own test look for those.
+     */
     @Test
     fun everyRowResultHasATaggedRow() {
         val dir = File("src/main/java/org/crux/ui/screen/settings")
@@ -61,7 +76,7 @@ class SettingsSearchFocusTest {
                 .flatMap { f -> tagRegex.findAll(f.readText()).map { it.groupValues[1] }.toList() }
         // Big screen, so the index holds every row that can be shown anywhere (Deck mode is big-screen only).
         val index = buildSettingsSearchIndex(text = { "t$it" }, sdkInt = 99, isDebug = true, isBigScreen = true)
-        val expected = index.filter { it.scrollsToRow() }.map { it.id }.toSet()
+        val expected = index.filter { it.scrollsToRow() && it.id !in SITE_SWITCH_IDS && it.route != Route.Settings.Calm }.map { it.id }.toSet()
         val allIds = index.map { it.id }.toSet()
 
         assertEquals("rows without a tag", emptySet<String>(), expected - tagged.toSet())

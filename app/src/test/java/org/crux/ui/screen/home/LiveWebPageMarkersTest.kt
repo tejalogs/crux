@@ -58,6 +58,8 @@ class LiveWebPageMarkersTest {
                 EngineMarks.unblurred,
                 REDDIT_SCROLL_FREE_ATTR,
                 REDDIT_NSFW_EMPTY_ATTR,
+                INSTAGRAM_HELD_MARK,
+                INSTAGRAM_AWAY_MARK,
             )
 
     private val propMarks: List<String>

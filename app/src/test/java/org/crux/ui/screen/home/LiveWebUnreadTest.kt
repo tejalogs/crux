@@ -102,8 +102,8 @@ class LiveWebUnreadTest {
     }
 
     @Test
-    fun unreadDotsAreOnByDefault() {
-        assertTrue(AppSettings(version = "").unreadDotsOnTabs)
-        assertTrue(AppSettings.default.unreadDotsOnTabs)
+    fun unreadNumbersAreOffUntilSomeoneAsksForThem() {
+        assertFalse(AppSettings(version = "").unreadDotsOnTabs)
+        assertFalse(AppSettings.default.unreadDotsOnTabs)
     }
 }

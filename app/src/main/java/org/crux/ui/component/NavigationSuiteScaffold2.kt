@@ -739,7 +739,7 @@ private fun SharedTransitionScope.BottomFab(
                     if (isExpanded) {
                         DockHeight
                     } else {
-                        44.dp
+                        48.dp
                     },
                 ),
     ) {

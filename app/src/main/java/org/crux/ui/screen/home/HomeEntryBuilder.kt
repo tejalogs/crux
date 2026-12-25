@@ -12,8 +12,7 @@ import org.crux.ui.component.BottomSheetSceneStrategy
 import org.crux.ui.component.platform.LocalWindowSizeClass
 import org.crux.ui.component.platform.WindowSizeClass
 import org.crux.ui.route.Route
-import org.crux.ui.screen.instagram.InstagramWebScreen
-import org.crux.ui.screen.linkedin.LinkedInWebScreen
+import org.crux.ui.screen.browser.BrowserScreen
 import org.crux.ui.screen.readinglist.ReadingListScreen
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3AdaptiveApi::class)
@@ -106,20 +105,24 @@ internal fun EntryProviderScope<NavKey>.homeEntryBuilder(
     entry<Route.InstagramWeb>(
         metadata = ListDetailSceneStrategy.detailPane("instagram_web"),
     ) { args ->
-        InstagramWebScreen(
+        LiveWebScreen(
+            siteName = LiveWebSite.Instagram.name,
             onBack = onBack,
             initialUrl = args.initialUrl,
             forSignIn = args.forSignIn,
+            onNavigate = navigate,
         )
     }
 
     entry<Route.LinkedInWeb>(
         metadata = ListDetailSceneStrategy.detailPane("linkedin_web"),
     ) { args ->
-        LinkedInWebScreen(
+        LiveWebScreen(
+            siteName = LiveWebSite.LinkedIn.name,
             onBack = onBack,
             initialUrl = args.initialUrl,
             forSignIn = args.forSignIn,
+            onNavigate = navigate,
         )
     }
 
@@ -131,7 +134,14 @@ internal fun EntryProviderScope<NavKey>.homeEntryBuilder(
             onBack = onBack,
             initialUrl = args.initialUrl,
             forSignIn = args.forSignIn,
+            onNavigate = navigate,
         )
+    }
+
+    entry<Route.Browser>(
+        metadata = ListDetailSceneStrategy.detailPane("browser"),
+    ) { args ->
+        BrowserScreen(url = args.url, onBack = onBack)
     }
 
     // Full-screen on purpose: never give this bottom-sheet or dialog metadata, so it can never

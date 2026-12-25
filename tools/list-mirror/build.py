@@ -1,9 +1,13 @@
 #!/usr/bin/env python3
-"""Builds web/rules/list-lines.txt: the lines of Crux's four filter lists that name one of the
-five sites Crux opens, so phones can fetch a few kilobytes often instead of about 1.4 MB.
+"""Builds web/rules/list-lines.txt: the lines of Crux's filter lists that name one of the five
+sites Crux opens, so phones can fetch a few kilobytes often instead of several megabytes.
 
 The app re-checks every line with its own parser, so this filter only has to keep a superset of
 what the app would keep from the full lists (the same test as isForOurSites in CommunityRules.kt).
+
+Lines of the three AdGuard lists are written as comments, "!~ <list> <line>". An app from before
+they were added skips comments, and it must: it has neither the refusals those lists need nor the
+link between a line and the person's switch. Newer apps read them (SwitchedLists.kt).
 
 Usage: build.py OUT_FILE [--live URL] [--diff-url URL]
 --diff-url only adds the per-site +/- comparison against the live copy to the job summary.
@@ -26,6 +30,25 @@ SOURCES = [
     ("brave-firstparty", "https://raw.githubusercontent.com/brave/adblock-lists/master/brave-lists/brave-firstparty.txt", "MPL-2.0", 500),
     ("easylist", "https://ublockorigin.github.io/uAssetsCDN/thirdparties/easylist.txt", "GPL-3.0 or CC BY-SA 3.0", 500),
 ]
+
+# Read by newer apps only, each line under a switch of the person's. Without them the mirror is still
+# good, so a failed fetch keeps the live copy's lines instead of stopping the build.
+SWITCHED_SOURCES = [
+    ("adguard-app-banners", "https://filters.adtidy.org/extension/ublock/filters/20.txt", "GPL-3.0", 500),
+    ("adguard-other-annoyances", "https://filters.adtidy.org/extension/ublock/filters/21.txt", "GPL-3.0", 500),
+    ("adguard-mobile-ads", "https://filters.adtidy.org/extension/ublock/filters/11.txt", "GPL-3.0", 500),
+]
+SWITCHED_MARK = "!~ "
+
+# Who wrote the lists, and where each licence can be read, for the notice at the top of the file.
+CREDITS = [
+    "uBlock Origin filters and quick fixes, by the uBlock Origin team, GPL-3.0: https://github.com/uBlockOrigin/uAssets/blob/master/LICENSE",
+    "Brave first-party list, by Brave Software, MPL-2.0: https://github.com/brave/adblock-lists/blob/master/LICENSE",
+    "EasyList, by the EasyList authors (https://easylist.to/), GPL-3.0 or later, or CC BY-SA 3.0 or later: https://easylist.to/pages/licence.html",
+    "AdGuard Mobile App Banners, Other Annoyances and Mobile Ads, by AdGuard, GPL-3.0: https://github.com/AdguardTeam/AdguardFilters/blob/master/LICENSE",
+]
+# The app looks for the build stamp in the first 20 lines and keeps no more of them than that.
+MAX_HEADER_LINES = 20
 
 SITE_HOSTS = {
     "x.com": ["x.com", "twitter.com", "mobile.x.com", "mobile.twitter.com"],
@@ -54,7 +77,8 @@ USER_AGENT = "Crux-list-mirror"
 
 
 def covers(domain, host):
-    return host == domain or host.endswith("." + domain)
+    # "com" alone is a list's way of saying "many sites", not one of these five.
+    return host == domain or ("." in domain and host.endswith("." + domain))
 
 
 def for_our_sites(line):
@@ -144,7 +168,105 @@ def has_control(line):
 
 
 def rules_of(text):
-    return [line for line in split_lines(text) if line and not line.startswith("!")]
+    """The lines an app acts on: rules, and the marked ones of the AdGuard lists."""
+    return [line for line in split_lines(text) if line and (line.startswith(SWITCHED_MARK) or not line.startswith("!"))]
+
+
+def kept_lines(source, text):
+    """The lines of one list that name a site of ours, each once. Raises when it is no filter list."""
+    source_id, _, _, min_lines = source
+    lines = split_lines(text)
+    if len(lines) < min_lines:
+        raise RuntimeError(f"{source_id}: only {len(lines)} lines, not a filter list")
+    kept = [l for l in lines if len(l) <= MAX_LINE_CHARS and not has_control(l) and for_our_sites(l)]
+    print(f"{source_id}: kept {len(kept)} of {len(lines)} lines", file=sys.stderr)
+    return list(dict.fromkeys(kept))
+
+
+def source_line(source):
+    source_id, url, licence, _ = source
+    return f"! Source: {source_id} ({licence}) {url}"
+
+
+def main_body(read):
+    """The lists every app reads, with a line naming each. Any failure stops the build."""
+    body = []
+    for source in SOURCES:
+        body += [source_line(source)] + kept_lines(source, read(source[1]))
+    return body
+
+
+def is_hide_line(line):
+    """Hide rules and exceptions to them: the app runs no script from the AdGuard lists."""
+    rule = LINE.match(line.strip()).group(3)
+    return not rule.startswith(("+js(", "^"))
+
+
+def switched_body(read, live_text):
+    """The AdGuard lists' hide lines, marked. A list that cannot be read keeps its live lines."""
+    body = []
+    for source in SWITCHED_SOURCES:
+        mark = SWITCHED_MARK + source[0] + " "
+        try:
+            lines = [mark + line for line in kept_lines(source, read(source[1])) if is_hide_line(line)]
+        except Exception as error:  # these lists are extra: the four above must still go out
+            lines = [line for line in split_lines(live_text or "") if line.startswith(mark)]
+            print(f"{source[0]}: not read ({error}); keeping {len(lines)} live lines", file=sys.stderr)
+        body += [source_line(source)] + lines
+    return body
+
+
+def header_lines(now, commit):
+    """What the file is, when it was changed and from what (GPL-3.0 section 5, MPL-2.0, CC BY-SA)."""
+    day = time.strftime("%Y-%m-%d", time.gmtime(now))
+    return [
+        "! Crux list mirror: the lines of public filter lists that name x.com, twitter.com,",
+        "! instagram.com, reddit.com, linkedin.com or mastodon.social, for the Crux app.",
+        f"! Generated-At: {int(now)}",
+        f"! Commit: {commit}",
+        f"! Modified by the Crux project on {day}, from the lists named below: every line that names none of",
+        "! those sites was left out, repeated lines were dropped, and the AdGuard lines were marked with",
+        '! "!~" and the name of their list. Nothing else was changed. The rules are their authors\' work:',
+        *[f"! - {credit}" for credit in CREDITS],
+        "! Each part keeps its own licence. The full lists are at the addresses in the Source lines.",
+        "! Made by https://github.com/tejalogs/crux/blob/main/tools/list-mirror/build.py",
+    ]
+
+
+def check_floors(body, live_text):
+    """Stops the build when a list lost too much, and writes the comparison for the job summary."""
+    main_rules = [line for line in rules_of("\n".join(body)) if not line.startswith(SWITCHED_MARK)]
+    if len(main_rules) < MIN_KEPT:
+        raise RuntimeError("too few rules kept; a list may have changed format")
+    counts = site_counts(main_rules)
+    print("per site: " + ", ".join(f"{site} {n}" for site, n in counts.items()), file=sys.stderr)
+    live_rules = None if live_text is None else rules_of(live_text)
+    write_summary(summary_table(counts, live_rules, rules_of("\n".join(body))))
+    problems = floor_problems(counts)
+    if problems:
+        raise RuntimeError("a site fell below its floor: " + "; ".join(problems))
+
+
+def live_is_current(live_text, body, now):
+    """True when the live copy holds the same rules, from the same commit, and is young enough."""
+    stamp = re.search(r"^! Generated-At: (\d+)$", live_text, re.M)
+    age_hours = (now - int(stamp.group(1))) / 3600 if stamp else 1e9
+    # A scheduled run can replace a queued push deploy (one pending run per concurrency
+    # group), so it also deploys whenever the live site was built from another commit.
+    commit = re.search(r"^! Commit: (\S+)$", live_text, re.M)
+    same_commit = commit is not None and commit.group(1) == COMMIT
+    return same_commit and rules_of(live_text) == rules_of("\n".join(body)) and 0 <= age_hours < REBUILD_HOURS
+
+
+def read_live(url):
+    """The live copy, or None: a missing one just means there is nothing to compare with."""
+    if not url:
+        return None
+    try:
+        return fetch(url)
+    except Exception as error:
+        print(f"live copy not read ({error})", file=sys.stderr)
+        return None
 
 
 def main():
@@ -155,56 +277,16 @@ def main():
     out_path = args[0]
     live_url = args[args.index("--live") + 1] if "--live" in args else None
     diff_url = args[args.index("--diff-url") + 1] if "--diff-url" in args else live_url
+    live_text = read_live(diff_url)
 
-    body = []
-    for source_id, url, licence, min_lines in SOURCES:
-        lines = split_lines(fetch(url))
-        if len(lines) < min_lines:
-            raise RuntimeError(f"{source_id}: only {len(lines)} lines, not a filter list")
-        kept = [l for l in lines if len(l) <= MAX_LINE_CHARS and not has_control(l) and for_our_sites(l)]
-        body.append(f"! Source: {source_id} ({licence}) {url}")
-        body.extend(dict.fromkeys(kept))
-        print(f"{source_id}: kept {len(kept)} of {len(lines)} lines", file=sys.stderr)
+    now = time.time()
+    body = main_body(fetch) + switched_body(fetch, live_text)
+    check_floors(body, live_text)
+    if live_url and live_text is not None and live_is_current(live_text, body, now):
+        print("unchanged and recent: nothing to deploy", file=sys.stderr)
+        return 3
 
-    kept_rules = rules_of("\n".join(body))
-    if len(kept_rules) < MIN_KEPT:
-        raise RuntimeError("too few rules kept; a list may have changed format")
-    counts = site_counts(kept_rules)
-    print("per site: " + ", ".join(f"{site} {n}" for site, n in counts.items()), file=sys.stderr)
-    live_rules = None
-    if diff_url:
-        try:
-            live_rules = rules_of(fetch(diff_url))
-        except Exception as error:  # the comparison is only for the summary
-            print(f"live copy not read for the summary ({error})", file=sys.stderr)
-    write_summary(summary_table(counts, live_rules, kept_rules))
-    problems = floor_problems(counts)
-    if problems:
-        raise RuntimeError("a site fell below its floor: " + "; ".join(problems))
-
-    if live_url:
-        try:
-            live = fetch(live_url)
-            stamp = re.search(r"^! Generated-At: (\d+)$", live, re.M)
-            age_hours = (time.time() - int(stamp.group(1))) / 3600 if stamp else 1e9
-            # A scheduled run can replace a queued push deploy (one pending run per concurrency
-            # group), so it also deploys whenever the live site was built from another commit.
-            commit = re.search(r"^! Commit: (\S+)$", live, re.M)
-            same_commit = commit is not None and commit.group(1) == COMMIT
-            if same_commit and rules_of(live) == rules_of("\n".join(body)) and 0 <= age_hours < REBUILD_HOURS:
-                print(f"unchanged, live copy {age_hours:.1f} h old: nothing to deploy", file=sys.stderr)
-                return 3
-        except Exception as error:  # a missing live copy just means deploy
-            print(f"live copy not read ({error}); deploying", file=sys.stderr)
-
-    header = [
-        "! Crux list mirror: the lines of uBlock Origin filters and quick fixes, Brave first-party and",
-        "! EasyList that name x.com, twitter.com, instagram.com, reddit.com, linkedin.com or mastodon.social.",
-        "! Each source keeps its own licence (named below); built by tools/list-mirror/build.py.",
-        f"! Generated-At: {int(time.time())}",
-        f"! Commit: {COMMIT}",
-    ]
-    text = "\n".join(header + body) + "\n"
+    text = "\n".join(header_lines(now, COMMIT) + body) + "\n"
     if len(text.encode("utf-8")) > MAX_OUT_BYTES:
         raise RuntimeError("mirror too large")
     with open(out_path, "w", encoding="utf-8") as handle:

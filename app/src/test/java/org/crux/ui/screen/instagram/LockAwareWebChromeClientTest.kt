@@ -1,9 +1,12 @@
 package org.crux.ui.screen.instagram
 
+import android.graphics.Bitmap
+import android.graphics.Color
 import android.webkit.JsPromptResult
 import android.webkit.JsResult
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -100,5 +103,17 @@ class LockAwareWebChromeClientTest {
         unlocked = false
         client.runIfUnlocked { runs++ }
         assertEquals(1, runs)
+    }
+
+    @Test
+    fun defaultVideoPosterIsATransparentPixel() {
+        val poster = unlockedClient.getDefaultVideoPoster()
+
+        assertEquals(1, poster.width)
+        assertEquals(1, poster.height)
+        assertEquals(Bitmap.Config.ARGB_8888, poster.config)
+        assertEquals(0, Color.alpha(poster.getPixel(0, 0)))
+        // One bitmap is reused for every video, not one per call.
+        assertSame(poster, unlockedClient.getDefaultVideoPoster())
     }
 }

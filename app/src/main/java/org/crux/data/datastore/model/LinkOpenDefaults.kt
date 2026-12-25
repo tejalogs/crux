@@ -16,6 +16,12 @@ public fun AppSettings.LinkOpenDefaults.methodFor(host: String): LinkOpenDefault
         ?.method
         ?.toLinkOpenDefaultMethod()
 
+/** The sites whose links always open in the person's own browser. */
+public fun AppSettings.LinkOpenDefaults.browserHosts(): Set<String> =
+    rules
+        .filter { it.method == AppSettings.LinkOpenDefaults.Method.Browser }
+        .mapTo(linkedSetOf()) { it.host }
+
 public fun AppSettings.LinkOpenDefaults.upsert(
     host: String,
     method: LinkOpenDefaultMethod,

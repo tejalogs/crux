@@ -52,6 +52,23 @@ class LiveWebTabRestoreTest {
     }
 
     @Test
+    fun nobodyIsTakenAwayFromAPageWhereInstagramWantsAnAnswer() {
+        val ig = LiveWebSite.Instagram
+        listOf(
+            "https://www.instagram.com/challenge/action/abc/",
+            "https://www.instagram.com/accounts/suspended/?next=%2F",
+            "https://www.instagram.com/accounts/scraping_warning/",
+            "https://www.instagram.com/auth_platform/codeentry/",
+        ).forEach { url ->
+            assertFalse(url, LiveWebSessionState.isLeftoverSignInUrl(url))
+            assertFalse("$url is not opened again on another day", LiveWebSessionState.isRestorableUrl(ig, url))
+        }
+        assertTrue(LiveWebSessionState.isLeftoverSignInUrl("https://www.instagram.com/accounts/login/"))
+        assertTrue(LiveWebSessionState.isLeftoverSignInUrl("https://www.linkedin.com/checkpoint/challenge/abc"))
+        assertFalse(LiveWebSessionState.isLeftoverSignInUrl("https://www.instagram.com/"))
+    }
+
+    @Test
     fun contentPagesNamedAfterSignInWordsAreNotSignInPages() {
         listOf(
             LiveWebSite.Reddit to "https://www.reddit.com/r/challenge/",

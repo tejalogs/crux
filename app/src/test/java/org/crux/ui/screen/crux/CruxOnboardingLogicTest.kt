@@ -132,14 +132,6 @@ class CruxOnboardingLogicTest {
     }
 
     @Test
-    fun bannerSplitsSignedOutSitesFromSitesThatNeedSignIn() {
-        val picks = listOf(CruxPlatform.Rss, CruxPlatform.X, CruxPlatform.Instagram, CruxPlatform.Reddit, CruxPlatform.Mastodon)
-        val parts = signInBannerParts(picks, signedIn = setOf(CruxPlatform.X))
-        assertEquals(listOf(CruxPlatform.Reddit, CruxPlatform.Mastodon), parts.browseSignedOut)
-        assertEquals(listOf(CruxPlatform.Instagram), parts.needSignIn)
-    }
-
-    @Test
     fun xInstagramAndLinkedInNeedSignInWhileRedditAndMastodonDoNot() {
         assertFalse(CruxPlatform.X.worksSignedOut)
         assertFalse(CruxPlatform.Instagram.worksSignedOut)

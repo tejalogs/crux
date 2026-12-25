@@ -151,7 +151,7 @@ Yes. Crux was built with a lot of help from Claude, and many commits say so. The
 
 ## Building from source
 
-Prerequisites: JDK 17+ and the Android SDK (API 34+).
+Prerequisites: JDK 17+ and the Android SDK (API 34+). A release build also needs Rust with both Android targets and an Android NDK (r25 or later), for the ad-block engine ([details](native/adblock/README.md)). A debug build works without them; its browser then blocks with a smaller built-in list.
 
 ```bash
 # Debug APK, the one to install for testing

@@ -36,7 +36,12 @@ internal object ShowForNow {
         tweaks: Set<SiteTweak>? = null,
         minutes: Int = SHOW_FOR_NOW_MINUTES,
     ) {
-        shown.update { it + (site to ShownForNow(nowMs + minutes * 60_000L, tweaks)) }
+        shown.update { all ->
+            val running = all[site]?.takeIf { nowMs < it.untilMs }
+            // What is already shown stays shown: asking for suggestions must not hide Reels again.
+            val together = if (running == null || tweaks == null) tweaks else running.tweaks?.plus(tweaks)
+            all + (site to ShownForNow(nowMs + minutes * 60_000L, together))
+        }
     }
 
     fun end(site: LiveWebSite) {

@@ -27,7 +27,6 @@ import org.crux.ui.route.Route
 import org.crux.ui.theme.first
 import org.crux.ui.theme.last
 import org.crux.ui.theme.screenHorizontalPadding
-import org.crux.ui.theme.single
 
 /** Rarely needed tools, kept off the main hub: diagnostics, AI engine, housekeeping and developer options. */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
@@ -63,8 +62,6 @@ internal fun AdvancedSettingsScreen(
             DiagnosticsSection(navigate)
             AiEngineGroup()
             HousekeepingGroup()
-            ToolsSection(navigate)
-            WebTabsSection()
             if (BuildConfig.DEBUG) {
                 DeveloperSection(navigate)
             }
@@ -101,23 +98,6 @@ private fun AiEngineGroup() {
 private fun HousekeepingGroup() {
     SettingsSectionHeader(text = stringResource(id = R.string.settings_advanced_section_housekeeping))
     DataHousekeepingSection()
-}
-
-@Composable
-private fun ToolsSection(navigate: (Route) -> Unit) {
-    SettingsSectionHeader(text = stringResource(id = R.string.settings_advanced_section_tools))
-    AdvancedNavRow(
-        title = stringResource(id = R.string.settings_hardened_browser_title),
-        description = stringResource(id = R.string.settings_hardened_browser_description),
-        shapes = ListItemDefaults.single(),
-        onClick = { navigate(Route.Settings.HardenedBrowser) },
-    )
-}
-
-@Composable
-private fun WebTabsSection() {
-    SettingsSectionHeader(text = stringResource(id = R.string.settings_section_web_tabs))
-    ResetWebTweaksRow(shapes = ListItemDefaults.single())
 }
 
 @Composable

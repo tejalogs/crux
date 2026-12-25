@@ -256,6 +256,13 @@ internal enum class LiveWebSite(
         }
 
     /**
+     * [startUrlForSession] with the person's switches: Instagram opens on the accounts they follow
+     * while that switch is on. Signed out, and on every other site, nothing changes.
+     */
+    fun startUrlFor(tweaks: Set<SiteTweak>): String =
+        if (this == Instagram) instagramStartUrl(tweaks, signedIn = hasSession()) else startUrlForSession()
+
+    /**
      * True when [url] is the bare signed-out X/Twitter splash (`https://x.com/` or `https://x.com/?...`)
      * that fails to render login controls in Android WebView.
      */

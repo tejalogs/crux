@@ -231,6 +231,12 @@ internal fun RssSourcesScreen(
                     }
                 }
             } else {
+                item(key = "sponsored_posts") {
+                    SponsoredPostsRow(
+                        shapes = ListItemDefaults.segmentedShapes2(0, 1),
+                        modifier = Modifier.padding(bottom = 12.dp),
+                    )
+                }
                 itemsIndexed(feeds, key = { _, feed -> feed.id }) { index, feed ->
                     SegmentedListItem(
                         selected = false,
@@ -306,7 +312,7 @@ internal fun RssSourcesScreen(
                                     FAIcon(
                                         FontAwesomeIcons.Solid.Trash,
                                         contentDescription = "Remove feed",
-                                        tint = MaterialTheme.colorScheme.error.copy(alpha = 0.8f),
+                                        tint = MaterialTheme.colorScheme.error,
                                         modifier = Modifier.size(16.dp),
                                     )
                                 }

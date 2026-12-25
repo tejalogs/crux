@@ -28,7 +28,7 @@ class LiveWebConsoleLogGateTest {
 
     @Test
     fun hardenedBrowserClientOverridesConsoleMessage() {
-        val file = sources.first { it.name == "InstagramWebScreen.kt" }
+        val file = sources.first { it.name == "LockAwareWebChromeClient.kt" }
         val text = file.readText()
         val body = text.substringAfter("class LockAwareWebChromeClient").substringBefore("\n}\n")
         assertTrue(body.contains("override fun onConsoleMessage("))

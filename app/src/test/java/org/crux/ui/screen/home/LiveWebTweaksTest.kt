@@ -33,7 +33,6 @@ class LiveWebTweaksTest {
         assertEquals(
             setOf(
                 SiteTweak.InstagramStories,
-                SiteTweak.LinkedInSuggested,
                 SiteTweak.RedditUnblurNsfw,
                 SiteTweak.XHideVideos,
                 SiteTweak.InstagramHideVideos,
@@ -63,6 +62,25 @@ class LiveWebTweaksTest {
         assertEquals("nothing is blocked either", ProtectionLevel.Standard, config.protection)
         assertTrue("video still waits for a tap", config.blockAutoplay)
         assertEquals(chosen, off.updateSite(LiveWebSite.Reddit) { it.withHiding(true) })
+    }
+
+    @Test
+    fun listRulesThatBelongToASwitchFollowIt() {
+        val rules = CommunityRules(css = listOf(".ad"), bySwitch = mapOf(SiteTweak.LinkedInSuggested to CommunityRules(css = listOf(".course"))))
+        val on = WebPrivacySettings.Default.updateSite(LiveWebSite.LinkedIn) { it.withTweak(SiteTweak.LinkedInSuggested, true) }
+        val off = on.updateSite(LiveWebSite.LinkedIn) { it.withTweak(SiteTweak.LinkedInSuggested, false) }
+        val stopped = SiteRulesOverlay("1", mapOf(SiteTweak.LinkedInSuggested to TweakPatch(disable = true)))
+        val shown = ShownForNow(untilMs = 1, tweaks = setOf(SiteTweak.LinkedInSuggested))
+
+        fun css(
+            settings: WebPrivacySettings,
+            fixes: SiteRulesOverlay = SiteRulesOverlay.Empty,
+            forNow: ShownForNow? = null,
+        ) = settings.configFor(LiveWebSite.LinkedIn, fixes, rules, forNow).communityRules.css
+        assertEquals(listOf(".ad", ".course"), css(on))
+        assertEquals(listOf(".ad"), css(off))
+        assertEquals("a site fix turned the switch off", listOf(".ad"), css(on, fixes = stopped))
+        assertEquals("shown for ten minutes", listOf(".ad"), css(on, forNow = shown))
     }
 
     @Test
@@ -125,7 +143,7 @@ class LiveWebTweaksTest {
         assertTrue("suggested posts are hidden by default", all.contains("Suggested for you"))
 
         val noReels = script(LiveWebSite.Instagram, SiteWebSettings.defaultsFor(LiveWebSite.Instagram).tweaks - SiteTweak.InstagramReels)
-        assertFalse(noReels.contains("/reels/"))
+        assertFalse(noReels.contains("a[href=\\\"/reels/\\\"]"))
         assertTrue(noReels.contains("Sponsored"))
 
         val onlyAds = script(LiveWebSite.Instagram, setOf(SiteTweak.InstagramAds))
@@ -537,11 +555,12 @@ class LiveWebTweaksTest {
     }
 
     @Test
-    fun openLinksInReaderDefaultsOffAndFollowsToggle() {
-        assertFalse(WebPrivacySettings.Default.openLinksInReader)
-        assertFalse(WebPrivacySettings.Default.configFor(LiveWebSite.X).openInReader)
-        val enabled = WebPrivacySettings.Default.copy(openLinksInReader = true)
-        assertTrue(enabled.configFor(LiveWebSite.X).openInReader)
+    fun choosingWhereLinksOpenLoadsNoPageAgain() {
+        val before = WebPrivacySettings.Default
+        assertFalse(before.openLinksInReader)
+        assertTrue(before.openLinksInCrux)
+        val changed = before.copy(openLinksInReader = true, openLinksInCrux = false)
+        LiveWebSite.entries.forEach { assertEquals(before.configFor(it), changed.configFor(it)) }
     }
 
     @Test

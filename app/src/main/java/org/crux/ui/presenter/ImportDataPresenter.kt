@@ -9,6 +9,7 @@ import org.crux.data.privacy.PrivacySettingsRepository
 import org.crux.data.readinglist.ReadingListRepository
 import org.crux.data.repository.SettingsRepository
 import org.crux.di.koinInject
+import org.crux.rss.RssPreferences
 import org.crux.rss.RssRepository
 import org.crux.ui.screen.home.LiveWebPrivacyStore
 import org.crux.ui.screen.home.calm.CalmSettingsStore
@@ -55,6 +56,8 @@ public class ImportDataPresenter(
                     // What this phone has already been told stays told, whatever the file says.
                     CalmSettingsStore.get(context).update { backup.copy(introSeen = it.introSeen) }
                 }
+                // Before the feeds, so the first look at them already follows the choice.
+                payload.hideSponsoredFeedPosts?.let { RssPreferences.get(context).setHideSponsored(it) }
                 payload.opmlXml?.takeIf { it.isNotBlank() }?.let { opml ->
                     RssRepository.get(context).importOpml(opml)
                 }

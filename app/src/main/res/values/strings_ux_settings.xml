@@ -1,0 +1,142 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Settings, Calm: every rule against endless scrolling on one page. -->
+    <string name="calm_page_title">Calm</string>
+    <string name="calm_page_intro">Rules that help you stop when you meant to. Nothing locks: every pause has a way on, and each rule can be turned off.</string>
+    <string name="calm_page_reload">Changes count at once. A site that is open loads its page again.</string>
+    <!-- Under a site\'s name, when it hides nothing now. %1$s is a sentence such as "Everything is shown for 7 more minutes." -->
+    <string name="calm_page_site_waits">%1$s What this page hides there waits until then.</string>
+    <string name="calm_page_site_off">%1$s What this page hides there waits until you turn hiding on again.</string>
+    <string name="calm_page_site_open">Switches for %1$s</string>
+
+    <string name="calm_section_feeds">Feeds</string>
+    <string name="calm_section_pauses">Pauses</string>
+    <string name="calm_section_time">Time</string>
+    <string name="calm_section_look">Look</string>
+
+    <!-- The rules that hide something on a site. The names of the single switches are in strings.xml. -->
+    <string name="calm_rule_reels">Hide Reels</string>
+    <string name="calm_rule_reels_text">Instagram\'s Reels tab and links to Reels. One that is sent to you opens, and stops there.</string>
+    <string name="calm_rule_video_viewer_text">On X, a video you tap opens and plays. Swiping doesn\'t lead to the next one.</string>
+    <string name="calm_rule_hide_videos">Hide video posts</string>
+    <string name="calm_rule_hide_videos_text">Leaves out every post with a video. One you open from a link still shows.</string>
+    <string name="calm_rule_following_text">Instagram and X start with the accounts you follow, newest first. Stories are on Instagram\'s own Home page: tap its Home button.</string>
+    <string name="calm_rule_suggested_text">Posts and accounts a site adds to your feed by itself.</string>
+    <string name="calm_rule_explore_text">On Instagram. Search still works.</string>
+    <string name="calm_rule_for_you_text">On X, while another tab is open. If X switches back to it, it shows again, so you know which feed you are reading.</string>
+    <string name="calm_rule_trends">Hide trends and news</string>
+    <string name="calm_rule_trends_text">Trends on X, Reddit and Mastodon, and LinkedIn News.</string>
+    <string name="calm_rule_games">Hide games and job promos</string>
+    <string name="calm_rule_games_text">Puzzles and boxes with recommended jobs on LinkedIn.</string>
+    <string name="calm_rule_stories">Hide the Stories tray</string>
+    <string name="calm_rule_stories_text">Instagram\'s row of stories. It has an end, so it stays unless you turn this on.</string>
+    <!-- A site whose part of a rule is only partly on, such as one of two switches on X. -->
+    <string name="calm_rule_site_partly">%1$s, partly</string>
+    <string name="calm_rule_on_some_sites">On for %1$d of %2$d sites</string>
+    <!-- Under a rule that is on but does nothing now, because its site hides nothing. -->
+    <string name="calm_rule_site_shows">Not at work now, everything is shown</string>
+    <!-- %1$s is the site or a list such as "X, Reddit", %2$s one of the line above, "Shown for a few minutes" or "Paused until the rules catch up". -->
+    <string name="calm_rule_site_rests">%1$s: %2$s</string>
+    <!-- Read out by a screen reader for one site\'s part of a rule: "Hide video posts, X" -->
+    <string name="calm_rule_on_site">%1$s, %2$s</string>
+
+    <!-- The rules with a number. The number and its unit stand beside the name, the choices below. -->
+    <string name="calm_choice_off">Off</string>
+    <string name="calm_rule_feed_end">End of the feed</string>
+    <string name="calm_rule_feed_end_text">The feed stops after this many posts, or when you have seen everything new. \"Show more\" goes on.</string>
+    <string name="calm_rule_pause">Pause before a feed</string>
+    <string name="calm_rule_pause_text">A short wait before a site\'s feed or video page opens, and again after %1$d minutes away. \"Not now\" works at once.</string>
+    <string name="calm_rule_check">Check while scrolling</string>
+    <string name="calm_rule_check_text">Asks whether to go on after this long in feeds and video, all five sites together. A break of %1$d minutes starts the count again.</string>
+    <string name="calm_rule_limit">Daily limit</string>
+    <string name="calm_rule_limit_text">One number for all five sites together. Crux asks when it is reached, and again after every %1$d minutes more.</string>
+    <string name="calm_rule_nights">Quiet nights</string>
+    <string name="calm_rule_nights_text">Crux asks before a feed opens in the hours you choose, and again after %1$d minutes.</string>
+    <plurals name="calm_choice_posts">
+        <item quantity="one">%1$d post</item>
+        <item quantity="other">%1$d posts</item>
+    </plurals>
+    <plurals name="calm_choice_seconds">
+        <item quantity="one">%1$d second</item>
+        <item quantity="other">%1$d seconds</item>
+    </plurals>
+
+    <!-- Quiet nights: from and to -->
+    <string name="calm_nights_from">From</string>
+    <string name="calm_nights_to">To</string>
+    <string name="calm_nights_from_title">The night starts at</string>
+    <string name="calm_nights_to_title">The night ends at</string>
+    <string name="calm_nights_same">Start and end are the same, so there is no night yet.</string>
+    <string name="calm_time_set">Set</string>
+    <string name="calm_time_cancel">Cancel</string>
+
+    <!-- Today\'s time -->
+    <string name="calm_today_title">Today so far</string>
+    <string name="calm_today_none">Nothing counted yet.</string>
+    <string name="calm_today_under_a_minute">Under a minute</string>
+    <string name="calm_today_all">All together</string>
+    <string name="calm_today_note">Counted while a feed, a video or a post is on the screen. Messages don\'t count. A day starts at 4 in the morning.</string>
+    <string name="calm_clear_counts">Clear the counts</string>
+    <string name="calm_clear_counts_text">Time, openings and what was hidden, for the last %1$d days. They never leave this phone.</string>
+    <string name="calm_clear_counts_none">There is nothing to clear.</string>
+    <string name="calm_clear_counts_ask">Clear the counts?</string>
+    <string name="calm_clear_counts_ask_text">The numbers of all five sites are removed for good, and the daily limit starts from zero.</string>
+    <string name="calm_clear_counts_confirm">Clear</string>
+
+    <!-- The look -->
+    <string name="calm_rule_counts_text">The numbers under posts, such as likes and reposts. Some stay visible on Instagram, LinkedIn and Reddit.</string>
+    <string name="calm_rule_grayscale_text">Takes the colour out of the whole app, photos and sites included.</string>
+    <string name="calm_rule_paper_tint_text">Warm, off-white pages instead of bright white ones.</string>
+
+    <!-- The end of the page -->
+    <string name="calm_page_recommended">Use the recommended settings</string>
+    <string name="calm_page_recommended_text">Your daily limit, quiet nights, video posts, Stories and look stay as you set them.</string>
+    <string name="calm_page_recommended_now">These are the recommended settings.</string>
+    <string name="calm_page_recommended_done">The recommended settings are on.</string>
+    <string name="calm_page_off">Turn all of this off</string>
+    <string name="calm_page_off_text">Every rule on this page. The switches for ads stay as they are.</string>
+    <string name="calm_page_off_now">Everything on this page is off.</string>
+    <string name="calm_page_sources">Where these rules come from</string>
+    <string name="calm_page_sources_text">All studies and sources, on GitHub</string>
+
+    <!-- What Settings\' front page says under "Calm": the first two of these facts, "6-second pause, a check after 15 minutes" -->
+    <plurals name="calm_home_pause">
+        <item quantity="one">%1$d-second pause</item>
+        <item quantity="other">%1$d-second pause</item>
+    </plurals>
+    <plurals name="calm_home_check">
+        <item quantity="one">a check after %1$d minute</item>
+        <item quantity="other">a check after %1$d minutes</item>
+    </plurals>
+    <plurals name="calm_home_feed_end">
+        <item quantity="one">feeds end after %1$d post</item>
+        <item quantity="other">feeds end after %1$d posts</item>
+    </plurals>
+    <plurals name="calm_home_limit">
+        <item quantity="one">%1$d minute a day</item>
+        <item quantity="other">%1$d minutes a day</item>
+    </plurals>
+    <string name="calm_home_nights">quiet nights</string>
+    <string name="calm_home_two">%1$s, %2$s</string>
+    <string name="calm_home_no_stops">No pauses or limits</string>
+    <string name="calm_home_all_off">All off</string>
+
+    <!-- "Why": word for word from docs/CALM_RULES.md. CalmPageTextsTest compares the two. -->
+    <string name="calm_why">Why</string>
+    <string name="calm_why_spoken">Why: %1$s</string>
+    <string name="calm_why_pause">In a six-week study with 280 people, a short pause went with 57% fewer openings. The offer not to open helped most, the wait less. One author made the app that was tested.</string>
+    <string name="calm_why_check">People who were asked to stop or go on used that app about 29 minutes a day less, in a trial with 70 people. Answering can become a habit, so it may help less with time.</string>
+    <string name="calm_why_feed_end">A mark for \"no new posts\" gave people more sense of control in a study with 31 people. No study says how many posts are right. 30 is our guess.</string>
+    <string name="calm_why_limit">People who set their own limits used six services 22 minutes a day less over 12 weeks. Many go over their limit, and whether it lifts mood is disputed.</string>
+    <string name="calm_why_nights">In a UK pilot with about 300 teenagers, staying off at night was the easiest rule to keep, and the one that helped sleep most often. We found no public body that names hours for adults, so you choose them.</string>
+    <string name="calm_why_tap_to_play">Without autoplay, people watched a streaming service 21 minutes a day less, in a trial with 76 people. Nobody has measured it on these sites.</string>
+    <string name="calm_why_short_video">People who watch many short videos tend to have weaker attention. That does not show which causes which. No trial has tested hiding only the Reels tab.</string>
+    <string name="calm_why_side_content">Without endless scrolling, autoplay and side content, 29 people felt distracted 7% of the time instead of 28%, and spent 21 minutes a day less. Each was compared only with their own first week.</string>
+    <string name="calm_why_following">With a newest-first feed people spent clearly less time on Facebook and Instagram, but saw more political and less trustworthy posts. On X the difference was too small to be sure of.</string>
+    <string name="calm_why_counts">Asked for in rules for under-18s. Studies show no clear gain in mood.</string>
+    <string name="calm_why_grayscale">People used their phones about 20 to 50 minutes a day less. It did not clearly make them feel better.</string>
+    <string name="calm_why_paper_tint">Our own choice, for comfort.</string>
+    <string name="calm_why_own_choice">Our own choice, not taken from a study.</string>
+    <string name="calm_sure_some">How sure we are that it helps: somewhat. A few studies, with limits.</string>
+    <string name="calm_sure_little">How sure we are that it helps: a little. Small, early or indirect studies.</string>
+</resources>

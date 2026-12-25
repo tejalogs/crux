@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The public lists Crux's own browser blocks by, as they call themselves: the same in every language. -->
+    <string name="ux_engine_list_easylist" translatable="false">EasyList</string>
+    <string name="ux_engine_list_easyprivacy" translatable="false">EasyPrivacy</string>
+    <string name="ux_engine_list_ubo_filters" translatable="false">uBlock filters</string>
+    <string name="ux_engine_list_ubo_badware" translatable="false">uBlock filters – Badware risks</string>
+    <string name="ux_engine_list_ubo_privacy" translatable="false">uBlock filters – Privacy</string>
+    <string name="ux_engine_list_ubo_unbreak" translatable="false">uBlock filters – Unbreak</string>
+    <string name="ux_engine_list_ubo_quick_fixes" translatable="false">uBlock filters – Quick fixes</string>
+    <string name="ux_engine_list_brave_unbreak" translatable="false">Brave Unbreak</string>
+    <string name="ux_engine_list_easylist_cookies" translatable="false">EasyList – Cookie Notices</string>
+    <string name="ux_engine_list_ubo_cookies" translatable="false">uBlock filters – Cookie Notices</string>
+    <string name="ux_engine_list_indianlist" translatable="false">IndianList</string>
+</resources>

@@ -8,6 +8,7 @@ import android.content.res.Configuration
 import android.content.res.Resources
 import android.os.Handler
 import android.os.Looper
+import android.util.Log
 import android.webkit.CookieManager
 import android.webkit.WebSettings
 import android.webkit.WebStorage
@@ -23,7 +24,6 @@ import androidx.webkit.WebSettingsCompat
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import java.net.URI
-import java.net.URLDecoder
 import java.security.SecureRandom
 import java.util.WeakHashMap
 import org.crux.ui.lock.AppLock
@@ -404,90 +404,6 @@ internal fun clearSharedWebDataOnce(context: Context) {
     prefs.edit { putBoolean(KEY_SHARED_DATA_CLEARED, true) }
 }
 
-private val TRACKING_PARAM =
-    Regex(
-        "^(utm_.*|fbclid|gclid|gbraid|wbraid|msclkid|dclid|yclid|ttclid|twclid|ref_src|ref_url|igsh|igshid|share_id|" +
-            "li_fat_id|trk|trkInfo|trackingId|midSig|midToken|eid|otep|mibextid|rdt|rdt_cid|mc_eid|mc_cid|_hsenc|_hsmi)$",
-        RegexOption.IGNORE_CASE,
-    )
-
-/**
- * Sharer identifiers that are only tracking on their own site. Elsewhere the same short names are
- * real parameters (search terms, timestamps, sizes), so they are dropped only on these hosts:
- * X's s and t, YouTube's and Spotify's si (who shared the link), LinkedIn's rcm (member token) and
- * its email-click identifiers (trkEmail, lipi, lici, refId).
- */
-private val HOST_SCOPED_TRACKING_PARAMS: List<Pair<Set<String>, Regex>> =
-    listOf(
-        setOf("x.com", "twitter.com") to Regex("^(s|t)$", RegexOption.IGNORE_CASE),
-        setOf("youtube.com", "youtu.be", "spotify.com") to Regex("^si$", RegexOption.IGNORE_CASE),
-        setOf("linkedin.com") to Regex("^(rcm|trkEmail|lipi|lici|refId)$", RegexOption.IGNORE_CASE),
-    )
-
-private fun hostScopedTrackingParams(host: String?): List<Regex> {
-    val h = host?.lowercase()?.trimEnd('.') ?: return emptyList()
-    return HOST_SCOPED_TRACKING_PARAMS
-        .filter { (hosts, _) -> hosts.any { h == it || h.endsWith(".$it") } }
-        .map { (_, params) -> params }
-}
-
-private fun queryParam(
-    query: String?,
-    name: String,
-): String? =
-    query
-        ?.split("&")
-        ?.firstOrNull { it.startsWith("$name=") }
-        ?.substringAfter("=")
-        // A malformed escape such as %zz throws; fall back to leaving the link as it was.
-        ?.let { runCatching { URLDecoder.decode(it, "UTF-8") }.getOrNull() }
-
-private const val MAX_REDIRECT_UNWRAP_DEPTH = 3
-
-/** Follows the site's click-tracking redirect to the real link, then drops tracking parameters. */
-internal fun cleanOutgoingLink(
-    url: String,
-    depth: Int = 0,
-): String {
-    val uri = runCatching { URI(url) }.getOrNull() ?: return url
-    val host = uri.host?.lowercase()
-    val target =
-        if (depth < MAX_REDIRECT_UNWRAP_DEPTH) {
-            when {
-                host == "l.instagram.com" -> queryParam(uri.rawQuery, "u")
-                host == "out.reddit.com" -> queryParam(uri.rawQuery, "url")
-                host == "l.facebook.com" || host == "lm.facebook.com" -> queryParam(uri.rawQuery, "u")
-                (host == "linkedin.com" || host?.endsWith(".linkedin.com") == true) &&
-                    (uri.path?.startsWith("/safety/go") == true || uri.path?.startsWith("/redir/") == true) -> {
-                    queryParam(uri.rawQuery, "url")
-                }
-
-                else -> null
-            }
-        } else {
-            null
-        }
-    if (target != null) {
-        val targetUri = runCatching { URI(target.trim()) }.getOrNull()
-        val targetScheme = targetUri?.scheme?.lowercase()
-        if ((targetScheme == "http" || targetScheme == "https") && !targetUri.host.isNullOrBlank()) {
-            return cleanOutgoingLink(target.trim(), depth + 1)
-        }
-        // Refuse to unwrap into non-web schemes (crux://, file://, intent://, javascript:, etc.).
-        return url
-    }
-    val query = uri.rawQuery ?: return url
-    val siteParams = hostScopedTrackingParams(uri.host)
-    val kept =
-        query.split("&").filterNot {
-            val name = it.substringBefore("=")
-            TRACKING_PARAM.matches(name) || siteParams.any { params -> params.matches(name) }
-        }
-    val base = url.substringBefore("?")
-    val fragment = uri.rawFragment?.let { "#$it" }.orEmpty()
-    return if (kept.isEmpty()) "$base$fragment" else "$base?${kept.joinToString("&")}$fragment"
-}
-
 /**
  * Validates and upgrades an initial URL intended for a standalone authenticated [site] WebView.
  * Rejects non-HTTP(S) schemes and hosts outside [site.allows], falling back to [site.startUrlForSession].
@@ -597,6 +513,12 @@ internal object LiveWebSessionState {
     }
 
     /**
+     * True for a sign-in page that is left over once the person is signed in; the app then opens the
+     * start page instead. Never one where Instagram waits for an answer: nobody is taken from there.
+     */
+    fun isLeftoverSignInUrl(url: String?): Boolean = isAuthOrLoginUrl(url) && !instagramNeedsAnAnswer(url)
+
+    /**
      * The shared [AUTH_PATH_PATTERN], minus content pages that only look like sign-in pages: a
      * community, profile or company page named after one of its words (reddit.com/r/challenge,
      * linkedin.com/company/register, an X account called @challenge). Treating those as sign-in
@@ -628,6 +550,8 @@ internal object LiveWebSessionState {
         val path = uri.path.orEmpty()
         if (site == LiveWebSite.X && (path.isEmpty() || path == "/")) return false
         if (isAuthPath(uri.host, path)) return false
+        // A notice about the account belongs to the visit it was shown in.
+        if (isInstagramHandsOffPage(candidate)) return false
         // A DM thread, an expired Story or an autoplaying Reel must not be the first thing shown.
         if (isPrivateOrImmersiveUrl(candidate)) return false
         // Nor an empty composer or a media viewer with nothing to go Back to.
@@ -782,7 +706,12 @@ internal fun configureWebViewHeadersAndDarkening(settings: WebSettings) {
         WebSettingsCompat.setRequestedWithHeaderOriginAllowList(settings, emptySet())
     }
     if (WebViewFeature.isFeatureSupported(WebViewFeature.ALGORITHMIC_DARKENING)) {
-        WebSettingsCompat.setAlgorithmicDarkeningAllowed(settings, false)
+        // From Android 13 the check above says yes for the system, and a WebView older than that still refuses.
+        try {
+            WebSettingsCompat.setAlgorithmicDarkeningAllowed(settings, false)
+        } catch (e: UnsupportedOperationException) {
+            Log.i("LiveWebPage", "This WebView cannot be told to leave light pages light: ${e.message}")
+        }
     }
 }
 

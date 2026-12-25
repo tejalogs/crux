@@ -8,6 +8,8 @@
 # app/build/outputs/apk/release/app-release-unsigned.apk without it
 ```
 
+A release needs Rust with both Android targets and an NDK ([native/adblock/README.md](../native/adblock/README.md)). Without them the build stops. `-Pcrux.withoutAdblock=true` builds one whose browser has only the built-in host list; do not publish that one.
+
 The release build runs R8 minification and resource shrinking (`app/proguard-rules.pro`). `dependenciesInfo` is disabled so the APK carries no dependency metadata block, and no timestamps or git hashes are injected into the build.
 
 ## Versioning

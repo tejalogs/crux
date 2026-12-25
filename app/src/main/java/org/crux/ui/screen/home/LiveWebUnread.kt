@@ -69,7 +69,8 @@ internal fun siteTitleCarriesUnread(site: LiveWebSite): Boolean =
 internal fun unreadNavSelectors(site: LiveWebSite): List<String> =
     when (site) {
         LiveWebSite.X -> {
-            listOf("a[href=\"/notifications\"]", "a[href=\"/messages\"]")
+            // The newer client's messages are at /i/chat. A site's message links count once, whichever it shows.
+            listOf("a[href=\"/notifications\"]", "a[href=\"/messages\"]", "a[href=\"/i/chat\"]")
         }
 
         LiveWebSite.Instagram -> {
@@ -232,7 +233,7 @@ internal fun rememberDockUnreadFor(): (UiTimelineTabItem) -> Int {
     val pages = LocalLiveWebPages.current
     val repository by koinInject<SettingsRepository>()
     val enabledFlow = remember(repository) { repository.appSettings.map { it.unreadDotsOnTabs }.distinctUntilChanged() }
-    val enabled by enabledFlow.collectAsState(initial = true)
+    val enabled by enabledFlow.collectAsState(initial = false)
     val countsFlow: StateFlow<Map<LiveWebSite, Int>> =
         remember(pages) { pages?.unreadCounts ?: MutableStateFlow<Map<LiveWebSite, Int>>(emptyMap()) }
     val counts by countsFlow.collectAsState()

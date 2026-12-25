@@ -9,6 +9,7 @@ import androidx.compose.material3.adaptive.navigation3.rememberListDetailSceneSt
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -35,8 +36,11 @@ import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberDecoratedNavEntries
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.scene.DialogSceneStrategy
+import org.crux.data.datastore.model.browserHosts
 import org.crux.ui.component.BottomSheetSceneStrategy
+import org.crux.ui.component.LocalAppSettings
 import org.crux.ui.component.platform.isBigScreen
+import org.crux.ui.screen.browser.PhoneSites
 import org.crux.ui.screen.home.homeEntryBuilder
 import org.crux.ui.screen.media.mediaEntryBuilder
 import org.crux.ui.screen.rss.rssEntryBuilder
@@ -54,6 +58,9 @@ internal fun Router(
     modifier: Modifier = Modifier,
 ) {
     val listDetailStrategy = rememberListDetailSceneStrategy<NavKey>()
+    // A tapped link opens at once, so the sites that go to the person's own browser are kept at hand.
+    val phoneSites = LocalAppSettings.current.linkOpenDefaults.browserHosts()
+    SideEffect { PhoneSites.update(phoneSites) }
     val uriHandler = LocalUriHandler.current
     val latestNavigate = rememberUpdatedState(navigate)
     val latestOnBack = rememberUpdatedState(onBack)

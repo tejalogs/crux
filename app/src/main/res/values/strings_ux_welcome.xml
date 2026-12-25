@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- "What changed": one sheet, once, for people who used Crux before. A line is left out where it is not so. -->
+    <string name="what_changed_title">What changed in Crux</string>
+    <string name="what_changed_one_video_instagram">A Reel no longer leads to the next one.</string>
+    <string name="what_changed_one_video_x">A video on X no longer leads to the next one.</string>
+    <string name="what_changed_one_video_both">Reels, and videos on X, no longer lead to the next one.</string>
+    <!-- %1$s is X or Instagram -->
+    <string name="what_changed_following_one">%1$s opens on Following.</string>
+    <string name="what_changed_following_both">Instagram and X open on Following.</string>
+    <string name="what_changed_suggested">Suggested posts Crux recognises are hidden.</string>
+    <plurals name="what_changed_pause">
+        <item quantity="one">You wait %1$d second before a site\'s feed opens.</item>
+        <item quantity="other">You wait %1$d seconds before a site\'s feed opens.</item>
+    </plurals>
+    <plurals name="what_changed_check">
+        <item quantity="one">After %1$d minute of scrolling, Crux asks whether to go on.</item>
+        <item quantity="other">After %1$d minutes of scrolling, Crux asks whether to go on.</item>
+    </plurals>
+    <plurals name="what_changed_feed_end">
+        <item quantity="one">A site\'s feed stops after %1$d post. \"Show more\" goes on.</item>
+        <item quantity="other">A site\'s feed stops after %1$d posts. \"Show more\" goes on.</item>
+    </plurals>
+    <string name="what_changed_shield">On a site, the shield by the tabs shows what was hidden.</string>
+    <string name="what_changed_later">You can change this in Settings at any time.</string>
+    <string name="what_changed_keep">Keep these</string>
+    <string name="what_changed_choose">Choose myself</string>
+</resources>

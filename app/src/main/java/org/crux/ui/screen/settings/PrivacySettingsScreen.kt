@@ -4,18 +4,14 @@ import android.app.Activity
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -30,20 +26,15 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import compose.icons.FontAwesomeIcons
-import compose.icons.fontawesomeicons.Solid
-import compose.icons.fontawesomeicons.solid.Lock
+import java.text.NumberFormat
 import kotlinx.coroutines.launch
 import org.crux.R
 import org.crux.data.privacy.PrivacySettings
@@ -51,7 +42,6 @@ import org.crux.data.privacy.PrivacySettingsRepository
 import org.crux.ui.component.BackButton
 import org.crux.ui.component.CruxLargeFlexibleTopAppBar
 import org.crux.ui.component.CruxScaffold
-import org.crux.ui.component.FAIcon
 import org.crux.ui.component.SwitchListItem
 import org.crux.ui.lock.AppLock
 import org.crux.ui.lock.AppLockToggleAction
@@ -114,74 +104,7 @@ internal fun PrivacySettingsScreen(
                     .padding(horizontal = screenHorizontalPadding),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            // Real totals from the web tabs: refused requests (Strict sites) and link cleaning.
-            val counters = LiveWebPrivacyCounters.get(LocalContext.current)
-            val blockedTrackers by counters.blockedRequests.collectAsState()
-            val strippedParams by counters.parametersRemoved.collectAsState()
-
-            Surface(
-                shape = RoundedCornerShape(20.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Column(
-                    modifier = Modifier.padding(18.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp),
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        Box(
-                            modifier =
-                                Modifier
-                                    .size(44.dp)
-                                    .clip(CircleShape)
-                                    .background(MaterialTheme.colorScheme.primaryContainer),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            FAIcon(
-                                imageVector = FontAwesomeIcons.Solid.Lock,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                                modifier = Modifier.size(20.dp),
-                            )
-                        }
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = stringResource(id = R.string.privacy_hub_title),
-                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                                color = MaterialTheme.colorScheme.onSurface,
-                            )
-                            Text(
-                                text = stringResource(id = R.string.privacy_hub_subtitle),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.primary,
-                            )
-                        }
-                    }
-
-                    // Live Egress Stats Row
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        EgressMetricBadge(
-                            value = "$blockedTrackers",
-                            label = stringResource(id = R.string.privacy_blocked_trackers),
-                            color = if (blockedTrackers > 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.weight(1f),
-                        )
-                        EgressMetricBadge(
-                            value = "$strippedParams",
-                            label = stringResource(id = R.string.privacy_params_stripped),
-                            color = MaterialTheme.colorScheme.tertiary,
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                }
-            }
+            PrivacyNumbersCard()
 
             SecuritySection(
                 settings = settings,
@@ -357,7 +280,7 @@ private fun TrafficLogSection(
                 shapes = ListItemDefaults.first(),
             ) { on -> update { s -> s.copy(loggingEnabled = on) } }
             SegmentedListItemLike(
-                title = stringResource(id = R.string.settings_privacy_traffic_log_title),
+                title = stringResource(id = R.string.privacy_open_log),
                 description = stringResource(id = R.string.settings_privacy_traffic_log_open_description),
                 shapes = ListItemDefaults.last(),
                 onClick = toTrafficLog,
@@ -403,24 +326,52 @@ private fun SegmentedListItemLike(
     )
 }
 
+/** What the sites' tabs really did so far. Left out while there is nothing to tell. */
 @Composable
-private fun EgressMetricBadge(
-    value: String,
-    label: String,
-    color: Color,
-    modifier: Modifier = Modifier,
+private fun PrivacyNumbersCard() {
+    val context = LocalContext.current
+    val counters = remember(context) { LiveWebPrivacyCounters.get(context) }
+    val stopped by counters.blockedRequests.collectAsState()
+    val cleaned by counters.parametersRemoved.collectAsState()
+    if (stopped == 0L && cleaned == 0L) return
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                text = stringResource(id = R.string.privacy_numbers_title),
+                style = MaterialTheme.typography.titleSmall,
+                modifier = Modifier.semantics { heading() },
+            )
+            PrivacyNumber(value = stopped, label = R.string.privacy_blocked_trackers)
+            PrivacyNumber(value = cleaned, label = R.string.privacy_params_stripped)
+        }
+    }
+}
+
+/** One number and what it counts, on one line and read as one. */
+@Composable
+private fun PrivacyNumber(
+    value: Long,
+    @StringRes label: Int,
 ) {
-    Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+    if (value == 0L) return
+    Row(
+        modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) {},
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
         Text(
-            text = value,
-            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-            color = color,
+            text = stringResource(id = label),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.weight(1f).alignByBaseline(),
         )
         Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center,
+            text = NumberFormat.getIntegerInstance().format(value),
+            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+            modifier = Modifier.alignByBaseline(),
         )
     }
 }

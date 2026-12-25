@@ -53,7 +53,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -74,6 +73,9 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import org.crux.BuildConfig
 import org.crux.R
+import org.crux.ui.screen.crux.SelfOpeningSheet
+import org.crux.ui.screen.crux.rememberItsTurn
+import org.crux.ui.screen.home.openInSystemBrowser
 import org.crux.update.AppReleaseInfo
 import org.crux.update.AppUpdateManager
 import org.crux.update.AppUpdateNotificationManager
@@ -93,7 +95,6 @@ internal fun AppUpdateBottomSheet(
     onSkipVersion: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
-    val uriHandler = LocalUriHandler.current
     val coroutineScope = rememberCoroutineScope()
     var isDownloading by remember { mutableStateOf(false) }
     var downloadProgress by remember { mutableIntStateOf(0) }
@@ -273,7 +274,8 @@ internal fun AppUpdateBottomSheet(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 OutlinedButton(
-                    onClick = { uriHandler.openUri(updateInfo.releaseUrl) },
+                    // A page to save the app from: the phone's browser can, Crux's own hands files on anyway.
+                    onClick = { openInSystemBrowser(context, updateInfo.releaseUrl) },
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
                     modifier = Modifier.weight(1f).fillMaxHeight(),
                 ) {
@@ -400,7 +402,9 @@ internal fun AutoAppUpdatePrompt() {
         }
     }
 
-    updateInfo?.let { current ->
+    // "What changed" opens by itself on Home too; only one of them at a time.
+    val isItsTurn = rememberItsTurn(SelfOpeningSheet.AppUpdate, wants = updateInfo != null)
+    updateInfo?.takeIf { isItsTurn }?.let { current ->
         AppUpdateBottomSheet(
             updateInfo = current,
             onDismissRequest = {

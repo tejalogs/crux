@@ -53,6 +53,7 @@ internal fun TweakRule.withPatch(patch: TweakPatch?): TweakRule {
     val removed = patch.removeCss.toSet()
     return copy(
         css = (css.filterNot { it in removed } + patch.addCss).distinct(),
+        nextCss = nextCss.filterNot { it in removed },
         postLabels = (postLabels + patch.addPostLabels).distinct(),
         headingLabels = (headingLabels + patch.addHeadingLabels).distinct(),
         tabLabels = (tabLabels + patch.addTabLabels).distinct(),

@@ -213,6 +213,13 @@ class DeeplinkRouteTest {
     }
 
     @Test
+    fun testBrowser() {
+        val route = DeeplinkRoute.Browser(url = "https://example.com/story?id=1#part")
+        assertEquals(route, DeeplinkRoute.parse(route.toUri()))
+        assertEquals(Route.Browser(route.url), Route.parse(route.toUri()), "it opens Crux's own browser")
+    }
+
+    @Test
     fun testOpenLinkDirectly() {
         val route = DeeplinkRoute.OpenLinkDirectly(url = "https://direct.com")
         val uri = route.toUri()

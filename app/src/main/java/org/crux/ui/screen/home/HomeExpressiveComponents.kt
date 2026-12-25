@@ -1,12 +1,12 @@
 package org.crux.ui.screen.home
 
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
@@ -15,36 +15,44 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LocalContentColor
-import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.ToggleButton
 import androidx.compose.material3.ToggleButtonDefaults
+import androidx.compose.material3.ripple
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.pluralStringResource
@@ -52,19 +60,17 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import compose.icons.FontAwesomeIcons
-import compose.icons.fontawesomeicons.Solid
-import compose.icons.fontawesomeicons.solid.Bookmark
-import compose.icons.fontawesomeicons.solid.Sliders
-import compose.icons.fontawesomeicons.solid.WandMagicSparkles
+import kotlin.math.roundToInt
 import org.crux.R
 import org.crux.data.model.tab.UiTimelineTabItem
 import org.crux.ui.component.BottomBarAccessory
-import org.crux.ui.component.FAIcon
 import org.crux.ui.component.LocalBottomBarAccessory
 import org.crux.ui.component.TabIcon
 import org.crux.ui.component.Text as CruxText
@@ -87,14 +93,10 @@ internal fun ExpressiveHomeTabStrip(
     trailing: (@Composable () -> Unit)? = null,
     unreadFor: (UiTimelineTabItem) -> Int = rememberDockUnreadFor(),
 ) {
-    if (fitsWithoutScrolling(iconOnly, tabs.size) && trailing == null) {
-        // Few enough pills to share the width equally, so none can end up behind a neighbouring button.
-        CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 0.dp) {
-            Row(
-                modifier = modifier.fillMaxWidth().padding(horizontal = 2.dp),
-                horizontalArrangement = Arrangement.spacedBy(2.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
+    BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
+        if (trailing == null && fitsWithoutScrolling(iconOnly, tabs.size, maxWidth)) {
+            // Few enough pills to share the width equally, so none can end up behind a neighbouring button.
+            Row(modifier = Modifier.selectableGroup(), verticalAlignment = Alignment.CenterVertically) {
                 tabs.forEachIndexed { index, tab ->
                     HomeTabPill(
                         tab = tab,
@@ -109,34 +111,62 @@ internal fun ExpressiveHomeTabStrip(
                     )
                 }
             }
+        } else {
+            ScrollingTabPills(
+                tabs = tabs,
+                selectedTabIndex = selectedTabIndex,
+                onTabSelected = onTabSelected,
+                selectedLabelOnly = selectedLabelOnly,
+                iconOnly = iconOnly,
+                uncheckedContainerColor = uncheckedContainerColor,
+                width = maxWidth,
+                trailing = trailing,
+                unreadFor = unreadFor,
+            )
         }
-        return
     }
+}
+
+/** More pills than fit: the strip scrolls, fades out where it goes on, and keeps the selected pill in its middle. */
+@Composable
+private fun ScrollingTabPills(
+    tabs: List<UiTimelineTabItem>,
+    selectedTabIndex: Int,
+    onTabSelected: (Int) -> Unit,
+    selectedLabelOnly: Boolean,
+    iconOnly: Boolean,
+    uncheckedContainerColor: Color,
+    width: Dp,
+    trailing: (@Composable () -> Unit)?,
+    unreadFor: (UiTimelineTabItem) -> Int,
+) {
     val listState = rememberLazyListState()
-    LaunchedEffect(selectedTabIndex, iconOnly, tabs.size) {
-        val visible = listState.layoutInfo.visibleItemsInfo
-        if (visible.isNotEmpty() && visible.any { it.index == selectedTabIndex }) {
-            return@LaunchedEffect
+    // The width too: when a site brings its own button along, the strip next to it gets narrower.
+    LaunchedEffect(selectedTabIndex, iconOnly, tabs.size, width) {
+        if (iconOnly) {
+            listState.showPill(selectedTabIndex, tabs.size, width)
+        } else {
+            listState.bringToMiddle(selectedTabIndex)
         }
-        listState.animateScrollToItem((selectedTabIndex - 1).coerceAtLeast(0))
     }
     LazyRow(
         state = listState,
-        modifier = modifier.fillMaxWidth(),
-        contentPadding = PaddingValues(horizontal = if (iconOnly) 2.dp else 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(if (iconOnly) 2.dp else 4.dp),
+        modifier = Modifier.fillMaxWidth().selectableGroup().fadingEdges(listState),
+        contentPadding = PaddingValues(horizontal = if (iconOnly) 0.dp else 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(if (iconOnly) 0.dp else 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         itemsIndexed(tabs, key = { _, tab -> tab.id }) { index, tab ->
             val isSelected = index == selectedTabIndex
             HomeTabPill(
+                modifier = if (iconOnly) Modifier.width(scrollingPillWidth(width)) else Modifier,
                 tab = tab,
                 isSelected = isSelected,
                 showLabel = !iconOnly && (isSelected || (!selectedLabelOnly && tabs.size <= COMPACT_LABEL_THRESHOLD)),
                 uncheckedContainerColor = uncheckedContainerColor,
                 onClick = { onTabSelected(index) },
-                horizontalPadding = if (iconOnly) 6.dp else 12.dp,
-                minWidth = if (iconOnly) 36.dp else 48.dp,
+                horizontalPadding = if (iconOnly) 2.dp else 12.dp,
+                minWidth = MIN_PILL_WIDTH,
                 unread = unreadFor(tab),
             )
         }
@@ -148,13 +178,62 @@ internal fun ExpressiveHomeTabStrip(
     }
 }
 
-/** The most pills that share the dock width equally on a narrow phone; beyond this the strip scrolls. */
+/** The same for a strip of equal pills, which also knows where to stop so that one is cut in half ([pillsScrolledPast]). */
+private suspend fun LazyListState.showPill(
+    index: Int,
+    count: Int,
+    width: Dp,
+) {
+    withFrameNanos { }
+    val pill = layoutInfo.visibleItemsInfo.firstOrNull()?.size ?: return
+    val past = pillsScrolledPast(index, count, inSight = width / scrollingPillWidth(width))
+    animateScrollToItem(index = past.toInt(), scrollOffset = ((past - past.toInt()) * pill).roundToInt())
+}
+
+/**
+ * Scrolls until [index] is in the middle, or as near to it as the ends allow, so the tabs on both
+ * sides of the selected one stay one tap away.
+ */
+private suspend fun LazyListState.bringToMiddle(index: Int) {
+    // The pill that was just selected may have grown by its label; measure it first.
+    withFrameNanos { }
+    if (layoutInfo.visibleItemsInfo.none { it.index == index }) scrollToItem(index)
+    val pill = layoutInfo.visibleItemsInfo.firstOrNull { it.index == index } ?: return
+    val middle = (layoutInfo.viewportStartOffset + layoutInfo.viewportEndOffset) / 2
+    animateScrollBy((pill.offset + pill.size / 2 - middle).toFloat())
+}
+
+private val FADING_EDGE = 16.dp
+
+/** Lets the strip fade out on a side where more pills follow, so a cut-off row never looks like the whole one. */
+private fun Modifier.fadingEdges(state: LazyListState): Modifier =
+    graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+        .drawWithContent {
+            drawContent()
+            val leftToRight = layoutDirection == LayoutDirection.Ltr
+            val edge = Size(FADING_EDGE.toPx(), size.height)
+            if (if (leftToRight) state.canScrollBackward else state.canScrollForward) {
+                val fade = Brush.horizontalGradient(listOf(Color.Transparent, Color.Black), startX = 0f, endX = edge.width)
+                drawRect(fade, size = edge, blendMode = BlendMode.DstIn)
+            }
+            if (if (leftToRight) state.canScrollForward else state.canScrollBackward) {
+                val start = size.width - edge.width
+                val fade = Brush.horizontalGradient(listOf(Color.Black, Color.Transparent), startX = start, endX = size.width)
+                drawRect(fade, topLeft = Offset(start, 0f), size = edge, blendMode = BlendMode.DstIn)
+            }
+        }
+
+/** The most pills that share the dock width equally; beyond this, or when they would get too narrow, the strip scrolls. */
 internal const val MAX_EQUAL_WIDTH_PILLS = 7
+
+/** Narrower than this and a finger takes the neighbour as well. */
+private val MIN_PILL_WIDTH = DOCK_TOUCH_SIZE
 
 internal fun fitsWithoutScrolling(
     iconOnly: Boolean,
     tabCount: Int,
-): Boolean = iconOnly && tabCount in 1..MAX_EQUAL_WIDTH_PILLS
+    width: Dp = Dp.Infinity,
+): Boolean = iconOnly && tabCount in 1..MAX_EQUAL_WIDTH_PILLS && width >= MIN_PILL_WIDTH * tabCount
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -172,7 +251,14 @@ private fun HomeTabPill(
     ToggleButton(
         checked = isSelected,
         onCheckedChange = { onClick() },
-        modifier = modifier.defaultMinSize(minWidth = minWidth, minHeight = 44.dp),
+        // Drawn 44 dp high; the button itself adds what a finger needs around that.
+        modifier =
+            modifier
+                .defaultMinSize(minWidth = minWidth, minHeight = 44.dp)
+                .semantics {
+                    role = Role.Tab
+                    selected = isSelected
+                },
         colors =
             ToggleButtonDefaults.colors(
                 containerColor = uncheckedContainerColor,
@@ -189,7 +275,12 @@ private fun HomeTabPill(
             val unreadDescription = pluralStringResource(R.plurals.home_tab_unread_count, unread, unread)
             BadgedBox(
                 badge = {
-                    Badge(modifier = Modifier.clearAndSetSemantics { contentDescription = unreadDescription }) {
+                    // A quiet color, not the usual red: it is news, not an alarm.
+                    Badge(
+                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                        modifier = Modifier.clearAndSetSemantics { contentDescription = unreadDescription },
+                    ) {
                         Text(text = badgeLabel)
                     }
                 },
@@ -306,11 +397,13 @@ internal fun ExpressiveAvatarFrame(
 }
 
 /**
- * Content of the expanded Home item in the bottom dock: [drawer avatar] [feed pills … edit].
+ * Content of the expanded Home item in the bottom dock: [drawer avatar] [feed pills … actions].
  * Tapping the already-selected pill calls [onReselect] (scroll to top / refresh), matching the
  * old "tap Home again" behaviour. Purely presentational — every action is a caller callback.
+ *
+ * On a site's tab [onOpenSiteSheet] puts the site's shield last, with [siteAdCount] as its number.
+ * Without it (no page is there to tell about) "Edit tabs" stays in that place.
  */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalFoundationApi::class)
 @Composable
 internal fun ExpressiveHomeDockTabs(
     tabs: List<UiTimelineTabItem>,
@@ -325,6 +418,9 @@ internal fun ExpressiveHomeDockTabs(
     bookmarkAction: (() -> Unit)? = null,
     onOpenBookmarks: (() -> Unit)? = null,
     onCollapseDock: (() -> Unit)? = null,
+    onOpenSiteSheet: (() -> Unit)? = null,
+    siteAdCount: () -> Int = { 0 },
+    unreadFor: (UiTimelineTabItem) -> Int = rememberDockUnreadFor(),
 ) {
     val hapticFeedback = LocalHapticFeedback.current
     val density = LocalDensity.current
@@ -357,23 +453,25 @@ internal fun ExpressiveHomeDockTabs(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         drawerButton()
-        ExpressiveHomeTabStrip(
-            tabs = tabs,
-            selectedTabIndex = selectedTabIndex,
-            onTabSelected = { index ->
-                if (index == selectedTabIndex) {
-                    hapticFeedback.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate)
-                    onReselect()
-                } else {
-                    hapticFeedback.performHapticFeedback(HapticFeedbackType.SegmentTick)
-                    onTabSelected(index)
-                }
-            },
-            selectedLabelOnly = true,
-            iconOnly = tabs.size > 3,
-            uncheckedContainerColor = Color.Transparent,
-            modifier = Modifier.weight(1f),
-        )
+        BoxWithConstraints(modifier = Modifier.weight(1f)) {
+            ExpressiveHomeTabStrip(
+                tabs = tabs,
+                selectedTabIndex = selectedTabIndex,
+                onTabSelected = { index ->
+                    if (index == selectedTabIndex) {
+                        hapticFeedback.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate)
+                        onReselect()
+                    } else {
+                        hapticFeedback.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                        onTabSelected(index)
+                    }
+                },
+                selectedLabelOnly = true,
+                iconOnly = !dockShowsSelectedLabel(tabs.size, maxWidth, density.fontScale),
+                uncheckedContainerColor = Color.Transparent,
+                unreadFor = unreadFor,
+            )
+        }
         // Outside the scrolling strip so it stays reachable however many feeds there are.
         loginButton?.invoke()
         Box(
@@ -384,78 +482,17 @@ internal fun ExpressiveHomeDockTabs(
                     .height(18.dp)
                     .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
         )
-        CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 0.dp) {
-            // Keep a consistent 2-slot trailing action area across all tabs so platform pills
-            // never shift horizontally when switching between X/LinkedIn/Reddit, Instagram, and RSS.
-            val openReadingListLabel = stringResource(R.string.live_web_open_reading_list)
-            if (bookmarkAction != null) {
-                Box(
-                    modifier =
-                        Modifier
-                            .size(DOCK_ACTION_SIZE)
-                            .clip(CircleShape)
-                            .combinedClickable(
-                                onClick = bookmarkAction,
-                                onLongClickLabel = openReadingListLabel.takeIf { onOpenBookmarks != null },
-                                onLongClick = {
-                                    if (onOpenBookmarks != null) {
-                                        hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
-                                        onOpenBookmarks()
-                                    }
-                                },
-                            ),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    FAIcon(
-                        imageVector = FontAwesomeIcons.Solid.Bookmark,
-                        contentDescription = stringResource(R.string.live_web_save_post),
-                        modifier = Modifier.size(15.dp),
-                    )
-                }
-            } else if (onOpenBookmarks != null) {
-                IconButton(
-                    onClick = onOpenBookmarks,
-                    modifier = Modifier.size(DOCK_ACTION_SIZE),
-                    shapes = IconButtonDefaults.shapes(),
-                ) {
-                    FAIcon(
-                        imageVector = FontAwesomeIcons.Solid.Bookmark,
-                        contentDescription = openReadingListLabel,
-                        modifier = Modifier.size(15.dp),
-                    )
-                }
-            }
-            if (smartReplyAction != null) {
-                IconButton(
-                    onClick = smartReplyAction,
-                    modifier = Modifier.size(DOCK_ACTION_SIZE),
-                    shapes = IconButtonDefaults.shapes(),
-                ) {
-                    FAIcon(
-                        imageVector = FontAwesomeIcons.Solid.WandMagicSparkles,
-                        contentDescription = stringResource(R.string.live_web_smart_reply),
-                        modifier = Modifier.size(15.dp),
-                    )
-                }
-            } else {
-                IconButton(
-                    onClick = onEditTabs,
-                    modifier = Modifier.size(DOCK_ACTION_SIZE),
-                    shapes = IconButtonDefaults.shapes(),
-                ) {
-                    FAIcon(
-                        imageVector = FontAwesomeIcons.Solid.Sliders,
-                        contentDescription = stringResource(R.string.edit_tab_title),
-                        modifier = Modifier.size(15.dp),
-                    )
-                }
-            }
-        }
+        DockActions(
+            site = tabs.getOrNull(selectedTabIndex)?.liveWebSite(),
+            onEditTabs = onEditTabs,
+            onOpenSiteSheet = onOpenSiteSheet,
+            siteAdCount = siteAdCount,
+            smartReplyAction = smartReplyAction,
+            bookmarkAction = bookmarkAction,
+            onOpenBookmarks = onOpenBookmarks,
+        )
     }
 }
-
-// Trailing save, wand and settings buttons stay compact while keeping comfortable thumb targets.
-private val DOCK_ACTION_SIZE = 42.dp
 
 // Above this many tabs, unselected tabs collapse to icon-only so the strip stays scannable.
 private const val COMPACT_LABEL_THRESHOLD = 4
@@ -506,7 +543,11 @@ internal fun isDockImmersiveUrl(url: String?): Boolean = dockImmersiveKind(url) 
 private val INSTAGRAM_DOCK_MEDIA = Regex("^/(?:(?:reels?|stories)(?:/|$)|[^/]+/reel(?:/|$))", RegexOption.IGNORE_CASE)
 private val INSTAGRAM_DOCK_MESSAGES = Regex("^/direct(?:/|$)", RegexOption.IGNORE_CASE)
 private val X_DOCK_MESSAGES = Regex("^/(?:messages|i/chat|i/messages)(?:/|$)", RegexOption.IGNORE_CASE)
-private val X_DOCK_MEDIA = Regex("^/(?:[^/]+|i(?:/web)?)/status/\\d+/(?:photo|video)/\\d+(?:/|$)", RegexOption.IGNORE_CASE)
+private val X_DOCK_MEDIA =
+    Regex(
+        "^/(?:(?:[^/]+|i(?:/web)?)/status/\\d+/(?:(?:photo|video)/\\d+|mediaviewer)|i/mediaviewer)(?:/|$)",
+        RegexOption.IGNORE_CASE,
+    )
 private val LINKEDIN_DOCK_MESSAGES = Regex("^/messaging(?:/|$)", RegexOption.IGNORE_CASE)
 private val REDDIT_DOCK_MESSAGES = Regex("^/chat(?:/|$)", RegexOption.IGNORE_CASE)
 
@@ -578,43 +619,62 @@ internal fun reportImmersivePage(
 }
 
 /**
- * A small handle shown where the dock was while it is hidden on an immersive page. A tap or an
- * upward swipe brings the dock back, so it is never out of reach.
+ * A small handle shown where the dock was while it is hidden. A tap or an upward swipe brings the
+ * dock back, so it is never out of reach.
+ *
+ * It takes [DockHandleRoom.reserve] above the navigation bar and lets a finger hit it a little lower
+ * too, 48 dp in all. [overPage] is for a page that makes no room for it, where it lies over the
+ * site's own bottom bar: there it stays low, so it never takes the button in the bar's middle.
  */
 @Composable
 internal fun ImmersiveDockHandle(
     onReveal: () -> Unit,
     modifier: Modifier = Modifier,
+    overPage: Boolean = true,
 ) {
     val label = stringResource(R.string.live_web_show_dock)
+    val room = rememberDockHandleRoom()
+    val reserve = if (overPage) HANDLE_MIN_RESERVE else room.reserve
     val density = LocalDensity.current
     val revealDistancePx = with(density) { IMMERSIVE_HANDLE_SWIPE_DISTANCE.toPx() }
     val latestOnReveal by rememberUpdatedState(onReveal)
     Box(
         modifier =
             modifier
-                .size(width = IMMERSIVE_HANDLE_TOUCH_WIDTH, height = IMMERSIVE_HANDLE_TOUCH_HEIGHT)
-                .clip(CircleShape)
+                .reachingBelow(room.reach)
+                .size(width = IMMERSIVE_HANDLE_TOUCH_WIDTH, height = reserve + room.reach)
                 .pointerInput(revealDistancePx) {
                     var dragged = 0f
+                    var revealed = false
                     detectVerticalDragGestures(
-                        onDragStart = { dragged = 0f },
+                        onDragStart = {
+                            dragged = 0f
+                            revealed = false
+                        },
                         onVerticalDrag = { change, dragAmount ->
                             dragged += dragAmount
                             if (dragged < 0f) change.consume()
-                            if (-dragged >= revealDistancePx) {
-                                dragged = 0f
+                            // Once per swipe, however long it is.
+                            if (!revealed && -dragged >= revealDistancePx) {
+                                revealed = true
                                 latestOnReveal()
                             }
                         },
                     )
-                }.clickable(onClickLabel = label, role = Role.Button) { latestOnReveal() }
+                }.clickable(
+                    interactionSource = null,
+                    indication = ripple(bounded = false, radius = IMMERSIVE_HANDLE_PILL_WIDTH),
+                    onClickLabel = label,
+                    role = Role.Button,
+                ) { latestOnReveal() }
                 .semantics { contentDescription = label },
-        contentAlignment = Alignment.Center,
+        contentAlignment = Alignment.TopCenter,
     ) {
         Box(
             modifier =
                 Modifier
+                    // As far above the navigation bar everywhere, however much room there is.
+                    .padding(top = reserve - (HANDLE_MIN_RESERVE + IMMERSIVE_HANDLE_PILL_HEIGHT) / 2)
                     .size(width = IMMERSIVE_HANDLE_PILL_WIDTH, height = IMMERSIVE_HANDLE_PILL_HEIGHT)
                     .clip(CircleShape)
                     .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f)),
@@ -622,10 +682,16 @@ internal fun ImmersiveDockHandle(
     }
 }
 
-// Wide enough to find by thumb. The live tab reserves IMMERSIVE_HANDLE_TOUCH_HEIGHT below the page
+/** Reports a height without the last [reach], which then lies below its own bottom edge and still takes taps. */
+private fun Modifier.reachingBelow(reach: Dp): Modifier =
+    layout { measurable, constraints ->
+        val placeable = measurable.measure(constraints)
+        layout(placeable.width, (placeable.height - reach.roundToPx()).coerceAtLeast(0)) { placeable.place(0, 0) }
+    }
+
+// Wide enough to find by thumb. On an immersive page the live tab reserves room below the page
 // (liveTabBottomPadding), so the handle sits under the site's own bar and reply field, not on them.
 private val IMMERSIVE_HANDLE_TOUCH_WIDTH = 72.dp
-internal val IMMERSIVE_HANDLE_TOUCH_HEIGHT = 20.dp
 private val IMMERSIVE_HANDLE_PILL_WIDTH = 36.dp
 private val IMMERSIVE_HANDLE_PILL_HEIGHT = 4.dp
 

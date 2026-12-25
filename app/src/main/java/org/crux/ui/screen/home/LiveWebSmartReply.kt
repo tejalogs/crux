@@ -38,7 +38,8 @@ internal data class LiveWebPost(
  * /r/p/ page never takes this branch.
  *
  * xPostParts: an X post's display name, @handle and own text. A quoted post's text is used only
- * when the post has none, marked with the quoted author's handle.
+ * when the post has none, marked with the quoted author's handle. In X's newer client it is read by
+ * [X_NEXT_POST_READER_JS], and then has the post's address and the author's picture too.
  *
  * igAuthor / igCaption: an Instagram post's username and caption, skipping the likes and
  * comment-count lines and the likers and comments links.
@@ -257,8 +258,11 @@ internal const val POST_PARTS_JS = """
       return first;
     }catch(e){return null}
   };
+$X_NEXT_POST_READER_JS
   var xHandleOf=function(un){var ps=((un&&un.innerText)||'').split('\n');for(var i=0;i<ps.length;i++){var t=ps[i].trim();if(t.charAt(0)==='@'&&t.length>1&&t.indexOf(' ')===-1)return t}return ''};
   var xPostParts=function(root){
+    var next=xNextParts(root);
+    if(next)return next;
     var names=root.querySelectorAll('[data-testid="User-Name"]');
     var un=null;
     for(var i=0;i<names.length&&!un;i++){if(!xQuoteOf(names[i],root))un=names[i]}
@@ -561,11 +565,14 @@ $MASTODON_BODY_JS
     var uPosts=discoverUniversalPosts();
     for(var ui=0;ui<uPosts.length;ui++){if(posts.indexOf(uPosts[ui])===-1)posts.push(uPosts[ui]);}
   }
+  var viewed=xNextViewed(posts);
+  posts=xNextPosts(posts);
   var best=null;
   var tapAsk={};
   try{document.dispatchEvent(new CustomEvent('${EngineMarks.tapEvent}',{detail:tapAsk}));}catch(e){}
   var tapped=tapAsk.el;
   try{if(tapped&&tapped.nodeType===1&&tapped.isConnected&&tapped.matches&&tapped.matches(postSel+',[role=article]'))best=tapped}catch(e){}
+  best=viewed||xNextPost(best||tapped)||best;
   if(!best&&tapped&&tapped.nodeType===1&&tapped.isConnected)best=uClimbToCard(tapped)||(isUniversalCard(tapped)?tapped:null);
   if(!best)best=focalPost(posts);
   var mid=innerHeight/2,gap=1e9;
@@ -623,11 +630,12 @@ $MASTODON_BODY_JS
   if(tweet||(host.indexOf('x.com')!==-1||host.indexOf('twitter.com')!==-1)){
     var xRoot=tweet||best;
     var xp=xPostParts(xRoot);
-    if(!xp.text||!xp.name||!xp.handle){
+    // A post of the newer client is read in full or not at all, so one that is only a picture quotes nothing.
+    if(!xp.url&&(!xp.text||!xp.name||!xp.handle)){
       var xUni=universalPostParts(xRoot);
       xp={name:xp.name||xUni.name,handle:xp.handle||xUni.handle,text:xp.text||xUni.text};
     }
-    return JSON.stringify({text:clean(xp.text||xRoot.innerText),author:clean(xp.name),handle:xp.handle});
+    return JSON.stringify({text:clean(xp.url?xp.text:xp.text||xRoot.innerText),author:clean(xp.name),handle:xp.handle});
   }
   if(host.indexOf('instagram.com')!==-1){
     var igName=igAuthor(best);

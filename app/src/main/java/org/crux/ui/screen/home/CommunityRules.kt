@@ -6,7 +6,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
 /**
- * Rules from public filter lists (uBlock Origin, EasyList, Brave), cut down to the sites
+ * Rules from public filter lists (uBlock Origin, EasyList, Brave, AdGuard), cut down to the sites
  * Crux opens. [css] are plain selectors the stylesheet can use; [procedural] need a script, because
  * they match on text or climb to a parent. Nothing here runs code from a list: [scriptlets] only name
  * one of uBlock Origin's scriptlets shipped in the app, and style rewrites are dropped.
@@ -16,8 +16,25 @@ internal data class CommunityRules(
     val procedural: List<ProceduralRule> = emptyList(),
     /** uBlock Origin scriptlets the lists ask for on this site; the code is the app's own copy. */
     val scriptlets: List<ScriptletCall> = emptyList(),
+    /**
+     * Hide rules that do the same as one of the person's switches, kept apart so that nobody uses them
+     * by accident: they count only after [forSwitches], and only for a switch that is on.
+     */
+    val bySwitch: Map<SiteTweak, CommunityRules> = emptyMap(),
 ) {
-    val isEmpty: Boolean get() = css.isEmpty() && procedural.isEmpty() && scriptlets.isEmpty()
+    val isEmpty: Boolean get() = css.isEmpty() && procedural.isEmpty() && scriptlets.isEmpty() && bySwitch.isEmpty()
+
+    /** The rules for a page with the switches [on]: everything general, and what belongs to those switches. */
+    fun forSwitches(on: Set<SiteTweak>): CommunityRules {
+        if (bySwitch.isEmpty()) return this
+        val added = bySwitch.filterKeys { it in on }.values
+        // The general rules stand first, so the per-site cap can only push out the extra ones.
+        return CommunityRules(
+            css = (css + added.flatMap { it.css }).distinct().take(MAX_CSS_RULES),
+            procedural = (procedural + added.flatMap { it.procedural }).distinct().take(MAX_PROCEDURAL_RULES),
+            scriptlets = scriptlets,
+        )
+    }
 
     companion object {
         val Empty = CommunityRules()
@@ -63,9 +80,11 @@ private val COMMUNITY_FORBIDDEN_CHARS = setOf('{', '}', '<', ';', '\\', '`')
  * Inside a quoted attribute value a `;` is only text (uBlock Origin's Instagram and Reddit rules
  * match inline styles that hold one), and a backslash may escape the quote that is open. Braces,
  * `<`, backticks and every other backslash stay refused everywhere, so a rule can never close its
- * own CSS block or smuggle in a hex escape.
+ * own CSS block or smuggle in a hex escape. Outside quotes only [ESCAPED_IN_NAMES] may be escaped, for
+ * the class names X's new client uses (`one-col\:hidden`).
  */
 private val ALLOWED_IN_QUOTES = setOf(';')
+private val ESCAPED_IN_NAMES = setOf(':', '/')
 private val COMMUNITY_FORBIDDEN_WORDS = listOf("url(", "expression(", "javascript:", "/*", "*/")
 
 /** A bare tag or the page itself: far too broad to take from a list nobody here has read. */
@@ -83,34 +102,15 @@ private val TEXT_OPS = listOf(":has-text(", ":contains(", ":-abp-contains(")
 private val HAS_OPS = listOf(":has(", ":-abp-has(")
 private val PROCEDURAL_MARKERS = TEXT_OPS + ":upward(" + ":-abp-has("
 
-/** The Premium and verification links of X_PREMIUM_LINK_SELECTOR, as they appear in a selector. */
-private val X_PREMIUM_MARKERS =
-    listOf("/i/premium", "premium_sign_up", "/i/verified", "/verified-orgs-signup", "Get Premium", "premium-signup-tab")
-
-private val X_LIST_ITEM = Regex("cellInnerDiv|\\barticle\\b|style[\\^*]?=\"transform|inlinePrompt")
-
-/** A rule uBlock Origin writes as `selector:remove()`: here it is hidden like any other rule. */
-private const val REMOVE_SUFFIX = ":remove()"
+private val X_LIST_ITEM = Regex("cellInnerDiv|\\barticle\\b|data-navigation-stop|\\bli\\[data-(index|key)|style[\\^*]?=\"transform|inlinePrompt")
 
 /**
- * List rules Crux never takes, whatever a list says, because Crux decides these itself:
- * - X: anything keyed on an impression pixel. X removes and re-adds those while an ad is on screen,
- *   so such a rule flips the cell and makes the feed jump (see [X_PROMOTED_CELL]).
- * - Reddit: the 18+ gate, which stays until "Show NSFW without the app prompt" is turned on.
- * - LinkedIn: `aria-label*="Promo"`, which also matches people named Promod or Promise, and
- *   text rules on the whole message list, which hide every conversation for one sponsored one.
+ * Two ways a list writes "hide this" that are no selector: uBlock Origin's `selector:remove()`, and a
+ * style that says display:none. Both are hidden like any other rule here.
  */
-private val LIST_VETOES: Map<LiveWebSite, (String) -> Boolean> =
-    mapOf(
-        LiveWebSite.X to { selector -> selector.contains("impression-pixel") },
-        LiveWebSite.Reddit to { selector ->
-            selector.contains("XPromoBlockingModal") || selector.contains("nsfw-blocking-modal", ignoreCase = true)
-        },
-        LiveWebSite.LinkedIn to { selector ->
-            selector.contains("aria-label*=\"Promo\"]") ||
-                (selector.startsWith(".msg-overlay-list-bubble__conversations-list") && TEXT_OPS.any { selector.contains(it) })
-        },
-    )
+private val HIDE_SUFFIX = Regex("(?::remove\\(\\)|:style\\(\\s*display\\s*:\\s*none\\s*(?:!\\s*important)?\\s*;?\\s*\\))$")
+
+private fun asHideRule(selector: String): String = HIDE_SUFFIX.replace(selector, "")
 
 private val LINE = Regex("^([^#\\s]*)(#@?\\??#)(.+)$")
 private val REGEX_ARGUMENT = Regex("^/(.*)/([imu]*)$", RegexOption.DOT_MATCHES_ALL)
@@ -124,11 +124,19 @@ private val SITE_HOSTS: Map<LiveWebSite, List<String>> =
         LiveWebSite.Mastodon to listOf("mastodon.social"),
     )
 
-/** True when a list's domain entry covers [site]: the exact host, or a parent of it. */
+/**
+ * True when a list's domain entry covers [host]: that host, or a parent of it. An ending alone, such as
+ * `com`, is a list's way of saying "many sites" and names none of these.
+ */
+private fun covers(
+    domain: String,
+    host: String,
+): Boolean = host == domain || ('.' in domain && host.endsWith(".$domain"))
+
 private fun domainCovers(
     domain: String,
     site: LiveWebSite,
-): Boolean = SITE_HOSTS[site].orEmpty().any { it == domain || it.endsWith(".$domain") }
+): Boolean = SITE_HOSTS[site].orEmpty().any { covers(domain, it) }
 
 /**
  * True when a rule's domain field applies to one of [site]'s hosts: an entry names that host or a
@@ -142,7 +150,6 @@ internal fun namesSite(
     val entries = domains.split(',').map { it.trim().lowercase() }.filter { it.isNotEmpty() }
     val named = entries.filterNot { it.startsWith("~") }
     val excluded = entries.filter { it.startsWith("~") }.map { it.drop(1) }
-    val covers = { domain: String, host: String -> host == domain || host.endsWith(".$domain") }
     return SITE_HOSTS[site].orEmpty().any { host ->
         named.any { covers(it, host) } && excluded.none { covers(it, host) }
     }
@@ -155,35 +162,15 @@ internal fun isForOurSites(line: String): Boolean {
     return LiveWebSite.entries.any { site -> domains.any { !it.startsWith("~") && domainCovers(it, site) } }
 }
 
-/**
- * Reads filter list lines and keeps the hide rules written for [site]. Rules that name no site are
- * skipped, as are scriptlets, style rewrites and anything else this engine cannot run safely.
- * An exception line (`#@#`) removes the rule with the same text.
- */
-internal fun parseCommunityRules(
-    lines: Sequence<String>,
-    site: LiveWebSite,
-): CommunityRules {
-    val css = LinkedHashSet<String>()
-    val procedural = LinkedHashMap<String, ProceduralRule>()
-    val exceptions = HashSet<String>()
-    lines.forEach { raw ->
-        val line = raw.trim()
-        if (line.isEmpty() || line.startsWith("!") || line.startsWith("[")) return@forEach
-        val match = LINE.matchEntire(line) ?: return@forEach
-        val (domains, separator, selector) = match.destructured
-        if (!namesSite(domains, site)) return@forEach
-        if (separator.contains('@')) {
-            exceptions.add(selector)
-            return@forEach
-        }
-        if (selector.startsWith("+js(") || selector.startsWith("^")) return@forEach
-        val rule = selector.removeSuffix(REMOVE_SUFFIX)
-        if (LIST_VETOES[site]?.invoke(rule) == true) return@forEach
-        // On X a Premium link can be the action of a limit or payment notice, so Crux's own
-        // Premium switch handles those, never a list (see X_PREMIUM_LINK_SELECTOR).
-        if (site == LiveWebSite.X && X_PREMIUM_MARKERS.any { rule.contains(it) }) return@forEach
-        if (UNSUPPORTED_OPS.any { rule.contains(it) }) return@forEach
+/** The hide rules gathered so far, in the order the lists give them. */
+private class RuleCollector {
+    private val css = LinkedHashSet<String>()
+    private val procedural = LinkedHashMap<String, ProceduralRule>()
+
+    fun add(
+        rule: String,
+        site: LiveWebSite,
+    ) {
         if (PROCEDURAL_MARKERS.any { rule.contains(it) }) {
             parseProcedural(rule, depth = 0)?.let { procedural[rule] = it }
         } else if (isSafeCommunityCss(rule)) {
@@ -196,15 +183,72 @@ internal fun parseCommunityRules(
             }
         }
     }
-    return CommunityRules(
-        css = css.filterNot { it in exceptions || "$it$REMOVE_SUFFIX" in exceptions }.take(MAX_CSS_RULES),
-        procedural =
-            procedural
-                .filterKeys { it !in exceptions && "$it$REMOVE_SUFFIX" !in exceptions }
-                .values
-                .take(MAX_PROCEDURAL_RULES),
+
+    fun rulesWithout(exceptions: Set<String>): CommunityRules =
+        CommunityRules(
+            css = css.filterNot { it in exceptions }.take(MAX_CSS_RULES),
+            procedural = procedural.filterKeys { it !in exceptions }.values.take(MAX_PROCEDURAL_RULES),
+        )
+}
+
+/**
+ * Reads filter list lines and keeps the hide rules written for [site]. Rules that name no site are
+ * skipped, as are scriptlets, style rewrites and anything else this engine cannot run safely, and
+ * whatever [isRefusedListRule] refuses. An exception line (`#@#`) removes the rule with the same text;
+ * one from a [SwitchedList] removes it from those lists only, so it can never undo EasyList's or uBlock
+ * Origin's rule. Rules about suggestions, and all of the switched lists, land under their switch.
+ */
+internal fun parseCommunityRules(
+    lines: Sequence<String>,
+    site: LiveWebSite,
+): CommunityRules {
+    val general = RuleCollector()
+    val switched = LinkedHashMap<SiteTweak, RuleCollector>()
+    val exceptions = HashSet<String>()
+    val switchedExceptions = HashSet<String>()
+    lines.forEach { raw ->
+        val marked = readSwitchedLine(raw)
+        val line = marked?.line ?: raw.trim()
+        if (line.isEmpty() || line.startsWith("!") || line.startsWith("[")) return@forEach
+        val match = LINE.matchEntire(line) ?: return@forEach
+        val (domains, separator, selector) = match.destructured
+        if (!namesSite(domains, site)) return@forEach
+        val rule = asHideRule(selector)
+        if (separator.contains('@')) {
+            (if (marked == null) exceptions else switchedExceptions).add(rule)
+            return@forEach
+        }
+        if (!canBeUsed(rule, site)) return@forEach
+        val switch = if (marked == null) suggestionSwitchFor(site, rule) else marked.list.switchFor(site, rule) ?: return@forEach
+        val collector = if (switch == null) general else switched.getOrPut(switch) { RuleCollector() }
+        collector.add(rule, site)
+    }
+    return general.rulesWithout(exceptions).copy(
+        bySwitch = switched.mapValues { it.value.rulesWithout(exceptions + switchedExceptions) }.filterValues { !it.isEmpty },
     )
 }
+
+/** False for a script, an HTML filter, an operator Crux does not run, and every refused rule. */
+private fun canBeUsed(
+    rule: String,
+    site: LiveWebSite,
+): Boolean =
+    !rule.startsWith("+js(") && !rule.startsWith("^") &&
+        UNSUPPORTED_OPS.none { rule.contains(it) } && !isRefusedListRule(rule, site)
+
+/** [rule] with every `:has-text(...)` emptied: what is left is what it looks for by name. */
+internal fun withoutTextArguments(rule: String): String =
+    TEXT_OPS.fold(rule) { text, op ->
+        val out = StringBuilder()
+        var from = 0
+        while (true) {
+            val start = text.indexOf(op, from).takeIf { it >= 0 }?.plus(op.length) ?: break
+            val argument = argumentAt(text, start) ?: break
+            out.append(text, from, start)
+            from = start + argument.length
+        }
+        out.append(text, from, text.length).toString()
+    }
 
 internal fun isSafeCommunityCss(selector: String): Boolean =
     selector.isNotBlank() &&
@@ -217,7 +261,7 @@ internal fun isSafeCommunityCss(selector: String): Boolean =
 /**
  * True when [selector] holds none of [COMMUNITY_FORBIDDEN_CHARS] outside what [ALLOWED_IN_QUOTES]
  * lets a quoted value hold, and no control characters. Inside quotes a backslash may only escape
- * the open quote character.
+ * the open quote character; outside, only a colon or a slash, as in the class `one-col\:hidden`.
  */
 internal fun hasNoForbiddenChars(selector: String): Boolean {
     var quote: Char? = null
@@ -232,6 +276,7 @@ internal fun hasNoForbiddenChars(selector: String): Boolean {
             }
             quote != null && ch == quote -> quote = null
             quote != null -> if (ch in COMMUNITY_FORBIDDEN_CHARS && ch !in ALLOWED_IN_QUOTES) return false
+            ch == '\\' && selector.getOrNull(i + 1) in ESCAPED_IN_NAMES -> i++
             ch == '"' || ch == '\'' -> quote = ch
             ch in COMMUNITY_FORBIDDEN_CHARS -> return false
         }
@@ -252,7 +297,7 @@ private fun firstProceduralOp(selector: String): Pair<Int, String>? {
             ch == '"' || ch == '\'' -> quote = ch
             ch == '(' || ch == '[' -> depth++
             ch == ')' || ch == ']' -> depth--
-            ch == ':' && depth == 0 -> {
+            ch == ':' && depth == 0 && selector.getOrNull(i - 1) != '\\' -> {
                 val op = (TEXT_OPS + HAS_OPS + ":upward(").firstOrNull { selector.startsWith(it, i) }
                 if (op != null) {
                     // A plain :has() is the browser's own; only one holding a script operator is ours.

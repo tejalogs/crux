@@ -6,8 +6,6 @@ import android.os.Build
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.annotation.StringRes
-import androidx.core.content.ContextCompat
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -21,11 +19,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
@@ -39,67 +35,48 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import compose.icons.FontAwesomeIcons
-import compose.icons.fontawesomeicons.Brands
 import compose.icons.fontawesomeicons.Solid
-import compose.icons.fontawesomeicons.brands.Github
-import compose.icons.fontawesomeicons.solid.Book
-import compose.icons.fontawesomeicons.solid.Bug
-import compose.icons.fontawesomeicons.solid.FileContract
-import compose.icons.fontawesomeicons.solid.Leaf
-import compose.icons.fontawesomeicons.solid.Lock
 import compose.icons.fontawesomeicons.solid.RotateRight
 import compose.icons.fontawesomeicons.solid.Wrench
-import kotlinx.coroutines.withContext
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import org.crux.BuildConfig
-import org.crux.CruxLinks
 import org.crux.R
 import org.crux.ui.component.BackButton
 import org.crux.ui.component.CruxLargeFlexibleTopAppBar
 import org.crux.ui.component.CruxScaffold
 import org.crux.ui.component.listCard
-import org.crux.ui.component.toggleRowSemantics
 import org.crux.ui.screen.crux.rememberCruxConnections
-import org.crux.ui.theme.segmentedShapes2
-import org.crux.ui.screen.home.SiteRulesPrefs
-import org.crux.ui.screen.home.CommunityListsUpdater
-import org.crux.ui.screen.home.SiteRulesStore
-import org.crux.ui.screen.home.SiteRulesUpdater
 import org.crux.update.AppReleaseInfo
 import org.crux.update.AppUpdateManager
 import org.crux.update.AppUpdateNotificationManager
 import org.crux.update.AppUpdatePrefs
 import org.crux.update.UpdateCheckResult
 
+/** Which Crux this is, how it stays new, its papers, and whose work it stands on. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun AboutScreen(
     onBack: () -> Unit,
     toOpenSourceLicenses: () -> Unit,
+    /** Opens "Ads and distractions", where "Get site fixes" is now. Null leaves the pointer out. */
+    toSiteRules: (() -> Unit)? = null,
 ) {
     val topAppBarScrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
-    val uriHandler = LocalUriHandler.current
     val context = LocalContext.current
     val resources = LocalResources.current
     val connections = rememberCruxConnections()
     val coroutineScope = rememberCoroutineScope()
     val updatePrefs = remember(context) { AppUpdatePrefs.get(context) }
     val autoCheckUpdates by updatePrefs.autoCheckEnabled.collectAsState()
-    val siteRulesPrefs = remember(context) { SiteRulesPrefs.get(context) }
-    val siteFixesOn by siteRulesPrefs.enabled.collectAsState()
-    val siteFixesOverlay by SiteRulesStore.overlay.collectAsState()
-    val siteFixesVersion = siteFixesOverlay.version
     var isCheckingUpdates by remember { mutableStateOf(false) }
     var updateInfo by remember { mutableStateOf<AppReleaseInfo?>(null) }
     var updateStatusSupporting by remember { mutableStateOf<String?>(null) }
@@ -146,36 +123,25 @@ internal fun AboutScreen(
                 style = MaterialTheme.typography.headlineMedium,
                 fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
             )
+            Text(
+                text = stringResource(id = R.string.about_version, BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
             Spacer(Modifier.height(8.dp))
             Text(
                 text = stringResource(id = R.string.settings_about_description),
                 textAlign = TextAlign.Center,
-                style = MaterialTheme.typography.bodySmall,
-                modifier =
-                    Modifier
-                        .padding(horizontal = 16.dp),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Text(
-                text = "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Spacer(Modifier.height(16.dp))
-            Text(
-                text = stringResource(id = R.string.settings_about_credit),
-                textAlign = TextAlign.Center,
                 style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier.padding(horizontal = 16.dp),
             )
-            Spacer(Modifier.height(16.dp))
-            val rows =
-                listOf(
+            val updateRows =
+                listOfNotNull(
                     AboutRow(
                         icon = FontAwesomeIcons.Solid.RotateRight,
                         title = R.string.settings_check_for_updates,
                         modifier = Modifier.settingsSearchTarget("check_updates"),
-                        supporting = updateStatusSupporting ?: "v${BuildConfig.VERSION_NAME}",
+                        supporting = updateStatusSupporting ?: stringResource(id = R.string.about_check_text),
                         onClick = {
                             if (!isCheckingUpdates) {
                                 isCheckingUpdates = true
@@ -233,106 +199,18 @@ internal fun AboutScreen(
                             }
                         },
                     ),
-                    AboutRow(
-                        icon = FontAwesomeIcons.Solid.Wrench,
-                        title = R.string.settings_site_fixes,
-                        modifier = Modifier.settingsSearchTarget("site_fixes"),
-                        // The description stays visible while the switch is on (its default), with
-                        // the version in force after it.
-                        supporting =
-                            siteFixesVersion
-                                .takeIf { siteFixesOn && it.isNotEmpty() }
-                                ?.let {
-                                    resources.getString(R.string.settings_site_fixes_description) + "\n" +
-                                        resources.getString(R.string.settings_site_fixes_version, it)
-                                },
-                        supportingRes = R.string.settings_site_fixes_description,
-                        trailing = { Switch(checked = siteFixesOn, onCheckedChange = null) },
-                        checked = siteFixesOn,
-                        onClick = {
-                            val next = !siteFixesOn
-                            siteRulesPrefs.setEnabled(next)
-                            coroutineScope.launch {
-                                // The lists take a few seconds; leaving the screen must not stop them.
-                                withContext(NonCancellable) {
-                                    if (next) {
-                                        SiteRulesUpdater.refresh(context, force = true)
-                                        CommunityListsUpdater.refresh(context, force = true)
-                                    } else {
-                                        SiteRulesUpdater.clear(context)
-                                        CommunityListsUpdater.clear(context)
-                                    }
-                                }
-                            }
-                        },
-                    ),
-                    AboutRow(
-                        icon = FontAwesomeIcons.Solid.Leaf,
-                        title = R.string.crux_replay_welcome,
-                        modifier = Modifier.settingsSearchTarget("replay_tour"),
-                        supportingRes = R.string.settings_about_replay_tour_description,
-                        onClick = { connections.resetOnboarding() },
-                    ),
-                    AboutRow(
-                        icon = FontAwesomeIcons.Brands.Github,
-                        title = R.string.settings_about_source_code,
-                        modifier = Modifier.settingsSearchTarget("source_code"),
-                        supporting = CruxLinks.REPOSITORY,
-                        onClick = { uriHandler.openUri(CruxLinks.REPOSITORY) },
-                    ),
-                    AboutRow(
-                        icon = FontAwesomeIcons.Solid.FileContract,
-                        title = R.string.settings_about_license,
-                        modifier = Modifier.settingsSearchTarget("license"),
-                        supportingRes = R.string.settings_about_license_description,
-                        onClick = { uriHandler.openUri(CruxLinks.LICENSE) },
-                    ),
-                    AboutRow(
-                        icon = FontAwesomeIcons.Solid.Book,
-                        title = R.string.settings_about_open_source_licenses,
-                        supportingRes = R.string.settings_about_open_source_licenses_description,
-                        onClick = toOpenSourceLicenses,
-                    ),
-                    AboutRow(
-                        icon = FontAwesomeIcons.Solid.Lock,
-                        title = R.string.settings_privacy_policy,
-                        modifier = Modifier.settingsSearchTarget("privacy_policy"),
-                        supportingRes = R.string.settings_about_privacy_policy_description,
-                        onClick = { uriHandler.openUri(CruxLinks.PRIVACY) },
-                    ),
-                    AboutRow(
-                        icon = FontAwesomeIcons.Solid.Bug,
-                        title = R.string.settings_about_report_issue,
-                        modifier = Modifier.settingsSearchTarget("report_issue"),
-                        supporting = CruxLinks.ISSUES,
-                        onClick = { uriHandler.openUri(CruxLinks.ISSUES) },
-                    ),
+                    toSiteRules?.let { open ->
+                        AboutRow(
+                            icon = FontAwesomeIcons.Solid.Wrench,
+                            title = R.string.settings_site_fixes,
+                            supportingRes = R.string.about_site_fixes_moved,
+                            onClick = open,
+                        )
+                    },
                 )
-            Column(
-                verticalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
-                rows.forEachIndexed { index, row ->
-                    SegmentedListItem(
-                        content = {
-                            Text(text = stringResource(id = row.title))
-                        },
-                        supportingContent = {
-                            Text(text = row.supporting ?: stringResource(id = requireNotNull(row.supportingRes)))
-                        },
-                        onClick = row.onClick,
-                        shapes = ListItemDefaults.segmentedShapes2(index, rows.size),
-                        leadingContent = {
-                            Icon(
-                                imageVector = row.icon,
-                                contentDescription = null,
-                                modifier = Modifier.size(24.dp),
-                            )
-                        },
-                        trailingContent = row.trailing,
-                        modifier = (row.checked?.let { Modifier.toggleRowSemantics(it) } ?: Modifier).then(row.modifier),
-                    )
-                }
-            }
+            AboutRowGroup(R.string.about_section_updates, updateRows)
+            AboutRowGroup(R.string.app_name, aboutCruxRows(context, connections::resetOnboarding, toOpenSourceLicenses))
+            AboutRowGroup(R.string.about_section_credits, aboutCreditRows(context))
             Spacer(Modifier.height(24.dp))
         }
     }
@@ -345,17 +223,6 @@ internal fun AboutScreen(
         )
     }
 }
-
-private data class AboutRow(
-    val icon: ImageVector,
-    @StringRes val title: Int,
-    val supporting: String? = null,
-    @StringRes val supportingRes: Int? = null,
-    val trailing: (@Composable () -> Unit)? = null,
-    val checked: Boolean? = null,
-    val onClick: () -> Unit,
-    val modifier: Modifier = Modifier,
-)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

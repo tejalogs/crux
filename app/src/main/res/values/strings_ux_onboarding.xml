@@ -1,7 +1,88 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <!-- Setup, first screen: what Crux is, in one heading and three short points. -->
+    <string name="crux_onboarding_welcome_title">Your feeds and sites in one calm place</string>
+    <string name="crux_onboarding_welcome_place_title">Everything side by side</string>
+    <string name="crux_onboarding_welcome_place_text">Blogs and news next to X, Instagram, LinkedIn, Reddit and Mastodon.</string>
+    <string name="crux_onboarding_welcome_less_title">Less in the way</string>
+    <string name="crux_onboarding_welcome_less_text">Crux hides Reels, and the ads and suggested posts it recognises.</string>
+    <string name="crux_onboarding_welcome_private_title">No Crux account</string>
+    <string name="crux_onboarding_welcome_private_text">What Crux saves stays on this phone. New rules come from GitHub and the list makers, who see your IP address.</string>
+    <string name="crux_onboarding_get_started">Get started</string>
     <string name="crux_onboarding_skip_setup">Skip setup</string>
-    <string name="crux_onboarding_site_fixes_body">Every couple of hours Crux checks GitHub for site fixes and ad-list updates, so GitHub sees your IP address.</string>
-    <string name="crux_onboarding_protection_body_short">Each site gets its own private profile, tracking is stripped from links you open, and Reddit trackers are blocked. On by default: hiding the ads and promoted posts Crux recognises (some can still get through), and Instagram Reels and Explore. On X and Instagram Crux also takes the ads it recognises out of the data the page reads, which the site could notice. Turn any back on, or hide more, in Site protection. Crux doesn\'t notify you about messages or mentions; open the site to see them.</string>
-    <string name="crux_onboarding_protection_body_shared_short">Tracking is stripped from links you open, and Reddit trackers are blocked. This phone\'s WebView cannot give each site its own profile, so the sites share one cookie store until you update Android System WebView. On by default: hiding the ads and promoted posts Crux recognises (some can still get through), and Instagram Reels and Explore. On X and Instagram Crux also takes the ads it recognises out of the data the page reads, which the site could notice. Turn any back on, or hide more, in Site protection. Crux doesn\'t notify you about messages or mentions; open the site to see them.</string>
+    <!-- Under the button on the first screen. The second one is for people who already use Crux and look at setup again. -->
+    <string name="crux_onboarding_skip_note">Skipping keeps the recommended settings.</string>
+    <string name="crux_onboarding_skip_note_returning">Skipping leaves everything as you have it.</string>
+    <string name="crux_onboarding_step_of">Step %1$d of %2$d</string>
+    <string name="crux_onboarding_continue">Continue</string>
+    <string name="crux_onboarding_names_and">%1$s and %2$s</string>
+
+    <!-- Which sites -->
+    <string name="crux_onboarding_platforms_title">What do you want in Crux?</string>
+    <string name="crux_onboarding_platforms_subtitle">Pick only what you use. You can add or remove any of them later.</string>
+    <string name="crux_onboarding_pick_one">Pick at least one to go on.</string>
+    <string name="crux_onboarding_rss_starter_title">Starter feeds</string>
+    <plurals name="crux_onboarding_rss_picked">
+        <item quantity="one">%1$d feed picked for you</item>
+        <item quantity="other">%1$d feeds picked for you</item>
+    </plurals>
+    <plurals name="crux_onboarding_rss_chosen">
+        <item quantity="one">%1$d feed picked</item>
+        <item quantity="other">%1$d feeds picked</item>
+    </plurals>
+    <string name="crux_onboarding_rss_chosen_none">None picked</string>
+    <string name="crux_onboarding_rss_choose">Choose feeds</string>
+    <string name="crux_onboarding_rss_close">Close the list</string>
+    <string name="crux_onboarding_rss_added">Already in your feeds</string>
+    <string name="crux_onboarding_rss_select_recommended">Recommended (%1$d)</string>
+    <string name="crux_onboarding_rss_select_all">Select all</string>
+    <string name="crux_onboarding_rss_deselect_all">Clear</string>
+
+    <!-- Signing in -->
+    <string name="crux_onboarding_signin_title">Sign in</string>
+    <string name="crux_onboarding_signin_subtitle">You sign in on the site\'s own page, as in a browser. You can also do it later, in the site\'s tab.</string>
+    <string name="crux_onboarding_signin_later">Sign in later</string>
+    <string name="crux_onboarding_signin_optional">You can also browse without signing in</string>
+    <string name="crux_onboarding_signin_privacy">Crux never sees your password. Each site keeps its own sign-in on this phone, apart from the others.</string>
+    <string name="crux_onboarding_signin_privacy_shared">Crux never sees your password. On this phone all sites share one cookie store inside Crux. Updating Android System WebView keeps them apart.</string>
+    <string name="crux_onboarding_signin_no_notifications">Crux doesn\'t notify you about messages or mentions. Open the site to see them.</string>
+
+    <!-- The calm rules, each on from the start -->
+    <string name="crux_onboarding_calm_title">Calm from the start</string>
+    <string name="crux_onboarding_calm_subtitle">These rules help you stop when you meant to. Change them here, or later in Settings under Calm.</string>
+    <string name="crux_onboarding_calm_subtitle_feeds">If you add a site later, its calm rules are on from the start. They are in Settings, under Calm.</string>
+    <plurals name="crux_onboarding_rule_pause_text">
+        <item quantity="one">A wait of %1$d second before a site\'s feed opens. \"Not now\" works at once.</item>
+        <item quantity="other">A wait of %1$d seconds before a site\'s feed opens. \"Not now\" works at once.</item>
+    </plurals>
+    <plurals name="crux_onboarding_rule_check_text">
+        <item quantity="one">After %1$d minute of feeds and videos, Crux asks whether to go on.</item>
+        <item quantity="other">After %1$d minutes of feeds and videos, Crux asks whether to go on.</item>
+    </plurals>
+    <plurals name="crux_onboarding_rule_feed_end_text">
+        <item quantity="one">A site\'s feed stops after %1$d post. \"Show more\" goes on.</item>
+        <item quantity="other">A site\'s feed stops after %1$d posts. \"Show more\" goes on.</item>
+    </plurals>
+    <string name="crux_onboarding_rule_links">Open links in Crux, without ads</string>
+    <!-- Under the switch above while it is off -->
+    <string name="crux_onboarding_rule_links_off">Off: links open in your own browser, with your own sign-ins.</string>
+
+    <!-- Two questions only the person can answer; both start without a limit. -->
+    <string name="crux_onboarding_limits_title">Your own limits</string>
+    <string name="crux_onboarding_limit_text">For all sites together. Crux asks when it is reached, and you can go on. 60 minutes is a good start.</string>
+    <string name="crux_onboarding_limit_none">None</string>
+    <!-- Short, so that four choices fit beside each other. A screen reader says the whole word. -->
+    <string name="crux_onboarding_limit_minutes">%1$d min</string>
+    <!-- %1$s and %2$s are times, such as 00:00 and 06:00 -->
+    <string name="crux_onboarding_nights_text">Crux asks before a site\'s feed opens between %1$s and %2$s. You can change the hours in Settings, under Calm.</string>
+
+    <!-- Ads, and what Crux fetches by itself -->
+    <string name="crux_onboarding_protection_title">Ads and new rules</string>
+    <string name="crux_onboarding_protection_body">Crux hides the ads it recognises, with the public lists and rules of uBlock Origin, EasyList, AdGuard and Brave. Some can still get through.</string>
+    <!-- %1$s is X, Instagram, or both -->
+    <string name="crux_onboarding_protection_data">On %1$s, Crux also takes ads out of the data the page reads, which the site could notice. You can turn that off in the site\'s switches.</string>
+    <string name="crux_onboarding_site_fixes_body">New rules and lists, checked at most every two hours while you use Crux. They come from GitHub and the list makers, who see your IP address.</string>
+    <string name="crux_onboarding_update_check_title">Check for new versions</string>
+    <string name="crux_onboarding_update_check_body">Asks GitHub, at most every 6 hours, for a newer Crux. GitHub sees your IP address.</string>
+    <string name="crux_onboarding_finish">Open Crux</string>
 </resources>

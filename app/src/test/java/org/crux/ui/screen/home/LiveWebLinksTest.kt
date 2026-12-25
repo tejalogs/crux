@@ -5,7 +5,7 @@ import org.crux.common.downloadToFile
 import org.crux.ui.common.InternalDeeplinkToken
 import org.crux.ui.route.DeeplinkRoute
 import org.crux.ui.route.toUri
-import org.crux.ui.screen.settings.normalizeHardenedBrowserInput
+import org.crux.ui.screen.browser.typedAddress
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -421,12 +421,12 @@ class LiveWebLinksTest {
     }
 
     @Test
-    fun hardenedBrowserInputUpgradesHttpAndRejectsNonWebSchemes() {
-        assertEquals("https://example.com/path", normalizeHardenedBrowserInput("http://example.com/path"))
-        assertEquals("https://example.com", normalizeHardenedBrowserInput("example.com"))
-        assertNull(normalizeHardenedBrowserInput("file:///data/local/tmp"))
-        assertNull(normalizeHardenedBrowserInput("javascript://alert(1)"))
-        assertNull(normalizeHardenedBrowserInput("crux://abcdef"))
+    fun anAddressTypedIntoCruxsBrowserIsOpenedOverHttpsAndOnlyIfItIsAWebAddress() {
+        assertEquals("https://example.com/path", typedAddress("http://example.com/path"))
+        assertEquals("https://example.com", typedAddress("example.com"))
+        assertNull(typedAddress("file:///data/local/tmp"))
+        assertNull(typedAddress("javascript://alert(1)"))
+        assertNull(typedAddress("crux://abcdef"))
     }
 
     @Test
@@ -436,14 +436,20 @@ class LiveWebLinksTest {
         val mediaFileUri = DeeplinkRoute.Media.Image(uri = "file:///data/data/org.crux.social/files/x", previewUrl = null).toUri()
         val rssInjectUri = DeeplinkRoute.Rss.Detail(url = "http://127.0.0.1/", descriptionHtml = "<b>spoof</b>").toUri()
         val openDirectUri = DeeplinkRoute.OpenLinkDirectly(url = "https://evil.example").toUri()
+        val browserUri = DeeplinkRoute.Browser(url = "https://evil.example").toUri()
 
         assertTrue(InternalDeeplinkToken.isAllowedDeeplink(composeUri, isTrustedInternal = false))
         assertTrue(InternalDeeplinkToken.isAllowedDeeplink(loginUri, isTrustedInternal = false))
         assertFalse(InternalDeeplinkToken.isAllowedDeeplink(mediaFileUri, isTrustedInternal = false))
         assertFalse(InternalDeeplinkToken.isAllowedDeeplink(rssInjectUri, isTrustedInternal = false))
         assertFalse(InternalDeeplinkToken.isAllowedDeeplink(openDirectUri, isTrustedInternal = false))
+        assertFalse(
+            "another app must not open an address in Crux's own browser",
+            InternalDeeplinkToken.isAllowedDeeplink(browserUri, isTrustedInternal = false),
+        )
 
         // Trusted in-process stamped intents continue to work for internal navigation.
+        assertTrue(InternalDeeplinkToken.isAllowedDeeplink(browserUri, isTrustedInternal = true))
         assertTrue(InternalDeeplinkToken.isAllowedDeeplink(mediaFileUri, isTrustedInternal = true))
         assertTrue(InternalDeeplinkToken.isAllowedDeeplink(rssInjectUri, isTrustedInternal = true))
         assertTrue(InternalDeeplinkToken.isAllowedDeeplink(openDirectUri, isTrustedInternal = true))

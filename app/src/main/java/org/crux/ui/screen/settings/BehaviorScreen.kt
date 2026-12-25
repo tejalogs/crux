@@ -11,11 +11,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.ListItemDefaults
-import androidx.compose.material3.ListItemShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.Text
@@ -23,23 +21,21 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
-import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.persistentMapOf
 import moe.tlaster.precompose.molecule.producePresenter
 import org.crux.R
 import org.crux.data.datastore.model.AppSettings
+import org.crux.data.datastore.model.browserHosts
 import org.crux.data.model.appearance.AppearanceKeys
 import org.crux.ui.component.BackButton
-import org.crux.ui.component.CruxDropdownMenu
 import org.crux.ui.component.CruxLargeFlexibleTopAppBar
 import org.crux.ui.component.CruxScaffold
 import org.crux.ui.component.LocalGlobalAppearance
@@ -47,10 +43,10 @@ import org.crux.ui.component.SwitchListItem
 import org.crux.ui.model.takeSuccessOr
 import org.crux.ui.presenter.SettingsPresenter
 import org.crux.ui.presenter.invoke
-import org.crux.ui.presenter.settings.LinkOpenDefaultsPresenter
 import org.crux.ui.screen.home.LiveWebPrivacyStore
 import org.crux.ui.screen.home.NativeBookmarkMode
 import org.crux.ui.screen.home.WebPrivacySettings
+import org.crux.ui.screen.home.multiProfileSupported
 import org.crux.ui.theme.first
 import org.crux.ui.theme.item
 import org.crux.ui.theme.last
@@ -69,6 +65,10 @@ internal fun nativeBookmarkModeLabelRes(mode: NativeBookmarkMode): Int =
 internal fun BehaviorScreen(
     toLinkOpenDefaults: () -> Unit,
     onBack: () -> Unit,
+    /** Whether this phone's WebView can keep Crux's browser apart from the signed-in sites. */
+    cruxPossible: Boolean = multiProfileSupported,
+    /** Opens Crux's browser without an address. Null leaves its row out. */
+    toBrowser: (() -> Unit)? = null,
 ) {
     val topAppBarScrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     val state by producePresenter("behavior_settings") {
@@ -112,8 +112,11 @@ internal fun BehaviorScreen(
             LinksSection(
                 web = web,
                 webStore = webStore,
+                cruxPossible = cruxPossible,
+                exceptions = appSettings.linkOpenDefaults.browserHosts().size,
                 toLinkOpenDefaults = toLinkOpenDefaults,
             )
+            if (toBrowser != null) CruxBrowserRow(onOpen = toBrowser)
             WebTabsSection(
                 appSettings = appSettings,
                 state = state,
@@ -130,27 +133,44 @@ internal fun BehaviorScreen(
 private fun LinksSection(
     web: WebPrivacySettings,
     webStore: LiveWebPrivacyStore,
+    cruxPossible: Boolean,
+    exceptions: Int,
     toLinkOpenDefaults: () -> Unit,
 ) {
-    SettingsSectionHeader(text = stringResource(id = R.string.settings_section_links))
+    SettingsSectionHeader(text = stringResource(id = R.string.ux_links_title))
+    LinkChoiceRows(
+        web = web,
+        cruxPossible = cruxPossible,
+        onChoose = { choice -> webStore.update { it.withLinkChoice(choice) } },
+        modifier = Modifier.settingsSearchTarget("open_links_in"),
+    )
+    // Android 12+ never sends another app's x.com or reddit.com links to an app that isn't the
+    // sites' own until the person turns each site on in system settings; the second row takes them there.
+    val fromOtherApps = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
     SegmentedListItem(
+        modifier = Modifier.padding(top = 10.dp),
         onClick = toLinkOpenDefaults,
-        shapes = ListItemDefaults.first(),
+        shapes = if (fromOtherApps) ListItemDefaults.first() else ListItemDefaults.single(),
         content = {
             Text(text = stringResource(id = R.string.settings_link_open_defaults_title))
         },
         supportingContent = {
-            Text(text = stringResource(id = R.string.settings_link_open_defaults_description))
+            Text(
+                text =
+                    if (exceptions == 0) {
+                        stringResource(id = R.string.ux_links_exceptions_none)
+                    } else {
+                        pluralStringResource(id = R.plurals.ux_links_exceptions_some, exceptions, exceptions)
+                    },
+            )
         },
     )
-    // Android 12+ never sends another app's x.com or reddit.com links to an app that isn't the
-    // sites' own until the person turns each site on in system settings; this row takes them there.
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+    if (fromOtherApps) {
         val context = LocalContext.current
         SegmentedListItem(
             modifier = Modifier.settingsSearchTarget("open_links_from_apps"),
             onClick = { openSupportedLinksSettings(context) },
-            shapes = ListItemDefaults.item(),
+            shapes = ListItemDefaults.last(),
             content = {
                 Text(text = stringResource(id = R.string.settings_open_links_from_apps_title))
             },
@@ -159,17 +179,18 @@ private fun LinksSection(
             },
         )
     }
-    SwitchListItem(
-        modifier = Modifier.settingsSearchTarget("open_in_reader"),
-        checked = web.openLinksInReader,
-        onCheckedChange = { on -> webStore.update { it.copy(openLinksInReader = on) } },
-        shapes = ListItemDefaults.last(),
-        supportingContent = {
-            Text(text = stringResource(id = R.string.web_tweaks_open_in_reader_description))
-        },
-        content = {
-            Text(text = stringResource(id = R.string.web_tweaks_open_in_reader))
-        },
+}
+
+/** Crux's browser with an empty address field, for a page nobody linked to. */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun CruxBrowserRow(onOpen: () -> Unit) {
+    SegmentedListItem(
+        modifier = Modifier.padding(top = 10.dp),
+        onClick = onOpen,
+        shapes = ListItemDefaults.single(),
+        content = { Text(text = stringResource(id = R.string.ux_browser_title)) },
+        supportingContent = { Text(text = stringResource(id = R.string.settings_hardened_browser_description)) },
     )
 }
 
@@ -263,114 +284,6 @@ private fun GeneralSection(state: SettingsPresenter.State) {
             Text(text = stringResource(id = R.string.settings_appearance_haptics))
         },
     )
-}
-
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-internal fun LinkOpenDefaultsScreen(onBack: () -> Unit) {
-    val topAppBarScrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
-    val linkOpenDefaultsState by producePresenter("link_open_defaults_settings") {
-        remember { LinkOpenDefaultsPresenter() }.invoke()
-    }
-    val linkOpenTargets = linkOpenDefaultsState.targets.takeSuccessOr(persistentListOf())
-    CruxScaffold(
-        topBar = {
-            CruxLargeFlexibleTopAppBar(
-                title = {
-                    Text(text = stringResource(id = R.string.settings_link_open_defaults_title))
-                },
-                navigationIcon = {
-                    BackButton(onBack = onBack)
-                },
-                scrollBehavior = topAppBarScrollBehavior,
-            )
-        },
-        modifier =
-            Modifier
-                .nestedScroll(topAppBarScrollBehavior.nestedScrollConnection),
-    ) {
-        Column(
-            modifier =
-                Modifier
-                    .verticalScroll(rememberScrollState())
-                    .padding(it)
-                    .padding(horizontal = screenHorizontalPadding),
-            verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
-        ) {
-            linkOpenTargets.forEachIndexed { index, target ->
-                LinkOpenDefaultSettingsItem(
-                    target = target,
-                    state = linkOpenDefaultsState,
-                    shapes =
-                        when (index) {
-                            0 -> if (linkOpenTargets.size == 1) ListItemDefaults.single() else ListItemDefaults.first()
-                            linkOpenTargets.lastIndex -> ListItemDefaults.last()
-                            else -> ListItemDefaults.item()
-                        },
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun LinkOpenDefaultSettingsItem(
-    target: LinkOpenDefaultsPresenter.Target,
-    state: LinkOpenDefaultsPresenter.State,
-    shapes: ListItemShapes,
-) {
-    val askLabel = stringResource(id = R.string.settings_link_open_default_ask_every_time)
-    val browserLabel = stringResource(id = R.string.deeplink_account_selection_browser)
-    var showMenu by remember { mutableStateOf(false) }
-    SegmentedListItem(
-        checked = showMenu,
-        onCheckedChange = { showMenu = it },
-        shapes = shapes,
-        content = {
-            Text(text = target.title)
-        },
-        supportingContent = {
-            LinkOpenDefaultOptionContent(
-                option = target.selectedOption,
-                askLabel = askLabel,
-                browserLabel = browserLabel,
-            )
-        },
-        trailingContent = {
-            CruxDropdownMenu(
-                expanded = showMenu,
-                onDismissRequest = { showMenu = false },
-            ) {
-                target.options.forEach { option ->
-                    DropdownMenuItem(
-                        text = {
-                            LinkOpenDefaultOptionContent(
-                                option = option,
-                                askLabel = askLabel,
-                                browserLabel = browserLabel,
-                            )
-                        },
-                        onClick = {
-                            state.select(target, option)
-                            showMenu = false
-                        },
-                    )
-                }
-            }
-        },
-    )
-}
-
-@Composable
-private fun LinkOpenDefaultOptionContent(
-    option: LinkOpenDefaultsPresenter.Option,
-    askLabel: String,
-    browserLabel: String,
-) {
-    when {
-        option.isAsk -> Text(text = askLabel)
-        option.isBrowser -> Text(text = browserLabel)
-    }
 }
 
 /** Opens Android's "Open by default" page for Crux, where each site's links can be allowed. */

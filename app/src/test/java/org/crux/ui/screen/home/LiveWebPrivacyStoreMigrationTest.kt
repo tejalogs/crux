@@ -95,6 +95,7 @@ class LiveWebPrivacyStoreMigrationTest {
         writeAs1012 {
             putInt(KEY_WEB_PRIVACY_SCHEMA, 4)
             putBoolean("tweak_v2.${SiteTweak.InstagramSuggested.name}", false)
+            putBoolean("tweak_v2.${SiteTweak.LinkedInSuggested.name}", false)
             putBoolean("tweak_v2.${SiteTweak.XHideForYou.name}", false)
             putBoolean("tweak_v2.${SiteTweak.InstagramReels.name}", false)
             putBoolean("block_autoplay_v2.${LiveWebSite.Instagram.name}", false)
@@ -104,6 +105,7 @@ class LiveWebPrivacyStoreMigrationTest {
         val upgraded = LiveWebPrivacyStore(prefs)
         val settings = upgraded.settings.value
         assertTrue(settings.site(LiveWebSite.Instagram).isOn(SiteTweak.InstagramSuggested))
+        assertTrue(settings.site(LiveWebSite.LinkedIn).isOn(SiteTweak.LinkedInSuggested))
         assertTrue(settings.site(LiveWebSite.X).isOn(SiteTweak.XHideForYou))
         assertTrue(settings.site(LiveWebSite.Instagram).blockAutoplay)
         assertFalse("Reels were switched off by the person", settings.site(LiveWebSite.Instagram).isOn(SiteTweak.InstagramReels))
@@ -127,14 +129,14 @@ class LiveWebPrivacyStoreMigrationTest {
     @Test
     fun migrationLeavesOtherSavedChoicesAlone() {
         writeAs1012 {
-            putBoolean("tweak_v2.${SiteTweak.LinkedInSuggested.name}", true)
+            putBoolean("tweak_v2.${SiteTweak.InstagramStories.name}", true)
             putBoolean("block_autoplay_v2.${LiveWebSite.Instagram.name}", true)
             putBoolean("hide_engagement_counts", true)
         }
 
         val settings = LiveWebPrivacyStore(prefs).settings.value
 
-        assertTrue(settings.site(LiveWebSite.LinkedIn).isOn(SiteTweak.LinkedInSuggested))
+        assertTrue(settings.site(LiveWebSite.Instagram).isOn(SiteTweak.InstagramStories))
         assertTrue(settings.site(LiveWebSite.Instagram).blockAutoplay)
         assertTrue(settings.hideEngagementCounts)
     }

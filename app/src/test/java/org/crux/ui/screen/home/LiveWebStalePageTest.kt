@@ -30,6 +30,8 @@ class LiveWebStalePageTest {
             "https://www.reddit.com/r/android/submit",
             "https://x.com/i/flow/login",
             "https://www.instagram.com/accounts/login/",
+            "https://www.instagram.com/accounts/scraping_warning/",
+            "https://www.instagram.com/consent/?flow=ad_free_subscription",
             "about:blank",
             null,
         ).forEach { assertFalse(it.toString(), mayReloadUnasked(it)) }

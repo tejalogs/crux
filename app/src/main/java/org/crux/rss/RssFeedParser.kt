@@ -4,6 +4,7 @@ import com.fleeksoft.ksoup.Ksoup
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -91,6 +92,7 @@ internal object RssFeedParser {
                     imageUrl = imageUrl,
                     publishedAt = publishedAt,
                     wordCount = ArticleTextMetrics.countWordsInHtml(summaryHtml),
+                    categories = (obj["tags"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull },
                 )
             }
         return ParsedFeed(title = title, siteUrl = siteUrl, iconUrl = iconUrl, articles = articles)
@@ -149,6 +151,7 @@ internal object RssFeedParser {
         var itemDate: String? = null
         var itemCommentsUrl: String? = null
         var itemCommentCount: Int? = null
+        var itemCategories = emptyList<String>()
 
         var event = parser.eventType
         while (event != XmlPullParser.END_DOCUMENT) {
@@ -170,6 +173,7 @@ internal object RssFeedParser {
                                 itemDate = null
                                 itemCommentsUrl = null
                                 itemCommentCount = null
+                                itemCategories = emptyList()
                             }
 
                             "image" -> inImage = true
@@ -236,6 +240,8 @@ internal object RssFeedParser {
                                 if (d.isNotEmpty() && itemDate.isNullOrEmpty()) itemDate = d
                             }
 
+                            local == "category" -> itemCategories += safeNextText(parser).trim()
+
                             local == "enclosure" -> {
                                 val type = parser.getAttributeValue(null, "type").orEmpty()
                                 val url = parser.getAttributeValue(null, "url").orEmpty().trim()
@@ -296,6 +302,7 @@ internal object RssFeedParser {
                                     publishedAt = parseFeedDate(itemDate) ?: nowMillis,
                                     commentsUrl = itemCommentsUrl,
                                     commentCount = itemCommentCount,
+                                    categories = itemCategories,
                                     wordCount = ArticleTextMetrics.countWordsInHtml(bestHtml),
                                 )
                         }
@@ -336,6 +343,7 @@ internal object RssFeedParser {
         var entryDate: String? = null
         var entryCommentsUrl: String? = null
         var entryCommentCount: Int? = null
+        var entryCategories = emptyList<String>()
 
         var event = parser.eventType
         while (event != XmlPullParser.END_DOCUMENT) {
@@ -358,6 +366,7 @@ internal object RssFeedParser {
                                 entryDate = null
                                 entryCommentsUrl = null
                                 entryCommentCount = null
+                                entryCategories = emptyList()
                             }
 
                             "title" -> if (feedTitle.isEmpty()) feedTitle = safeNextText(parser).trim()
@@ -408,6 +417,9 @@ internal object RssFeedParser {
                                     }
                                 }
                             }
+
+                            local == "category" ->
+                                entryCategories += listOfNotNull(parser.getAttributeValue(null, "term"), parser.getAttributeValue(null, "label"))
 
                             local == "content" -> {
                                 val body = safeNextText(parser).trim()
@@ -477,6 +489,7 @@ internal object RssFeedParser {
                                     publishedAt = parseFeedDate(entryDate) ?: nowMillis,
                                     commentsUrl = entryCommentsUrl,
                                     commentCount = entryCommentCount,
+                                    categories = entryCategories,
                                     wordCount = ArticleTextMetrics.countWordsInHtml(bestHtml),
                                 )
                         }

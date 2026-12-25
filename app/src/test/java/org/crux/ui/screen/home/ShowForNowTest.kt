@@ -23,6 +23,23 @@ class ShowForNowTest {
     }
 
     @Test
+    fun askingForMoreKeepsWhatIsAlreadyShown() {
+        val reels = setOf(SiteTweak.InstagramReels)
+        val suggestions = setOf(SiteTweak.InstagramSuggested)
+        ShowForNow.start(LiveWebSite.Instagram, nowMs = 0, tweaks = reels)
+        ShowForNow.start(LiveWebSite.Instagram, nowMs = 1_000, tweaks = suggestions)
+        assertEquals(reels + suggestions, ShowForNow.on(LiveWebSite.Instagram)?.tweaks)
+        // Once the minutes are over, what was shown before does not come back with the next wish.
+        ShowForNow.start(LiveWebSite.Instagram, nowMs = 60 * 60_000L, tweaks = suggestions)
+        assertEquals(suggestions, ShowForNow.on(LiveWebSite.Instagram)?.tweaks)
+        // Everything is everything, whatever is asked for on top of it.
+        ShowForNow.start(LiveWebSite.Instagram, nowMs = 60 * 60_000L)
+        ShowForNow.start(LiveWebSite.Instagram, nowMs = 60 * 60_000L + 1, tweaks = reels)
+        assertNull(ShowForNow.on(LiveWebSite.Instagram)?.tweaks)
+        assertTrue(LiveWebSite.Instagram in ShowForNow.state.value)
+    }
+
+    @Test
     fun oneSiteAtATime() {
         ShowForNow.start(LiveWebSite.Instagram, nowMs = 0, tweaks = setOf(SiteTweak.InstagramReels))
         assertNull(ShowForNow.on(LiveWebSite.X))

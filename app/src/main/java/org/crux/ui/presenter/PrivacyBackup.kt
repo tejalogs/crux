@@ -63,7 +63,12 @@ internal data class WebPrivacyBackup(
 
 /** Switches whose default became "on", with the schema that changed it: an older "off" was only the default. */
 private val TWEAKS_TURNED_ON_BY_SCHEMA =
-    mapOf(SiteTweak.XFilterAdData to 4, SiteTweak.InstagramSuggested to 5, SiteTweak.XHideForYou to 5)
+    mapOf(
+        SiteTweak.XFilterAdData to 4,
+        SiteTweak.InstagramSuggested to 5,
+        SiteTweak.LinkedInSuggested to 5,
+        SiteTweak.XHideForYou to 5,
+    )
 
 /** The same for "videos wait for a tap", per site. */
 private val TAP_TO_PLAY_BY_SCHEMA = mapOf(LiveWebSite.Instagram to 5, LiveWebSite.Mastodon to 5)
