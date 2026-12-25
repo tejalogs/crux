@@ -6,7 +6,7 @@
 
 <p align="center">
   <strong>Crux is a free, open-source Android app that runs Instagram, X (Twitter), Reddit, LinkedIn and Mastodon in separate private tabs, with an RSS reader built in.</strong><br>
-  Hide Reels, trends and promoted posts. Strip tracking from links. No account, no ads of its own, no Crux telemetry.
+  It takes out the ads it recognises, Reels, suggested posts and trends, and it gives a feed an end. No account, no ads of its own, no Crux telemetry.
 </p>
 
 <p align="center">
@@ -43,31 +43,49 @@
 Crux puts the social sites you still use and the blogs and news you follow into one Android app. Each site opens its own mobile web page inside Crux, so you sign in on the real site and never hand Crux a password. Crux then adds what the sites leave out: switches to hide the distracting parts, a separate profile per site, cleaner links and a calm RSS reader.
 
 - **Sites:** Instagram, X (Twitter), Reddit, LinkedIn and Mastodon (mastodon.social).
+- **Fewer ads:** uBlock Origin's scriptlets and the public lists of uBlock Origin, EasyList, AdGuard and Brave work on the five sites. A shield in the dock shows what was hidden on the page you are on.
+- **Calm from the start:** Reels and swipe video are off, Instagram and X open on the people you follow, videos wait for a tap, and there is a short pause before a feed and a stopping point inside it.
+- **Links without ads:** links open in Crux's own browser, which runs Brave's open-source blocking engine and forgets everything when you close it.
 - **Reading:** RSS and Atom feeds, OPML import and export, a paged reader, offline saved articles, a Best reads directory and a Digest ranked on your phone.
 - **Privacy:** a separate WebView profile per site, tracking parameters stripped from links, known tracker hosts blocked in Strict mode, optional app lock and screenshot protection.
 - **Writing help:** optional AI that runs on the phone, with no account and no API key.
 
 ## What can Crux hide?
 
-Every switch is per site, and you can turn each one on or off.
+Every switch is per site, and you can turn each one on or off. One more switch per site turns all of them off at once and remembers your choices. "Show everything for 10 minutes" does the same for a moment.
 
 | Site | What you can hide |
 |---|---|
-| Instagram | Reels tab and suggested reels, ads and sponsored posts, the Explore grid, suggested posts and people, Stories tray, Meta AI prompts, "use the app" prompts, video posts in the feed |
-| X (Twitter) | Promoted posts, "Who to follow", trends and "What's happening", Grok and Premium upsells, Spaces bar, "Discover more" under posts, the "For you" tab, video posts, "use the app" prompts, replies that push Telegram, bio links or crypto addresses (off by default) |
+| Instagram | The Reels tab and suggested Reels (a Reel you open stays on its own: swiping does not bring the next one), ads and sponsored posts, the Explore grid, suggested posts and people, Stories tray, Meta AI prompts, "use the app" prompts, video posts in the feed |
+| X (Twitter) | Promoted posts, posts X marks as a paid partnership, "Who to follow", trends and "What's happening", the "For you" tab, swiping on to the next video, Grok and Premium upsells, Spaces bar, "Discover more" under posts, video posts, "use the app" prompts, replies that push Telegram, bio links or crypto addresses (off by default) |
 | Reddit | Promoted posts, app and login nags, recommended posts, Reddit Answers and AI summaries, "Trending Today" |
 | LinkedIn | Promoted posts, suggested and celebration posts, Premium upsells, LinkedIn News, AI assistants, Games and job promos, "use the app" prompts |
 | Mastodon | Trending hashtags and news |
 
-Across all sites you can also hide like, repost and reply counts where the page allows it, and set video to play only when you tap it.
+Across all sites videos play only when you tap them, and you can also hide like, repost and reply counts where the page allows it. In your RSS feeds, Crux leaves out posts the publisher itself marks as sponsored.
 
 These switches hide things on your screen. On X, "Remove ads from X's data" (on by default) also takes ads out of what X sends to the page before X draws them, with uBlock Origin's scriptlets, as Brave does. On Instagram, "Remove story and Reels ads from Instagram's data" and "Remove feed ads from Instagram's data" (both on by default) also take the ads between stories, between Reels and in the feed out of the data the page reads. On LinkedIn and Reddit Crux only hides the promoted posts it recognises (LinkedIn stays hide-only by Crux's own rule). Set a site to **Strict** and Crux also refuses requests to known tracker and ad hosts; Reddit and Mastodon start in Strict. The site still serves its page and can see that the switches ran.
+
+## How does Crux help you stop scrolling?
+
+These rules are on from the first start. Each one can be changed or turned off under Settings > Calm, and [docs/CALM_RULES.md](docs/CALM_RULES.md) says where each one comes from and how sure we are that it helps.
+
+| Rule | What happens |
+|---|---|
+| No Reels, no swipe video | A Reel or video someone sends you opens on its own. The next one does not come. |
+| Feeds from people you follow | Instagram and X open on Following. Suggested posts are hidden. |
+| A pause before a feed | Six seconds, with "Not now" ready from the first moment. |
+| An end to the feed | After 30 posts, or when you are up to date, Crux asks whether to go on. |
+| A check after 15 minutes | One question, then you decide. |
+| Video on tap | Nothing plays by itself. |
+
+A daily limit for the five sites together and quiet nights are there too, off until you choose them. None of these stands in the way of messages. Crux counts openings, minutes and posts on your phone only, for 35 days, and never shows scores or streaks.
 
 ## How does Crux keep each site separate?
 
 On a current Android System WebView, Instagram, X, Reddit, LinkedIn and Mastodon each get their own WebView profile. One site's cookies, sessions, local storage and cache are not visible to another site, or to the RSS reader. A per-site button wipes one site's data without touching the others.
 
-Links you open out of a tab lose tracking parameters such as `utm_*` and `fbclid`. Android backup is turned off, so cookies and login tokens are not copied off the phone. An optional app lock asks for your fingerprint, face or screen lock.
+Links you open out of a tab lose tracking parameters such as `utm_*` and `fbclid`, and open in Crux's own browser unless you choose your phone's. Android backup is turned off, so cookies and login tokens are not copied off the phone. An optional app lock asks for your fingerprint, face or screen lock.
 
 ## What Crux cannot do
 
@@ -92,7 +110,7 @@ No. Smart replies and summaries run on your phone with an open-weights model (Li
 
 ## What does Crux send over the network?
 
-The sites and feeds you open, straight from your phone. Crux has no server, no account system, no analytics, no ad networks and no crash reporter, and nothing is sent to its developer. "Get site fixes" is on by default, as in Brave: it downloads Crux's own fixes from GitHub and four public block lists Brave turns on by default (uBlock Origin, EasyList and Brave), and you can turn it off in Settings > About. Two things are opt-in: update checks against GitHub releases, and model downloads from Hugging Face.
+The sites and feeds you open, straight from your phone. Crux has no server, no account system, no analytics, no ad networks and no crash reporter, and nothing is sent to its developer. "Get site fixes" is on by default, as in Brave: it downloads Crux's own fixes and the lines of public block lists (uBlock Origin, EasyList, AdGuard and Brave) that concern the five sites, and you can turn it off. Once you have opened a link in Crux's own browser, it also downloads the full lists that browser needs, about 2.5 MB. Two things are opt-in: update checks against GitHub releases, and model downloads from Hugging Face.
 
 ## Is Crux a Nora alternative?
 
@@ -126,10 +144,13 @@ The website is at **[tejalogs.github.io/crux](https://tejalogs.github.io/crux/)*
 No. Crux shows each site's own mobile web page in a private tab. It is independent and not affiliated with or endorsed by Meta, X Corp., Reddit, LinkedIn or Mastodon.
 
 ### Can Crux hide Reels on Instagram?
-Yes. Turn on "Hide Reels tab, links and Suggested reels" in Instagram's switches. You can also hide video and Reel posts in the feed and the Explore grid.
+Yes, and it does so from the start. The Reels tab, links to it and suggested Reels are hidden. A Reel a friend sends you still opens, but swiping does not bring up another. You can also hide video and Reel posts from the people you follow, or switch Reels back on, in Instagram's switches.
 
 ### Does Crux make Instagram or X ad-free?
-Not completely. On X and Instagram, Crux takes the ads it recognises out of the site's data before they are drawn (on by default); on LinkedIn and Reddit it hides promoted posts on screen. Crux itself shows no ads. Signed in, the site still chooses and sends its ads and sees what you do.
+Not completely. On X and Instagram, Crux takes the ads it recognises out of the site's data before they are drawn (on by default); on LinkedIn and Reddit it hides promoted posts on screen. Crux itself shows no ads. Signed in, the site still chooses and sends its ads and sees what you do. If one gets through, the shield in the dock has "I still see an ad", which prepares a report without your name or any address in it.
+
+### Can I turn the pause and the limits off?
+Yes. Settings > Calm changes each rule on its own, and "Turn all of this off" does it in one step.
 
 ### Does Crux store my password?
 No. You sign in on each site's real login page inside its own tab. Crux never asks for or reads your password.
@@ -176,4 +197,4 @@ Crux is free and open-source software under the **[GNU Affero General Public Lic
 
 Crux is built on [Flare](https://github.com/DimensionDev/Flare) by DimensionDev, also licensed under AGPL-3.0. Thank you to DimensionDev and the open-source community for that foundation.
 
-Crux ships the scriptlets of [uBlock Origin](https://github.com/gorhill/uBlock) by Raymond Hill and contributors (GPL-3.0), in `app/src/main/assets/ubo-scriptlets.json`, and reads the public filter lists of uBlock Origin, EasyList and Brave through "Get site fixes" (on by default). A few of Crux's built-in rules, for LinkedIn's sponsored posts and Instagram's Reels ads, come from [AdGuard Filters](https://github.com/AdguardTeam/AdguardFilters) (GPL-3.0). Thank you to everyone who keeps those lists current.
+Crux ships the scriptlets of [uBlock Origin](https://github.com/gorhill/uBlock) by Raymond Hill and contributors (GPL-3.0), in `app/src/main/assets/ubo-scriptlets.json`, and reads the public filter lists of uBlock Origin, EasyList and Brave through "Get site fixes" (on by default). A few of Crux's built-in rules, for LinkedIn's sponsored posts and Instagram's Reels ads, come from [AdGuard Filters](https://github.com/AdguardTeam/AdguardFilters) (GPL-3.0). Crux's own browser runs [adblock-rust](https://github.com/brave/adblock-rust), the engine of Brave's ad blocker (MPL-2.0), and links are cleaned with [Brave's rules](https://github.com/brave/adblock-lists) (MPL-2.0). Thank you to everyone who keeps those lists and that engine current.

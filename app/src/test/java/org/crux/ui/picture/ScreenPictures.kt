@@ -2,6 +2,9 @@ package org.crux.ui.picture
 
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.os.Handler
+import android.os.Looper
+import android.view.Choreographer
 import android.view.View
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.background
@@ -13,9 +16,11 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.ComposeUiFlags
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.AndroidUiDispatcher
 import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import java.io.File
+import kotlin.coroutines.ContinuationInterceptor
 import org.crux.App
 import org.crux.data.model.appearance.GlobalAppearance
 import org.crux.rss.RssPreferences
@@ -59,6 +64,7 @@ abstract class ScreenPictureTest {
     init {
         allowScreenPictures()
         forgetLastApp()
+        useAFreshMainDispatcher()
     }
 
     @After
@@ -93,6 +99,24 @@ private fun forgetLastApp() =
     STORES_KEPT_IN_A_FIELD.forEach { store ->
         store.java.getDeclaredField("instance").apply { isAccessible = true }.set(null, null)
     }
+
+/**
+ * Every presenter runs on Compose's one main dispatcher, which outlives a test. A test that ends while
+ * work waits there leaves it believing that a run is still due, and from then on nothing runs any more:
+ * the screens of every later test stay empty. So each test starts with a new one.
+ */
+private fun useAFreshMainDispatcher() {
+    checkNotNull(AndroidUiDispatcher.Main)
+    val type = AndroidUiDispatcher::class.java
+    val newOne =
+        type.declaredConstructors
+            .first { it.parameterTypes.contentEquals(arrayOf(Choreographer::class.java, Handler::class.java)) }
+            .apply { isAccessible = true }
+            .newInstance(Choreographer.getInstance(), Handler.createAsync(Looper.getMainLooper())) as AndroidUiDispatcher
+    val kept = type.declaredFields.first { Lazy::class.java.isAssignableFrom(it.type) }.apply { isAccessible = true }.get(null)
+    kept.javaClass.getDeclaredField("_value").apply { isAccessible = true }.set(kept, newOne + newOne.frameClock)
+    check((AndroidUiDispatcher.Main[ContinuationInterceptor] as Any) === newOne) { "Compose keeps its main dispatcher somewhere else now" }
+}
 
 /** MainActivity turns this on before it draws; a test that draws a screen by itself must too. */
 @OptIn(ExperimentalComposeUiApi::class)

@@ -48,12 +48,12 @@ X css div[data-testid="eventHero"]:has(path[d$="10H8.996V8h7v7z"])
 X css div[data-testid="trend"]:has(path[d$="10H8.996V8h7v7z"])
 X css [id^="urt"] > ul > li:has([class*="data-ad-disclosure"])
 X css [id^="urt"] > ul > li:has([target="_blank"][href*="?twclid="])
-X css [id^="urt"] > ul > li[data-index]:has(.x-link+button [href="#icon-more-dots-hor"])
 X proc [{"b":"[data-testid=\"trend\"]","o":[{"t":"x","r":"Promoted|Gesponsert|Promocionado|Patrocinat|Sponsorisé|Sponsorizzato|Promowane|Promovido|Реклама|Uitgelicht|Sponsorlu|Promotert|Promoveret|Sponsrad|Mainostettu|Sponzorováno|Promovat|Ajánlott|Προωθημένο|Dipromosikan|Được quảng bá|推廣|推广|推薦|推荐|プロモーション|프로모션|ประชาสัมพันธ์|प्रचारित|বিজ্ঞাপিত|تشہیر شدہ|مُروَّج|تبلیغی|מקודם","f":""},{"t":"u","n":1}]}]
 X proc [{"b":"div[style^=\"transform\"] h2 > div[style^=\"-webkit-line-clamp\"] > span","o":[{"t":"x","r":"^(?:Promoted Post|Promowany Post|Post promovat|プロモポスト)$","f":""},{"t":"u","n":3}]}]
 X proc [{"b":"article[data-testid=\"tweet\"] a[href^=\"https://linkneverdiel.com\"]","o":[]}]
 X proc [{"b":"div[data-testid=\"cellInnerDiv\"] > div > div[class] > div[class][data-testid=\"placementTracking\"]","o":[]}]
 X proc [{"b":"div[data-testid=\"cellInnerDiv\"] a[aria-label=\"Follow the action\"]","o":[]}]
+X proc [{"b":"[id^=\"urt\"] > ul > li[data-index]:has(.x-link+button [href=\"#icon-more-dots-hor\"])","o":[]}]
 X proc [{"b":"div[role=\"article\"]:has([id$=\"-promoted\"])","o":[]}]
 X proc [{"b":"h2[role=\"heading\"]","o":[{"t":"x","r":"Promoted|Gesponsert|Promocionado|Sponsorisé|Sponsorizzato|Promowane|Promovido|Реклама|Uitgelicht|Sponsorlu|Promotert|Promoveret|Sponsrad|Mainostettu|Sponzorováno|Promovat|Ajánlott|Προωθημένο|Dipromosikan|Được quảng bá|推廣|推广|推薦|推荐|プロモーション|프로모션|ประชาสมพนธ|परचरत|বজঞপত|تشہیر شدہ|مروج|تبلیغی|מקודם","f":""}]}]
 Reddit css .size-compact.Post:has([class*="promoted"])

@@ -83,8 +83,6 @@
     <string name="settings_appearance_theme_group_title">Theme</string>
     <string name="settings_appearance_layout_group_title">Layout</string>
     <string name="settings_appearance_display_group_title">Display</string>
-    <string name="settings_behavior_title">Browser and links</string>
-    <string name="settings_behavior_description">How links open, the in-app browser and feed refresh</string>
     <string name="settings_refresh_home_timeline_on_launch">Refresh home timeline on launch</string>
     <string name="settings_refresh_home_timeline_on_launch_description">Fetch new posts when Crux opens</string>
     <string name="settings_home_timeline_auto_refresh_interval">Auto-refresh home timeline</string>
@@ -271,7 +269,6 @@
     <string name="settings_privacy_traffic_log_blocked">blocked</string>
     <string name="settings_appearance_haptics">Haptic feedback</string>
     <string name="settings_appearance_haptics_description">Vibrate for counter milestones and swipe actions</string>
-    <string name="settings_hardened_browser_title">Crux\'s browser</string>
     <string name="settings_hardened_browser_description">Open any web address without ads and trackers. It forgets everything when you close it.</string>
     <string name="settings_appearance_full_width_post">Full-width posts</string>
     <string name="settings_appearance_full_width_post_description">Let posts span the full available width</string>
@@ -580,7 +577,6 @@
     <string name="settings_storage_section_database">Database health and retention</string>
     <string name="settings_ai_section_provider">Model provider</string>
     <string name="settings_ai_section_features">AI features</string>
-    <string name="privacy_hub_title">Privacy</string>
     <string name="privacy_hub_subtitle">App lock, clean links and cookies</string>
 
     <!-- OmniScribe / Carousel -->
@@ -914,7 +910,6 @@
     <string name="privacy_web_session_clear">Clear</string>
     <string name="privacy_blocked_trackers">Requests stopped on sites set to Strict</string>
     <string name="privacy_params_stripped">Tracking parts taken out of links</string>
-    <string name="settings_browser_links_info">Links open in your default browser app, with tracking parameters removed. Links to Instagram, X, LinkedIn and Reddit open in their Crux tabs.</string>
     <string name="settings_browser_refresh_header">Refresh</string>
     <string name="browser_back">Back</string>
     <string name="browser_reload">Reload</string>
@@ -924,7 +919,6 @@
     <string name="web_nav_expand">Show navigation controls</string>
     <string name="web_nav_collapse">Hide navigation controls</string>
     <string name="web_nav_site_protection">Site protection</string>
-    <string name="onboarding_hide">Hide</string>
     <plurals name="omni_scribe_action_sites">
         <item quantity="one">Open %1$d site and paste</item>
         <item quantity="other">Open %1$d sites and paste</item>
@@ -1139,7 +1133,6 @@
     <string name="web_tweaks_pinch_zoom">Pinch to zoom on web pages</string>
     <string name="web_tweaks_pinch_zoom_description">Zoom in with two fingers on every site. Open tabs reload when you change this.</string>
     <string name="rss_discussion_action">Discussion</string>
-    <string name="rss_discussion_action_cd">Open the discussion for %1$s</string>
     <string name="rss_discussion_open">Open discussion</string>
     <string name="rss_discussion_site_line">Discussion on %1$s</string>
     <string name="rss_discussion_empty">No comments yet.</string>

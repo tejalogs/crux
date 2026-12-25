@@ -7,6 +7,7 @@ import androidx.compose.runtime.produceState
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.onStart
+import org.crux.data.repository.DebugRepository
 
 @Immutable
 public sealed class UiState<T : Any> {
@@ -165,6 +166,8 @@ public fun <T : Any> Flow<T>.collectAsUiState(initial: UiState<T> = UiState.Load
         onStart {
             value = UiState.Loading()
         }.catch {
+            // Many screens draw nothing for an error, so the app log has to say what went wrong.
+            DebugRepository.error(it)
             value = UiState.Error(it)
         }.collect {
             value = UiState.Success(it)
@@ -177,6 +180,7 @@ public fun <T : Any> Flow<UiState<T>>.flattenUiState(initial: UiState<T> = UiSta
         onStart {
             value = UiState.Loading()
         }.catch {
+            DebugRepository.error(it)
             value = UiState.Error(it)
         }.collect {
             value = it
