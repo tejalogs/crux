@@ -58,6 +58,17 @@ internal fun isStoryPage(url: String?): Boolean {
     return INSTAGRAM.host.matches(address.host) && INSTAGRAM_STORY_PATH.containsMatchIn(address.path)
 }
 
+/** What a site's own buttons lead to: its feeds, explore and search, on every site by much the same words. */
+private val OWN_FEED_PATH =
+    Regex(
+        "^/(?:deck/?)?(?:|home|feed|reels?|new|hot|best|top|rising|controversial|r/(?:popular|all)|" +
+            "(?:explore|search|public)(?:/.*)?)$",
+        RegexOption.IGNORE_CASE,
+    )
+
+/** False for a page about something of its own, such as a person, a community or one Reel. */
+internal fun isSitesOwnFeed(url: String?): Boolean = pageAddress(url)?.let { OWN_FEED_PATH.matches(it.path) } == true
+
 /**
  * The page itself, however its address is written: a site moves twitter.com to x.com and /u/ to
  * /user/ on the way in, and a post keeps its id at every address it has, its video's too. Null for

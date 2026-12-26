@@ -657,11 +657,11 @@ private val REDDIT_NSFW_MEDIA_JS =
       }
       if(qOff&&!keep.nsfwScrollHook){
         keep.nsfwScrollHook=1;
-        try{nListen.call(window,'scroll',function(){schedule();},{capture:true,passive:true});}catch(e){}
+        try{nListen('scroll',function(){schedule();},{capture:true,passive:true});}catch(e){}
       }
       if(qCollapsed&&keep.nsfwNoteUrl!==location.href){
         keep.nsfwNoteUrl=location.href;
-        nPost(__BRIDGE_NSFW_NOTE__);
+        nPost(nSay.nsfw);
       }
     }
     """.trimIndent()
@@ -1128,6 +1128,8 @@ internal val X_PROMO_REPLY_JS =
         if(av)me=(av.getAttribute('data-testid')||'').slice(21).toLowerCase();
       }
       if(me)keep.xPromoMe=me;else me=keep.xPromoMe||'';
+      // Somebody is signed in and nothing here says who: any reply could be their own.
+      if(!me&&$X_ACCOUNT_ID_JS)return;
       var posts=Array.from(document.querySelectorAll('article[data-testid="tweet"]'));
       // An /i/ address names no author, so take it from the opened post and remember it.
       var author=at[1]==='i'||at[1]==='i/web'?authors[detail]||'':at[1].toLowerCase();
@@ -1163,18 +1165,18 @@ internal val X_PROMO_REPLY_JS =
 /**
  * Links to X Premium or verification outside the menus. Each goes only by itself, never inside a
  * post, never when its own words or its card mention a limit, payment, billing or subscription
- * ([ACCOUNT_NOTICE_PATTERN]), and never on X's settings, Premium or monetization pages, so a
+ * ([ACCOUNT_NOTICE_PATTERN]), and never in messages or on X's settings, Premium or monetization pages, so a
  * payment-failed or lapsed-subscription notice keeps its action. A link once found inside a post is
  * not read again.
  */
 private val X_PREMIUM_LINK_JS =
     """
     (function(){
-      if(/^\/(settings|i\/premium|i\/verified|i\/monetization)(\/|_|${'$'})/i.test(location.pathname||''))return;
+      if(isMessages()||/^\/(settings|i\/premium|i\/verified|i\/monetization)(\/|_|${'$'})/i.test(location.pathname||''))return;
       var seen=keep.xPremiumSeen||(keep.xPremiumSeen=new WeakSet());
       document.querySelectorAll('$X_PREMIUM_LINK_SELECTOR').forEach(function(a){
         if(seen.has(a)||hiddenEls.has(a))return;
-        if(a.closest('article')){seen.add(a);return;}
+        if(a.closest('article')||a.closest(userTextSel)){seen.add(a);return;}
         if(accountNotice){
           if(accountNotice.test(clean(a.textContent)))return;
           var ctx=noticeCtx(a);
@@ -1193,6 +1195,10 @@ private const val X_CELL = "div[data-testid=\"cellInnerDiv\"]"
 
 /** Appended to an X app-prompt selector: never a sheet or layer that holds a field or form. */
 internal const val X_NO_FIELD: String = ":not(:has(input,form))"
+
+/** The same for what somebody wrote: nothing in a post or a message, and nothing that holds one. */
+private const val X_NOT_SAID =
+    ":not(:has(article,[data-testid=\"messageEntry\"])):not(article *):not([data-testid=\"messageEntry\"] *)"
 
 /** A cell that ends a module: a post, a separator, or anything with a field. */
 internal const val X_MODULE_END_SELECTOR: String = "article[data-testid=\"tweet\"],[role=\"separator\"],input,form,textarea"
@@ -1501,8 +1507,7 @@ internal val SiteTweak.rule: TweakRule
                             "[data-testid=\"GrokDrawer\"]",
                             "[data-testid=\"AppTabBar_Grok_Link\"]",
                             "[data-testid=\"grokImgGen\"]",
-                            "a[href=\"/i/grok\"]",
-                            "a[href*=\"/i/grok\"]",
+                            X_GROK_LINK,
                             "a[aria-label=\"Grok\"]",
                             "button[aria-label*=\"Grok\"]",
                             "[aria-label*=\"Ask Grok\"]",
@@ -1563,10 +1568,10 @@ internal val SiteTweak.rule: TweakRule
                             // The cheap child-link test comes first, so the subtree test for a field
                             // runs only on the few divs that hold an app link; one :has for both
                             // field kinds instead of two walks. Same elements as before.
-                            "#layers div:has(> a[href*=\"app.link\"])$X_NO_FIELD",
-                            "#layers div:has(> a[href*=\"play.google.com\"])$X_NO_FIELD",
-                            "div[data-testid=\"sheetDialog\"]:has(a[href*=\"play.google.com\"])$X_NO_FIELD",
-                            "div[data-testid=\"sheetDialog\"]:has(a[href*=\"apps.apple.com\"])$X_NO_FIELD",
+                            "#layers div:has(> a[href*=\"app.link\"])$X_NO_FIELD$X_NOT_SAID",
+                            "#layers div:has(> a[href*=\"play.google.com\"])$X_NO_FIELD$X_NOT_SAID",
+                            "div[data-testid=\"sheetDialog\"]:has(a[href*=\"play.google.com\"])$X_NO_FIELD$X_NOT_SAID",
+                            "div[data-testid=\"sheetDialog\"]:has(a[href*=\"apps.apple.com\"])$X_NO_FIELD$X_NOT_SAID",
                         ),
                     promptLabels = USE_APP_LABELS + listOf("Download app", "Switch to the app"),
                     nextCss = listOf(X_NEXT_APP_ADVERT),
@@ -2184,18 +2189,18 @@ private val ENGINE_JS =
       if(window[guard])return;
       if(document.readyState!=='loading'){try{Object.defineProperty(window,guard,{value:true})}catch(e){}}
       // Page scripts may later wrap console, timers or listeners (error reporters, zone.js); the
-      // engine keeps the originals so its bridge messages and callbacks never pass through them.
-      var nDebug=console.debug,nCon=console;
-      var nPost=function(m){try{nDebug.call(nCon,m)}catch(e){}};
-      var nTimeout=window.setTimeout;
-      var nLater=function(f,ms){return nTimeout.call(window,f,ms)};
-      var nFrameFn=window.requestAnimationFrame;
-      var nFrame=nFrameFn?function(f){return nFrameFn.call(window,f)}:function(f){return nLater(f,16)};
-      var nIdleFn=window.requestIdleCallback;
-      var nIdle=nIdleFn?function(f,o){return nIdleFn.call(window,f,o)}:null;
-      var nMicroFn=window.queueMicrotask;
-      var nMicro=nMicroFn?function(f){nMicroFn.call(window,f)}:function(f){Promise.resolve().then(f)};
-      var nListen=window.addEventListener;
+      // engine keeps the originals so its bridge messages and callbacks never pass through them. They
+      // are bound here, once: a later .call or .apply is a function the page can replace as well.
+      var nDebug=console.debug.bind(console);
+      var nPost=function(m){try{nDebug(m)}catch(e){}};
+      // The messages carry a secret of this page. They stand here and not in the functions that send
+      // them, because a page can read the text of a function that calls one of its own.
+      var nSay={stats:__BRIDGE_STATS__,paused:__BRIDGE_PAUSED__,stale:__BRIDGE_STALE__,ptrOn:__BRIDGE_PTR_1__,ptrOff:__BRIDGE_PTR_0__,saved:__BRIDGE_BM_TAP__,nsfw:__BRIDGE_NSFW_NOTE__};
+      var nLater=window.setTimeout.bind(window);
+      var nFrame=window.requestAnimationFrame?window.requestAnimationFrame.bind(window):function(f){return nLater(f,16)};
+      var nIdle=window.requestIdleCallback?window.requestIdleCallback.bind(window):null;
+      var nMicro=window.queueMicrotask?window.queueMicrotask.bind(window):function(f){Promise.resolve().then(f)};
+      var nListen=window.addEventListener.bind(window);
       var NObserver=window.MutationObserver;
       // State that has to outlive one scan (site scripts keep theirs here, never on window).
       var keep={};
@@ -2217,7 +2222,7 @@ private val ENGINE_JS =
           var m=[counts.a,counts.x,counts.p,counts.s,counts.e].join(',');
           if(m===sentStats)return;
           sentStats=m;
-          nPost(__BRIDGE_STATS__+':'+m);
+          nPost(nSay.stats+':'+m);
         },900);
       };
       var swipeStopped=function(){counts.s++;report();};
@@ -2253,11 +2258,11 @@ private val ENGINE_JS =
       // still asks for, so taps that need them do nothing. Reported once; the app reloads the page.
       try{
         var codeRx=new RegExp(__CODEHOSTRX__,'i'),staleSent=false;
-        var reportStale=function(){if(staleSent||navigator.onLine===false)return;staleSent=true;nPost(__BRIDGE_STALE__);};
-        nListen.call(window,'error',function(ev){
+        var reportStale=function(){if(staleSent||navigator.onLine===false)return;staleSent=true;nPost(nSay.stale);};
+        nListen('error',function(ev){
           try{var t=ev.target;if(t&&t.tagName==='SCRIPT'&&codeRx.test(t.src||''))reportStale();}catch(e){}
         },true);
-        nListen.call(window,'unhandledrejection',function(ev){
+        nListen('unhandledrejection',function(ev){
           try{
             var r=ev.reason,m=r?((r.name||'')+' '+(r.message||'')):'';
             if(/ChunkLoadError|Loading (CSS )?chunk \S+ failed|dynamically imported module|Importing a module script failed/i.test(m))reportStale();
@@ -2278,7 +2283,7 @@ private val ENGINE_JS =
           try{st.textContent=css}catch(e){}
           return true;
         });
-        nPost(__BRIDGE_PAUSED__+':'+ruleIds[i]);
+        nPost(nSay.paused+':'+ruleIds[i]);
       };
       var ruleFail=function(i){
         ruleFails[i]=(ruleFails[i]||0)+1;
@@ -2339,8 +2344,10 @@ private val ENGINE_JS =
       var foldsFeed=/(^|\.)instagram\.com$/.test(location.hostname);
       var seenVirtual=isVirtualized;
       // Full-screen video viewers (Reels, Stories, Shorts-style pages) and direct messages have no feed posts to filter,
-      // and their DOM churns as each clip/message loads, so they only get the stylesheet and prompt checks.
+      // and their DOM churns as each clip/message loads, so they only get the stylesheet and, except in messages, the prompt checks.
       var isImmersive=function(){return /^\/(reels?|stories|direct|messages|messaging|chat|shorts)(\/|$)|^\/[^\/]+\/reel(\/|$)|^\/i\/(chat|messages|mediaviewer)(\/|$)|^\/[^\/]+\/status\/\d+\/mediaviewer(\/|$)/i.test(location.pathname)};
+      // Direct messages: whatever a link or a button there leads to, somebody sent it.
+      var isMessages=function(){return /^\/(direct|messages|messaging|chat)(\/|$)|^\/i\/(chat|messages)(\/|$)/i.test(location.pathname||'')};
       // On one opened post's page: null elsewhere, '' where no post is label-checked, else the
       // opened post's id, so only that post is skipped and the replies are still checked.
       var detailRx=rx(__DETAILRX__);
@@ -2387,6 +2394,8 @@ private val ENGINE_JS =
       var checkedPrompts=new WeakSet();
       var checkedButtons=new WeakSet();
       var checkedHeadings=new WeakSet();
+      // Each tab that went, with the words of the whole row of tabs it was in.
+      var hiddenTabs=new WeakMap();
       // What went for its heading, with that heading (see showListsAgain).
       var headingBoxes=new Map();
       // On a page that names its list in a way we do not know, the list looks like a row as long as
@@ -2426,7 +2435,7 @@ private val ENGINE_JS =
       var postPtr=function(allow){
         if(lastPtrState===allow)return;
         lastPtrState=allow;
-        nPost(allow?__BRIDGE_PTR_1__:__BRIDGE_PTR_0__);
+        nPost(allow?nSay.ptrOn:nSay.ptrOff);
       };
       var docTop=function(){
         var se=document.scrollingElement||document.documentElement;
@@ -2538,10 +2547,10 @@ private val ENGINE_JS =
         window.addEventListener('scroll',markScroll,{capture:true,passive:true});
         window.addEventListener('touchmove',markScroll,{capture:true,passive:true});
         window.addEventListener('wheel',markScroll,{capture:true,passive:true});
-        ['touchstart','touchmove','touchend','touchcancel'].forEach(function(t){nListen.call(window,t,markTouch,{capture:true,passive:true});});
-        nListen.call(window,'wheel',markWheel,{capture:true,passive:true});
+        ['touchstart','touchmove','touchend','touchcancel'].forEach(function(t){nListen(t,markTouch,{capture:true,passive:true});});
+        nListen('wheel',markWheel,{capture:true,passive:true});
         // A hide waiting for its element to leave the screen gets a scan once scrolling pauses.
-        nListen.call(window,'scroll',function(){if(pendingHides.size||blankedAbove.size)schedule();},{capture:true,passive:true});
+        nListen('scroll',function(){if(pendingHides.size||blankedAbove.size)schedule();},{capture:true,passive:true});
         window.addEventListener('focusout',function(){schedule();},{capture:true,passive:true});
         // :has() is left out where the WebView cannot parse it, so a click never throws into the
         // page's error reporters.
@@ -2585,7 +2594,7 @@ private val ENGINE_JS =
           }
           return null;
         };
-        nListen.call(window,'click',function(ev){
+        nListen('click',function(ev){
           try{
             if(!ev.isTrusted)return;
             var t=ev.target;
@@ -2593,12 +2602,12 @@ private val ENGINE_JS =
             var p=t.closest(tapPostSel)||resolveTapCard(t);
             if(p){tapPost=p;tapAt=Date.now();}
             var bm=t.closest(bmSel)||resolveSaveControl(t);
-            if(bm){nPost(__BRIDGE_BM_TAP__);}
+            if(bm){nPost(nSay.saved);}
           }catch(e){}
         },{capture:true,passive:true});
         // On window in the capture phase, added at document start, so it is the first listener on
         // the event's path; the event then stops, so no page listener sees it or can answer it.
-        nListen.call(window,'${EngineMarks.tapEvent}',function(ev){
+        nListen('${EngineMarks.tapEvent}',function(ev){
           try{
             var d=ev.detail;
             if(d&&typeof d==='object'&&tapPost&&tapPost.isConnected&&Date.now()-tapAt<6000)d.el=tapPost;
@@ -2650,26 +2659,31 @@ private val ENGINE_JS =
         el.style.setProperty('opacity','0','important');
         el.style.setProperty('pointer-events','none','important');
       };
+      // What a thing is, told by the post or the place it leads to; '' when it leads nowhere.
+      var thingKey=function(el){
+        if(!el||!el.querySelector)return '';
+        var a=el.querySelector('a[href*="/status/"]');
+        if(a)return 's:'+(a.getAttribute('href')||'');
+        var links=el.querySelectorAll('a[href]');
+        for(var li=0;li<links.length;li++){
+          var lh=(links[li].getAttribute('href')||'').replace(/^https?:\/\/[^\/]+/i,'').replace(/[?#].*$/,'');
+          if(uPermalinkPathRx.test(lh))return 'p:'+lh;
+        }
+        var h=el.querySelector('h2,[role="heading"]');
+        if(h&&!h.closest('article')){var t=clean(h.textContent);if(t&&t.length<=60)return 'h:'+t.toLowerCase();}
+        var u=el.querySelector('a[href^="/"]');
+        if(u&&!el.querySelector('article'))return 'l:'+(u.getAttribute('href')||'');
+        return '';
+      };
+      // The key something is counted by. A post, and any advert, is the same one under every address of
+      // this page, since a site gives a photo or a menu over the feed an address of its own. A heading
+      // or another link only says what it is on its own page.
+      var countKey=function(k,isAd){return !k||isAd||/^[sp]:/.test(k)?k:(location.pathname||'')+'|'+k};
       // Remember path-scoped keys of X cells we collapsed so that if X's VirtualScroller unmounts
       // and later remounts them above the viewport while scrolling up, we re-collapse them in the
       // MutationObserver microtask before ResizeObserver sees a 1px -> 400px jump.
       var collapsedKeys=isVirtualized?new Set():null;
-      var cellKey=function(el){
-        if(!el||!el.querySelector)return '';
-        var p=location.pathname||'';
-        var a=el.querySelector('a[href*="/status/"]');
-        if(a)return p+'|s:'+(a.getAttribute('href')||'');
-        var links=el.querySelectorAll('a[href]');
-        for(var li=0;li<links.length;li++){
-          var lh=(links[li].getAttribute('href')||'').replace(/^https?:\/\/[^\/]+/i,'').replace(/[?#].*$/,'');
-          if(uPermalinkPathRx.test(lh))return p+'|p:'+lh;
-        }
-        var h=el.querySelector('h2,[role="heading"]');
-        if(h&&!h.closest('article')){var t=clean(h.textContent);if(t&&t.length<=60)return p+'|h:'+t.toLowerCase();}
-        var u=el.querySelector('a[href^="/"]');
-        if(u&&!el.querySelector('article'))return p+'|l:'+(u.getAttribute('href')||'');
-        return '';
-      };
+      var cellKey=function(el){var k=thingKey(el);return k?(location.pathname||'')+'|'+k:''};
       // Universal virtualized-row detection by inline/computed positioning physics, so scroll-safe
       // 1px collapse + in-viewport blanking works even if cellInnerDiv is renamed or another site
       // adopts a virtualized feed list.
@@ -2838,20 +2852,20 @@ private val ENGINE_JS =
       };
       // Counts one hidden thing once, however often a scan or a remounted copy comes by it again, and
       // answers whether it counted now. A part of a post counts as its post. A list's rule counts as
-      // an ad when it hides a post.
-      var noted=new WeakSet(),notedKeys=new Set(),curKind='x';
+      // an ad when it hides a post. A re-used row counts again only once it holds something else.
+      var noted=new WeakMap(),notedKeys=new Set(),curKind='x';
       var note=function(kind,e){
         try{
           if(!kind||!e||e.nodeType!==1)return false;
           var unit=(rowSel&&((rowUnitSel&&e.closest(rowUnitSel))||e.closest(rowSel)))||(cellSel&&e.closest(cellSel))||(postSel&&(e.closest(postSel)||e.querySelector(postSel)))||null;
           var el=unit||e,inRow=!!(rowSel&&el.closest(rowSel));
           if(kind==='l')kind=unit?'a':'x';
-          if(noted.has(el)&&!inRow)return false;
-          noted.add(el);
-          var k=cellKey(el);
-          if(!k&&inRow){k=rowKeyOf(el);if(k)k=(location.pathname||'')+'|r:'+k;}
+          var k=thingKey(el);
+          if(!k&&inRow){k=rowKeyOf(el);if(k)k='r:'+k;}
+          if(inRow?noted.get(el)===kind+k:noted.has(el))return false;
+          noted.set(el,kind+k);
           if(k){
-            k=kind+k;
+            k=kind+countKey(k,kind==='a');
             if(notedKeys.has(k))return false;
             if(notedKeys.size>3000)notedKeys.clear();
             notedKeys.add(k);
@@ -2866,7 +2880,8 @@ private val ENGINE_JS =
       // Feed posts that have been in the middle of the screen, each counted once. Not on one post's
       // own page, in messages, in a full-screen video or while signing in.
       var postEye=null,eyed=new WeakSet(),seenKeys=new Set();
-      var watchPosts=function(){
+      var countsPosts=function(){return !isImmersive()&&!isAuthPage()&&postDetailId()===null};
+      var watchPosts=function(posts){
         if(!window.IntersectionObserver)return;
         if(!postEye){
           postEye=new IntersectionObserver(function(entries){
@@ -2875,8 +2890,10 @@ private val ENGINE_JS =
               if(!entries[i].isIntersecting||hiddenEls.has(p)||entries[i].boundingClientRect.height<40)continue;
               if(rowMark&&p.closest('['+rowMark+']'))continue;
               // A re-used row keeps being watched, since the next post in it is another post.
-              if(!(rowSel&&p.closest(rowSel)))postEye.unobserve(p);
-              var k=cellKey(p);
+              var inRow=!!(rowSel&&p.closest(rowSel)),k=countKey(thingKey(p));
+              if(!inRow||!k)postEye.unobserve(p);
+              // A row that is still empty is looked at again by the next scan.
+              if(inRow&&!k){eyed.delete(p);continue;}
               if(k){
                 if(seenKeys.has(k))continue;
                 if(seenKeys.size>3000)seenKeys.clear();
@@ -2887,7 +2904,26 @@ private val ENGINE_JS =
             }
           },{rootMargin:'-30% 0px -30% 0px',threshold:0});
         }
-        uScanFeedCards().forEach(function(p){if(!eyed.has(p)){eyed.add(p);postEye.observe(p);}});
+        posts.forEach(function(p){
+          // A post inside another one is a part of it.
+          if(eyed.has(p)||(postSel&&p.parentElement&&p.parentElement.closest(postSel)))return;
+          eyed.add(p);
+          postEye.observe(p);
+        });
+      };
+      // The posts among what the site just added, at once: a scan waits for the scrolling to rest, and
+      // by then a post can have come and gone. Asks for no position, so it costs the scrolling nothing.
+      var watchAdded=function(records){
+        if(!postSel||!countsPosts())return;
+        var found=[];
+        records.forEach(function(rec){
+          [].forEach.call(rec.addedNodes||[],function(n){
+            if(!n||n.nodeType!==1)return;
+            if(n.matches(postSel))found.push(n);
+            if(n.firstElementChild)[].push.apply(found,n.querySelectorAll(postSel));
+          });
+        });
+        if(found.length)watchPosts(found);
       };
       var clean=function(t){return (t||'').replace(/[\u200B-\u200D\uFEFF\u00A0]/g,' ').trim()};
       var bar=function(e){
@@ -2917,7 +2953,7 @@ private val ENGINE_JS =
       };
       var uAppHrefRx=/^(?:intent|market|itms-apps):\/\/|play\.google\.com\/store\/apps|apps\.apple\.com\/|(?:^|\.)(?:onelink\.me|app\.link|adjust\.com|branch\.io)(?:\/|$)/i;
       var scanPromptsInRoot=function(root,host){
-        if(!prompts)return;
+        if(!prompts||isMessages())return;
         root.querySelectorAll('button,a,[role=button]').forEach(function(b){
           if(checkedPrompts.has(b)||hiddenEls.has(b))return;
           // A row of a re-used list is up to the switch's own row test.
@@ -2927,7 +2963,9 @@ private val ENGINE_JS =
           var isAppDest=!!(href&&uAppHrefRx.test(href));
           var matchesText=!!(rawP&&rawP.length<=50&&prompts.test(clean(rawP)));
           if(!matchesText&&!isAppDest){checkedPrompts.add(b);return;}
-          if(isAppDest&&!matchesText&&b.closest&&b.closest('article,[role="article"]')&&!b.closest('[role=dialog]')){checkedPrompts.add(b);return;}
+          // In a post, also one that is shown in a dialog, but not in a dialog inside a post.
+          var inPost=isAppDest&&!matchesText&&b.closest&&b.closest('article,[role="article"]');
+          if(inPost&&!inPost.contains(b.closest('[role=dialog]'))){checkedPrompts.add(b);return;}
           if(isAppDest&&!matchesText&&b.closest&&b.closest(userTextSel)){checkedPrompts.add(b);return;}
           var done=false;
           var d=b.closest('[role=dialog]');
@@ -3170,9 +3208,11 @@ private val ENGINE_JS =
               var w=t.closest('[role="presentation"]')||t;
               // The selected tab always shows, so the person can see which feed they are reading,
               // and so does every tab off the pages the labels are scoped to.
-              var keepTab=!tabsHere||t.getAttribute('aria-selected')==='true';
+              var open=t.getAttribute('aria-selected')==='true',keepTab=!tabsHere||open;
+              // The same tabs behind a photo or the composer, whose address is another one, stay as they are.
+              var row=t.closest('[role="tablist"]'),words=row&&row.textContent;
               if(hiddenEls.has(t)){
-                if(keepTab){
+                if(open||(keepTab&&!(words&&hiddenTabs.get(t)===words))){
                   pendingHides.delete(w);
                   w.style.removeProperty('display');
                   hiddenEls.delete(w);
@@ -3185,6 +3225,7 @@ private val ENGINE_JS =
                 if(hide(w,false)){
                   hiddenEls.add(w);
                   hiddenEls.add(t);
+                  hiddenTabs.set(t,words);
                 }
               }
             });
@@ -3202,7 +3243,7 @@ private val ENGINE_JS =
         curKind='x';
         // The hides queued by this scan: the ones off screen go now, in one read-then-write pass.
         try{flushPending();}catch(e){}
-        try{if(!immersive&&postDetailId()===null)watchPosts();}catch(e){}
+        try{if(countsPosts())watchPosts(uScanFeedCards());}catch(e){}
       };
       var timer=0;
       // Scans wait until scrolling and typing pause, with a minimum gap so feeds scroll smoothly.
@@ -3251,6 +3292,7 @@ private val ENGINE_JS =
         ensureStyle();
         if(records&&records.length){
           try{markChanged(records);}catch(e){}
+          try{watchAdded(records);}catch(e){}
           for(var si=0;si<records.length&&!hasShadowDom;si++){
             var sa=records[si].addedNodes;
             for(var sj=0;sa&&sj<sa.length;sj++){

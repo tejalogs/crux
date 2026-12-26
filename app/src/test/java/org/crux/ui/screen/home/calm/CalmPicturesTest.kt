@@ -1,5 +1,6 @@
 package org.crux.ui.screen.home.calm
 
+import android.content.res.Resources
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -32,7 +33,6 @@ import org.junit.Test
 import org.robolectric.annotation.Config
 import java.time.LocalTime
 import java.util.Locale
-import kotlin.test.assertTrue
 
 private const val LARGE_TEXT = 1.8f
 private const val PICTURE_LANDSCAPE = "w915dp-h412dp-land-xhdpi"
@@ -136,19 +136,19 @@ class CalmPicturesTest : ScreenPictureTest() {
         hasSuggestions: Boolean = false,
         fontScale: Float = 1f,
     ) {
-        val file =
-            picture(name, dark = dark) {
-                CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale)) {
-                    Surface(color = MaterialTheme.colorScheme.background) {
-                        Box(Modifier.fillMaxSize()) {
-                            if (!stop.coversPage) PretendFeed()
-                            Stop(stop, site, today, passed, isStill, hasSuggestions)
-                            PretendDock(Modifier.align(Alignment.BottomCenter))
-                        }
+        picture(name, dark = dark) {
+            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale)) {
+                Surface(color = MaterialTheme.colorScheme.background) {
+                    Box(Modifier.fillMaxSize()) {
+                        if (!stop.coversPage) PretendFeed()
+                        Stop(stop, site, today, passed, isStill, hasSuggestions)
+                        PretendDock(Modifier.align(Alignment.BottomCenter))
                     }
                 }
             }
-        assertTrue(file.length() > 0, name)
+        }
+        val words = wordsFor(rule.activity.resources, stop, site, today, hasSuggestions)
+        listOfNotNull(words.title, words.stop, words.goOn).forEach(::assertSays)
     }
 
     @Composable
@@ -160,15 +160,7 @@ class CalmPicturesTest : ScreenPictureTest() {
         isStill: Boolean,
         hasSuggestions: Boolean,
     ) {
-        val words =
-            calmWords(
-                resources = LocalResources.current,
-                stop = stop,
-                site = site,
-                today = today,
-                clock = CalmTimeFormat(now = LocalTime.of(0, 40), is24Hour = true, locale = Locale.ENGLISH),
-                hasSuggestions = hasSuggestions,
-            )
+        val words = wordsFor(LocalResources.current, stop, site, today, hasSuggestions)
         val actions = CalmActions(onStop = {}, onGoOn = {}, onChangeRules = {}, onOpenMessages = {})
         val padding = PaddingValues(top = 24.dp, bottom = DOCK_SPACE)
         when (stop) {
@@ -177,12 +169,28 @@ class CalmPicturesTest : ScreenPictureTest() {
                 CalmPauseCover(site, words, clock, isStill, actions, contentPadding = padding)
             }
             is CalmStop.FeedEnd, is CalmStop.CaughtUp -> {
-                val card = CalmActions(onStop = {}, onGoOn = {}, onChangeRules = {})
+                val back = {}.takeIf { stop is CalmStop.CaughtUp && hasSuggestions }
+                val card = CalmActions(onStop = {}, onGoOn = {}, onChangeRules = {}, onBackToPosts = back)
                 CalmFeedEndCard(words, card, contentPadding = padding)
             }
             else -> CalmQuestionCover(stop, site, words, actions, contentPadding = padding)
         }
     }
+
+    private fun wordsFor(
+        resources: Resources,
+        stop: CalmStop,
+        site: LiveWebSite,
+        today: SiteDay,
+        hasSuggestions: Boolean,
+    ) = calmWords(
+        resources = resources,
+        stop = stop,
+        site = site,
+        today = today,
+        clock = CalmTimeFormat(now = LocalTime.of(0, 40), is24Hour = true, locale = Locale.ENGLISH),
+        hasSuggestions = hasSuggestions,
+    )
 
     /** Made-up posts, to see what stays readable behind a card. */
     @Composable

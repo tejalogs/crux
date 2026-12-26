@@ -18,7 +18,7 @@ How sure we are: **Some** = a few studies, with limits, or on something slightly
 | --- | --- | --- | --- | --- | --- |
 | Pause before a feed | A short wait before a site's feed or video page opens, the first time and after 15 minutes away. "Not now" works at once. | 6 seconds | Off, 3, 6, 10 seconds | Two field studies [2] [3] | Some |
 | Check while scrolling | Asks whether to go on after a stretch of feeds and video, on all five sites together. A break of 10 minutes starts the count again. | 15 minutes | Off, 10, 15, 30 minutes | A trial [4], a field study [5], a US court judgment for teenagers [6] | Some |
-| End of the feed | The feed stops after a number of posts, and where only suggested posts are left. "Show more" goes on. | 30 posts | Off, 30, 60 posts | EU decision and guidelines [7] [8], two small studies [9] [10] | Little; the number: none |
+| End of the feed | The feed stops after a number of posts. "Show more" goes on. Picture grids, such as on an Instagram profile, are not counted. On Instagram it also stops where only suggested posts are left; see below. | 30 posts | Off, 30, 60 posts | EU decision and guidelines [7] [8], two small studies [9] [10] | Little; the number: none |
 | Daily limit | One number for all five sites together. Asks when it is reached, and again after every 15 minutes more. | Off | Off, 30, 60, 120 minutes (60 is suggested) | Studies of limits people set themselves [11] [12] | Some for time, none for mood |
 | Quiet nights | Asks when a feed is opened, or still open, in the hours the person chose, and again after 15 minutes. | Off (00:00 to 06:00 is filled in) | Off, or any hours | UK plan for 16 and 17 year olds [13], a UK pilot [14], a small sleep trial [15] | Little |
 | Videos wait for a tap | Videos in a feed do not start by themselves. | On, all five sites | On or off for each site | EU guidelines [8], a trial on a streaming service [16] | Some; not measured on these sites |
@@ -61,9 +61,12 @@ What is counted:
 
 When something shows:
 
-- The pause comes before a feed, search results, a profile, a community or a video page. It does not come before a single post, a message, a sign-in page or a page for writing. It does not come for a page opened from a link; it does when the person goes on from there to the feed.
+- The pause comes before a feed, search results, a profile, a community or a video page. It does not come before a single post, a message, a sign-in page or a page for writing. It does not come for a page opened from a link, or for a profile or a Reel opened from a conversation; it does when the person goes on from there.
 - Nothing opens by itself. When the seconds are over, "Open" can be pressed.
 - After "Not now" or "Stop here" the site stays closed behind a quiet page with one button. After 15 minutes away the pause stands there again instead, unless it is turned off.
+- Instagram's feed ends where only suggested posts are left, because Crux hides those. "Show suggested posts" goes on. "Back to the posts" takes the card away and shows nothing that is hidden, so the last posts can still be read and opened; the card comes again at the next end or on a new page. This card is the way on from something Crux hid and not a limit. So it shows with "End of the feed" or every other rule off too, and again when the site is opened again. It goes for good when the switch for suggested posts is turned off.
+- Posts that a page loads behind a pause do not count as seen.
+- With several sites side by side, a stop has only its own buttons. Back is left to the sites beside it.
 - Only one stop shows at a time. If several are due, the order is: quiet nights, daily limit, check while scrolling, only suggested posts left, end of the feed.
 - Only one thing is asked at the door of a site. In a quiet night, or past the daily limit, that question takes the place of the pause.
 - One answer is enough for a while. If the check is due within two minutes when a feed ends, the check comes instead, and answering either one starts both again. An answer to the night or the limit is good for both, for 15 minutes. After "Open" or "Keep going", no question about time comes for two minutes.
@@ -73,8 +76,8 @@ When something shows:
 
 What it looks like:
 
-- Two buttons of the same size and look. The way out is first and works from the first moment. "Only suggested posts are left here." has a way on too: "Show suggested posts", or "Back to the posts" when they are not hidden. It does not say that everything was seen, because Crux cannot know that.
-- Under them, small links: "Change or turn off" and, on a page that covers Instagram, LinkedIn or X, "Go to messages", because messages are never held up.
+- Two buttons of the same size and look. The way out is first and works from the first moment. "Only suggested posts are left here." has a way on too: "Show suggested posts". It does not say that everything was seen, because Crux cannot know that.
+- Under them, small links: "Change or turn off", "Back to the posts" where only suggested posts are left, and, on a page that covers a site you are signed in to, "Go to messages", because messages are never held up. On Mastodon that is the page with private mentions.
 - Short facts in the wording: "15 minutes on X." No praise, no blame, no count of times someone turned back, no red numbers, no streaks, no scores. Calling use an illness lowers people's sense of control [25], so Crux does not.
 - With animations off in Android, nothing moves.
 
@@ -91,6 +94,8 @@ If a study on one of these appears, or people tell us a number is wrong, change 
 
 ## What we do not claim
 
+- That every suggestion is found. Suggested posts are recognised by their English label on LinkedIn, and so are some of X's. In another language they can still show.
+- That every account opens on Following. Some get Instagram's usual feed under it, and X's older page opens on the tab it showed last.
 - That Crux makes anyone happier, healthier or more attentive. Cutting down has a small and disputed effect on well-being.
 - That the effects above add up. Each comes from its own study, most of them short, with people who had chosen to take part.
 - That hiding ads alone saves time. With most ads hidden, 1,810 people spent 6% **more** active time on Facebook [26]. That is why these rules are on by default.

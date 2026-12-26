@@ -193,6 +193,9 @@ internal class LiveWebPages {
     private val pages = mutableMapOf<LiveWebSite, LiveWebPage>()
     private val unread = LiveWebUnreadCounts()
 
+    /** The pages of opened links, which lie on screens of their own over this one. */
+    val linkPages = LinkPages()
+
     /**
      * Each open page's unread count, for the dock. Sites without a page are absent: a count is
      * never fetched, only read from a page the person already has open.
@@ -224,6 +227,8 @@ internal class LiveWebPages {
             // A page whose renderer died is as good as missing: it is never handed out again.
             ?.takeIf { it.config == config && !it.rendererCrashed }
             ?.also { existing ->
+                // Nothing may load over a notice about the account that is just coming up.
+                if (instagramAccountNotice(existing.currentUrl) != null) return@also
                 val currentUrl = existing.webView.url
                 if (site.isSignedOutXRoot(currentUrl)) {
                     existing.webView.loadUrl(site.startUrlForSession())
@@ -327,6 +332,9 @@ internal class LiveWebPages {
         pages[site]?.takeIf { !it.rendererCrashed }?.clearInMemoryAndReload()
     }
 
+    /** [site]'s page as it is, without building or changing anything; null if there is none. */
+    fun open(site: LiveWebSite): LiveWebPage? = pages[site]
+
     /** Sites that currently have a page. */
     fun sites(): Set<LiveWebSite> = pages.keys.toSet()
 
@@ -358,6 +366,7 @@ internal class LiveWebPages {
 
     fun destroy() {
         pages.keys.toList().forEach { dropPage(it) }
+        linkPages.endAll()
     }
 
     private companion object {
@@ -387,7 +396,7 @@ internal class LiveWebPage(
     val startUrl: String = site.startUrlForSession(),
     initialScrollY: Int = 0,
     private val persistSession: Boolean = false,
-    val config: LiveWebConfig = LiveWebPrivacyStore.get(context).configFor(site),
+    config: LiveWebConfig = LiveWebPrivacyStore.get(context).configFor(site),
     /** True when the app opens the site with this page, false when it only builds its page again. */
     opensSite: Boolean = false,
 ) {
@@ -401,6 +410,33 @@ internal class LiveWebPage(
     private val staleCodeBridgeMsg = bridgeStaleCodeMessage(bridgeToken)
     private val reportTracker = PageReportTracker(site, DayLog.get(appContext))
     private var pendingRestoreScrollY = initialScrollY.coerceAtLeast(0)
+
+    /**
+     * What this page was built with. After [letScriptsGo] it equals neither the usual config nor the one
+     * for stepping back, so a fresh page follows either way; only where nothing was on is none needed.
+     */
+    var config: LiveWebConfig by mutableStateOf(config)
+        private set
+
+    /** What the page's loads, requests and links go by now. Read on WebView's network threads too. */
+    @Volatile
+    private var inForce: LiveWebConfig = config
+
+    /** Every script that runs before the site's own in each new document. */
+    private var documentStartScripts: List<ScriptHandler> = emptyList()
+
+    /**
+     * Instagram showed a notice about the account: no later document gets a script of Crux, and no
+     * request is stopped. The document that is open keeps its scripts, which rest on the notice
+     * itself, until the page is built anew: see [LetChangesIn].
+     */
+    private fun letScriptsGo() {
+        letFirstPageScriptGo()
+        documentStartScripts.forEach(ScriptHandler::remove)
+        documentStartScripts = emptyList()
+        inForce = config.steppedBack()
+        config = config.copy(leavesPageAlone = true)
+    }
 
     /** What runs before the first page alone, such as "open on Following" on X. */
     private var firstPageScript: ScriptHandler? = null
@@ -434,12 +470,31 @@ internal class LiveWebPage(
         hasSteppedBack = false
     }
 
+    /** What a changed setting has to wait for on this page. */
+    val changeWait = ChangeWait()
+
+    /** True where Crux changes nothing on the page: while it steps back, and where Instagram asks about the account. */
+    val isLeftAlone: Boolean get() = config.leavesPageAlone || isInstagramHandsOffPage(currentUrl)
+
+    /** The notice a link asked for by its address: that says nothing about the account. Ends with the first ordinary page. */
+    private var noticeAskedFor = instagramAccountNotice(startUrl)
+
     /** Every address the page gets, from a load or from a page change of the site's own. */
     private fun onAddress(url: String?) {
         if (url.isNullOrBlank() || url == "about:blank") return
+        if (url != currentUrl) changeWait.on(PageEvent.Moved, from = currentUrl, to = url)
         currentUrl = url
-        if (site == LiveWebSite.Instagram && noteInstagramPage(appContext, url, signedIn = isSignedIn)) hasSteppedBack = true
+        if (site != LiveWebSite.Instagram) return
+        if (mayReloadUnasked(url)) noticeAskedFor = null
+        val notice = instagramAccountNotice(url)
+        if (noticeAskedFor != null && noticeAskedFor == notice) return
+        if (noteInstagramPage(appContext, url, signedIn = isSignedIn)) hasSteppedBack = true
+        // Another page may have met the same notice first. This one shows it too, and Crux is resting.
+        if (notice != null && !config.leavesPageAlone && InstagramCareStore.get(appContext).state.value != null) letScriptsGo()
     }
+
+    /** A load began and has not ended yet; an address that only changes inside the page begins none. */
+    private var isPageLoading = false
 
     /** Turns back from Instagram's page of nothing but Reels, as [step] says. True when it did. */
     private fun turnBack(
@@ -450,7 +505,7 @@ internal class LiveWebPage(
             ReelsStep.Continue -> return false
             ReelsStep.Stay -> Unit
             ReelsStep.GoBack -> view.post { view.goBack() }
-            ReelsStep.OpenFeed -> view.post { view.loadUrl(site.startUrlFor(config.tweaks)) }
+            ReelsStep.OpenFeed -> view.post { view.loadUrl(site.startUrlFor(inForce.tweaks)) }
         }
         if (step.showsNote) mutableNotes.tryEmit(PageNote.ReelsOff)
         return true
@@ -461,7 +516,7 @@ internal class LiveWebPage(
         request: WebResourceRequest,
     ): Boolean =
         request.isForMainFrame &&
-            turnBack(view, reelsGate.onLoad(request.url?.toString(), config.tweaks, hasPage = hasCommittedVisible))
+            turnBack(view, reelsGate.onLoad(request.url?.toString(), inForce.tweaks, hasPage = hasCommittedVisible))
 
     // Physical pixels the shown dock covers at the bottom of this page; the page lifts its own bottom
     // bar by this much (dockLiftScript). Kept so a new page load gets the lift again.
@@ -475,7 +530,7 @@ internal class LiveWebPage(
 
     private fun reapplyDockLift() {
         val host = webView.url?.let { android.net.Uri.parse(it).host }
-        if (!site.allows(host)) return
+        if (!site.allows(host) || isLeftAlone) return
         webView.evaluateJavascript(dockLiftScript(dockLiftPx), null)
     }
     var loadError by mutableStateOf<String?>(null)
@@ -682,11 +737,11 @@ internal class LiveWebPage(
             hardenWebSettings(site, config.blockThirdPartyCookies)
             // Before the first request, so the first page already loads without the blur wall.
             setRedditOver18Cookie()
-            val documentStartScripts = config.documentStartScripts(site, bridgeToken)
             if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
-                documentStartScripts.forEach { script ->
-                    WebViewCompat.addDocumentStartJavaScript(this, script, site.documentStartOriginRules)
-                }
+                documentStartScripts =
+                    config.documentStartScripts(site, bridgeToken).map { script ->
+                        WebViewCompat.addDocumentStartJavaScript(this, script, site.documentStartOriginRules)
+                    }
                 config.firstPageScript(site)?.takeIf { opensSite }?.let { script ->
                     firstPageScript = WebViewCompat.addDocumentStartJavaScript(this, script, site.documentStartOriginRules)
                 }
@@ -718,6 +773,7 @@ internal class LiveWebPage(
                         setRedditOver18Cookie()
                         reportTracker.onPageStarted()
                         if (url != null && url != "about:blank") {
+                            isPageLoading = true
                             onAddress(url)
                             loadError = null
                             isLoading = true
@@ -748,14 +804,14 @@ internal class LiveWebPage(
                         request: WebResourceRequest,
                     ): WebResourceResponse? =
                         // Runs on WebView's network thread: a map lookup and a counter, no locks.
-                        siteRequestResponse(site, config, request, privacyCounters)
+                        siteRequestResponse(site, inForce, request, privacyCounters)
                             ?.also { reportTracker.onRequestStopped() }
                             ?: super.shouldInterceptRequest(view, request)
 
                     override fun shouldOverrideUrlLoading(
                         view: WebView,
                         request: WebResourceRequest,
-                    ): Boolean = turnsBackFromReels(view, request) || handleMainFrameUrlOverride(view, request, site, config)
+                    ): Boolean = turnsBackFromReels(view, request) || handleMainFrameUrlOverride(view, request, site, inForce)
 
                     override fun onPageCommitVisible(
                         view: WebView?,
@@ -786,12 +842,12 @@ internal class LiveWebPage(
                             !isExternalOAuthUrl(url) &&
                             site.allows(runCatching { java.net.URI(url.orEmpty()).host }.getOrNull())
                         ) {
-                            config.documentStartScripts(site, bridgeToken).forEach { view.evaluateJavascript(it, null) }
+                            inForce.documentStartScripts(site, bridgeToken).forEach { view.evaluateJavascript(it, null) }
                         }
                         val scrollToRestore = pendingRestoreScrollY
-                        // After an account notice nothing of Crux touches the page, not even its place.
-                        if (scrollToRestore > 0 && !config.leavesPageAlone) {
-                            pendingRestoreScrollY = 0
+                        pendingRestoreScrollY = 0
+                        // Around an account notice nothing of Crux touches the page, not even its place.
+                        if (scrollToRestore > 0 && !isLeftAlone) {
                             val restoreScrollJs =
                                 if (site.feedScrollsInnerContainer) {
                                     "(function(){var m=document.querySelector('main#workspace,main,[role=\"main\"]');if((window.scrollY||0)<20&&(!m||(m.scrollTop||0)<20)){window.scrollTo(0,$scrollToRestore);if(m)m.scrollTop=$scrollToRestore;}})()"
@@ -800,7 +856,7 @@ internal class LiveWebPage(
                                 }
                             view.postDelayed(
                                 {
-                                    if (view.scrollY < 20) {
+                                    if (view.scrollY < 20 && !isLeftAlone) {
                                         view.scrollTo(0, scrollToRestore)
                                         view.evaluateJavascript(restoreScrollJs, null)
                                     }
@@ -809,6 +865,8 @@ internal class LiveWebPage(
                             )
                         }
                         onAddress(url ?: view.url)
+                        if (isPageLoading) changeWait.on(PageEvent.Loaded, currentUrl)
+                        isPageLoading = false
                         canGoBack = computeWebViewCanGoBack(view.canGoBack(), url ?: view.url)
                         // The bridge only reports changes, so its last word must not be overwritten.
                         if (!ptrBridgeHeard) canPullToRefresh = true
@@ -832,7 +890,7 @@ internal class LiveWebPage(
                             return
                         }
                         onAddress(url ?: view.url)
-                        turnBack(view, reelsGate.onVisited(url ?: view.url, config.tweaks, view.canGoBack()))
+                        turnBack(view, reelsGate.onVisited(url ?: view.url, inForce.tweaks, view.canGoBack()))
                         canGoBack = computeWebViewCanGoBack(view.canGoBack(), url ?: view.url)
                         if (redditNsfwNoteKey(redditNsfwNoteUrl) != redditNsfwNoteKey(url ?: view.url)) redditNsfwNoteUrl = null
                         notifyIfSessionChanged()
@@ -878,7 +936,7 @@ internal class LiveWebPage(
                         isDialog: Boolean,
                         isUserGesture: Boolean,
                         resultMsg: android.os.Message?,
-                    ): Boolean = handleCreateWindow(view, site, config, isUserGesture, resultMsg)
+                    ): Boolean = handleCreateWindow(view, site, inForce, isUserGesture, resultMsg)
 
                     override fun onConsoleMessage(consoleMessage: ConsoleMessage?): Boolean {
                         if (countsOnThisSite() && reportTracker.onMessage(consoleMessage?.message(), bridgeToken)) return true
@@ -1093,7 +1151,7 @@ internal class LiveWebPage(
             webView.clearFormData()
             webView.clearHistory()
         }
-        webView.loadUrl(site.startUrlFor(config.tweaks))
+        webView.loadUrl(site.startUrlFor(inForce.tweaks))
     }
 
     /**
@@ -1108,6 +1166,7 @@ internal class LiveWebPage(
         // answers; the page's scroll position then refines it.
         val knownY = maxOf(viewY, toldPlace?.takeIf { (url, _) -> url == currentUrl }?.second ?: 0)
         LiveWebSessionState.save(appContext, site, currentUrl, knownY)
+        if (isLeftAlone) return
         val readScrollJs =
             if (site.feedScrollsInnerContainer) {
                 "(function(){var m=document.querySelector('main#workspace,main,[role=\"main\"]');return Math.round(Math.max(window.scrollY||document.documentElement.scrollTop||0,(m&&m.scrollTop)||0));})()"
@@ -1168,7 +1227,7 @@ internal class LiveWebPage(
                     420L,
                 )
             } else if (!isAtSiteHomeUrl(site, webView.url, signedIn = site.hasSession())) {
-                webView.loadUrl(reselectHomeUrl(site, signedIn = site.hasSession(), config.tweaks))
+                webView.loadUrl(reselectHomeUrl(site, signedIn = site.hasSession(), inForce.tweaks))
             } else {
                 webView.reload()
             }
@@ -1366,20 +1425,24 @@ internal fun BindFileChooser(page: LiveWebPage) {
             val uris = parseFileChooserActivityResult(result.resultCode, result.data)
             pendingFiles?.onReceiveValue(uris)
             pendingFiles = null
+            page.changeWait.onFileChooserClosed(gotFiles = !uris.isNullOrEmpty())
         }
     DisposableEffect(page) {
         page.onFileChooser = { callback, params ->
             pendingFiles?.onReceiveValue(null)
             pendingFiles = callback
+            page.changeWait.onFileChooser()
             val intent = buildFileChooserIntent(params)
             val launched = runCatching { fileLauncher.launch(intent) }.isSuccess
             if (!launched) {
                 pendingFiles?.onReceiveValue(null)
                 pendingFiles = null
+                page.changeWait.onFileChooserClosed(gotFiles = false)
             }
         }
         onDispose {
             page.onFileChooser = null
+            if (pendingFiles != null) page.changeWait.onFileChooserClosed(gotFiles = false)
             pendingFiles?.onReceiveValue(null)
             pendingFiles = null
         }
@@ -1460,8 +1523,10 @@ internal fun LiveWebTab(
     val homeUrl = site.homeUrl
     val isInFront = isCurrentlyVisible && AppLock.isUnlocked
     EndWhatIsOver(site, isInFront)
-    // A changed setting or rule fix gives a new config, which makes the pages holder build a fresh page.
-    val config = rememberSiteConfig(site, hold = over.keepsPage)
+    // A changed setting or rule fix gives a new config, which makes the pages holder build a fresh page
+    // as soon as nothing on the old one can get lost.
+    val latest = rememberSiteConfig(site)
+    val config = over.configFor(pages.open(site), latest)
     val sharedStoreSeen by remember(context) { SharedStoreNotice.seen(context) }.collectAsState()
     var crashGeneration by remember(site) { mutableIntStateOf(0) }
     // Set when the renderer died and the page waits for a tap instead of reloading by itself.
@@ -1488,6 +1553,7 @@ internal fun LiveWebTab(
         return
     }
     SideEffect { over.page = page }
+    LetChangesIn(site, page, latest, over, isInFront)
     LiveWebDockImmersiveReporter(owner = site, isVisible = isCurrentlyVisible, url = page.currentUrl)
     SitePageDockReporter(page, over, isVisible = isCurrentlyVisible)
     LaunchedEffect(page.rendererCrashed) {
@@ -1564,6 +1630,11 @@ internal fun LiveWebTab(
     LaunchedEffect(page, isCurrentlyVisible, dockLiftPx, page.currentUrl) {
         if (isCurrentlyVisible) page.applyDockLift(dockLiftPx)
     }
+    // The page ends above the dock then, so the dock stays: hiding it would change the page's size.
+    val isLeftAlone = page.isLeftAlone
+    LaunchedEffect(accessory, isCurrentlyVisible, isLeftAlone) {
+        if (isCurrentlyVisible && isLeftAlone) accessory?.webDockExpanded = true
+    }
     val smartReply = rememberSmartReplyAction(site, page)
     var pendingBookmarkPost by remember { mutableStateOf<ExtractedSocialPost?>(null) }
     val bookmarkAction =
@@ -1621,7 +1692,7 @@ internal fun LiveWebTab(
             accessory?.peekDock()
         }
     }
-    BackHandler(enabled = isCurrentlyVisible && (page.customVideoView != null || page.canGoBack)) {
+    BackHandler(enabled = isCurrentlyVisible && (page.customVideoView != null || (page.canGoBack && over.hold == CalmHold.None))) {
         if (page.customVideoView != null) {
             page.exitFullscreenVideo()
         } else {
@@ -1642,6 +1713,7 @@ internal fun LiveWebTab(
                     Modifier
                         .fillMaxSize()
                         .padding(contentPadding)
+                        .padding(bottom = roomBelowPage(isLeftAlone, dockOverlap))
                         .imePadding(),
                 factory = { viewContext ->
                     val container =
@@ -1649,7 +1721,7 @@ internal fun LiveWebTab(
                             HorizontalFriendlySwipeRefreshLayout(viewContext).apply {
                                 canPullToRefreshProvider = { page.mayPullToRefresh() }
                                 isDockExpandedProvider = { latestAccessory?.webDockExpanded != false }
-                                autoHideDockOnScrollProvider = { latestAutoHideDockOnScroll }
+                                autoHideDockOnScrollProvider = { latestAutoHideDockOnScroll && !page.isLeftAlone }
                                 onScrollDirectionChanged = { show ->
                                     if (page.customVideoView == null) {
                                         latestAccessory?.webDockExpanded = show

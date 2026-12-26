@@ -86,6 +86,20 @@ class LiveWebInstagramCareTest {
     }
 
     @Test
+    fun nothingOfItIsKeptOnceItIsOver() {
+        store().onPage(warning, signedIn = true)
+        val running = store()
+        assertFalse(running.endIfDue())
+        assertEquals("kept while it counts", 2, prefs.all.size)
+        now += 72 * hour
+        val later = store()
+        assertFalse("nothing changes for the page", later.endIfDue())
+        assertEquals(emptyMap<String, Any>(), prefs.all)
+        store().onPage(check, signedIn = true)
+        assertEquals("a new notice is kept", 2, prefs.all.size)
+    }
+
+    @Test
     fun aClockThatWasSetBackNeverMakesItLonger() {
         store().onPage(warning, signedIn = true)
         now -= 1000 * hour

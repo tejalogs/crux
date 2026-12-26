@@ -53,7 +53,8 @@ internal const val NO_ROW_MARKS_JS: String =
  * is drawn. Content that is new folds away at once: it was never on the screen, so nothing moves.
  * Content that was there before folds only while the person has not touched the page or it is below
  * the screen, else it is blanked. An advert that was drawn keeps its height for good: a height that
- * drops from under it is the one thing X's code notices about an advert that went away.
+ * drops from under it is the one thing X's code notices about an advert that went away. A site that
+ * does not look at this says so in rowFolds, and then adverts and what a list hides fold like the rest.
  *
  * Runs inside the engine's closure and uses its state (paused, note, touchedPath and so on).
  */
@@ -120,13 +121,16 @@ internal val ROW_MARKS_JS: String =
       for(var i in taken)if(!paused[i]&&!ruleLenient[i]&&taken[i]*5>=n*4)return +i;
       return -1;
     };
+    // Which kinds may fold when they were there before, and how much of the bottom of the screen counts
+    // as below it. A site's own script (rowJs) may say otherwise.
+    var rowFolds=function(kind){return kind==='x'},rowEdge=0;
     // Fold or blank: see the text above ROW_MARKS_JS.
     var markFor=function(e,now,news,kind){
       if(now==='1'||(news&&news.has(rowUnitOf(e))))return '1';
-      if(kind!=='x')return '2';
+      if(!rowFolds(kind))return '2';
       if(touchedPath!==(location.pathname||''))return '1';
       var b=e.getBoundingClientRect(),vh=window.innerHeight||document.documentElement.clientHeight||0;
-      return b.height>4&&b.top<vh?'2':'1';
+      return b.height>4&&b.top<vh-rowEdge?'2':'1';
     };
     var setMark=function(e,now,want){
       if(now===want)return;

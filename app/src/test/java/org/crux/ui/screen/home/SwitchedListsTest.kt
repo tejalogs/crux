@@ -46,7 +46,9 @@ class SwitchedListsTest {
         val taken = taken(LiveWebSite.Instagram)
         assertEquals(setOf(SiteTweak.InstagramAppPrompts), taken.keys)
         val prompts = taken.getValue(SiteTweak.InstagramAppPrompts)
-        assertEquals(5, prompts.size)
+        assertEquals(4, prompts.size)
+        // The fifth looks for the shop's address anywhere in a link, and finds what people share as well.
+        assertTrue(prompts.none { it.contains("[href*=\"play.google.com\"]") })
         assertTrue(prompts.all { Regex("applink\\.instagram|play\\.google|itunes\\.apple|/store/apps").containsMatchIn(it) })
     }
 
@@ -103,6 +105,46 @@ class SwitchedListsTest {
         assertEquals(listOf(".ad-banner", ".recommended-people-card", "div[data-id^=\"urn:li:lyndaCourse:\"]"), on.css)
         assertTrue(on.bySwitch.isEmpty())
         assertEquals(listOf(".ad-banner"), rules.forSwitches(setOf(SiteTweak.LinkedInPromoted)).css)
+    }
+
+    /** A rule finds its box by the heading as often as by a name, and that heading is all that tells. */
+    @Test
+    fun aSuggestionRuleIsKnownByTheTextItReadsToo() {
+        fun switchOf(
+            site: LiveWebSite,
+            line: String,
+        ): Set<SiteTweak>? =
+            parse(site, line).let { rules ->
+                assertTrue("$line must not always apply", rules.css.isEmpty() && rules.procedural.isEmpty())
+                rules.bySwitch.keys.takeIf { it.isNotEmpty() }
+            }
+        listOf(
+            "instagram.com##article:has-text(Suggested for you)",
+            "instagram.com##article:has(span:has-text(/^Suggested$/))",
+            "instagram.com##div.some-box:has-text(/People\\syou\\smay\\sknow/)",
+        ).forEach { assertEquals(it, setOf(SiteTweak.InstagramSuggested), switchOf(LiveWebSite.Instagram, it)) }
+        listOf(
+            "linkedin.com##.feed-shared-update-v2:has-text(Suggested)",
+            "linkedin.com##.feed-shared-update-v2:has-text(/^Suggested|Recommended/)",
+        ).forEach { assertEquals(it, setOf(SiteTweak.LinkedInSuggested), switchOf(LiveWebSite.LinkedIn, it)) }
+        listOf(
+            "x.com##aside[aria-label=\"Who to follow\"]",
+            "x.com##aside.side-box:has-text(Who to follow)",
+            "x.com##a[href=\"/i/connect_people\"]",
+            "!~ adguard-other-annoyances x.com##aside[aria-label=\"Who to follow\"]",
+        ).forEach { assertEquals(it, setOf(SiteTweak.XWhoToFollow), switchOf(LiveWebSite.X, it)) }
+        assertEquals(setOf(SiteTweak.XDiscoverMore), switchOf(LiveWebSite.X, "x.com##section[aria-labelledby]:has-text(Discover more)"))
+        // No switch of the person's is about these, so nobody could bring them back.
+        assertNull(switchOf(LiveWebSite.X, "x.com##div[data-testid=\"cellInnerDiv\"]:has-text(Suggested for you)"))
+        assertNull(switchOf(LiveWebSite.X, "x.com##[aria-label=\"You might like\"]"))
+        assertNull(switchOf(LiveWebSite.Mastodon, "mastodon.social##.follow-suggestions-box"))
+    }
+
+    @Test
+    fun aLongRowOfAdvertLabelsIsStillAboutAdverts() {
+        val rules = parse(LiveWebSite.LinkedIn, "linkedin.com##.feed-shared-update-v2:has-text(/Promoted|Anzeige|Recommended|推荐|Uitgelicht/)")
+        assertEquals(1, rules.procedural.size)
+        assertTrue(rules.bySwitch.isEmpty())
     }
 
     @Test

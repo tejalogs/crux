@@ -13,9 +13,11 @@ import org.crux.R
 /** The big things a site's switches hide, in the words the sheet's sentence uses, most important first. */
 internal enum class HiddenThing(
     @StringRes val nameRes: Int,
+    /** The word for it while it is shown for a few minutes. */
+    @StringRes val shownNameRes: Int = nameRes,
 ) {
     Ads(R.string.site_sheet_thing_ads),
-    Reels(R.string.site_sheet_thing_reels),
+    Reels(R.string.site_sheet_thing_reels, shownNameRes = R.string.site_sheet_thing_reels_shown),
     Videos(R.string.site_sheet_thing_videos),
     Suggestions(R.string.site_sheet_thing_suggestions),
     Trends(R.string.site_sheet_thing_trends),
@@ -130,16 +132,19 @@ internal sealed interface SiteHiding {
 
     /**
      * "Show everything" runs. No [minutesLeft] means the time is up and everything still shows, since
-     * nothing changes under the person's finger until they leave the tab.
+     * nothing changes under the person's finger until they leave the tab. While it still [waits], the
+     * page hides as before.
      */
     data class AllShown(
         val minutesLeft: Int,
+        val waits: Boolean = false,
     ) : SiteHiding
 
     /** Only something, such as Reels, is shown for a few minutes; the rest stays hidden. */
     data class PartShown(
         val things: List<HiddenThing>,
         val minutesLeft: Int,
+        val waits: Boolean = false,
     ) : SiteHiding
 
     /**
@@ -151,7 +156,7 @@ internal sealed interface SiteHiding {
     ) : SiteHiding
 
     /** True while the switches count, so what they hide is really hidden. */
-    val hides: Boolean get() = this is On || this is PartShown
+    val hides: Boolean get() = this is On || this is PartShown || (this is AllShown && waits)
 
     /** The person turned off whatever hides something here, all at once or switch by switch. */
     val isOff: Boolean get() = this is Off || (this is On && nothingBig == NothingBig.SwitchesOff)
@@ -162,6 +167,9 @@ internal sealed interface SiteHiding {
     /** The site shows as it is, for whatever reason. */
     val hidesNothing: Boolean get() = !hides || isOff || (this is On && nothingBig == NothingBig.Paused)
 }
+
+/** The switches that rest for a few minutes, once they really do. */
+internal val ShownForNow?.restingNow: Set<SiteTweak> get() = this?.takeUnless { it.waits }?.tweaks.orEmpty()
 
 private const val MS_PER_MINUTE = 60_000L
 
@@ -191,10 +199,10 @@ internal fun siteHiding(
         // It outlasts any few minutes the person asked for, so it is what the sheet talks about.
         steppedBack != null -> steppedBack
         shown == null -> hidingWith(settings.tweaks, paused, listsHide)
-        restingNow == null -> SiteHiding.AllShown(minutesLeft(shown.untilMs, nowMs))
+        restingNow == null -> SiteHiding.AllShown(minutesLeft(shown.untilMs, nowMs), shown.waits)
         // Something the person had not hidden in the first place is no news to them.
         (restingNow intersect settings.tweaks).isEmpty() -> hidingWith(settings.tweaks, paused, listsHide)
-        else -> SiteHiding.PartShown(hiddenThings(restingNow intersect settings.tweaks), minutesLeft(shown.untilMs, nowMs))
+        else -> SiteHiding.PartShown(hiddenThings(restingNow intersect settings.tweaks), minutesLeft(shown.untilMs, nowMs), shown.waits)
     }
 }
 
@@ -337,7 +345,7 @@ internal fun siteSheetState(
                 site = site,
                 settings = settings,
                 hiding = hiding,
-                resting = shown?.tweaks.orEmpty(),
+                resting = shown.restingNow,
                 paused = paused,
             ),
         // Rules that are off cannot be out of date.

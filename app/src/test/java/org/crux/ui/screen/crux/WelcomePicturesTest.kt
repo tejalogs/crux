@@ -13,7 +13,6 @@ import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
-import java.io.File
 import org.crux.R
 import org.crux.ui.picture.PICTURE_SMALL_PHONE
 import org.crux.ui.picture.PICTURE_TALL_PHONE
@@ -23,7 +22,6 @@ import org.crux.ui.screen.home.LiveWebPrivacyStore
 import org.crux.ui.screen.home.calm.CalmSettings
 import org.crux.ui.screen.home.calm.CalmSettingsStore
 import org.crux.ui.theme.CruxTheme
-import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
@@ -70,7 +68,8 @@ class WelcomePicturesTest : ScreenPictureTest() {
     fun starterFeedsOpen() {
         show(OnboardingStep.Platforms, listOf(CruxPlatform.Rss))
         rule.onNode(hasText(context.getString(R.string.crux_onboarding_rss_choose)) and hasClickAction()).performClick()
-        save("welcome-starter-feeds")
+        assertSays(R.string.crux_onboarding_rss_starter_title)
+        rule.savePicture("welcome-starter-feeds")
     }
 
     @Test
@@ -137,7 +136,15 @@ class WelcomePicturesTest : ScreenPictureTest() {
         fontScale: Float = 1f,
     ) {
         RuntimeEnvironment.setFontScale(fontScale)
-        saved(picture(name, dark) { Step(step, picked, signedIn) })
+        picture(name, dark) { Step(step, picked, signedIn) }
+        assertSays(
+            when (step) {
+                OnboardingStep.Welcome -> R.string.crux_onboarding_welcome_title
+                OnboardingStep.Platforms -> R.string.crux_onboarding_platforms_title
+                OnboardingStep.SignIn -> R.string.crux_onboarding_signin_title
+                OnboardingStep.Calm -> R.string.crux_onboarding_calm_title
+            },
+        )
     }
 
     private fun show(
@@ -153,18 +160,15 @@ class WelcomePicturesTest : ScreenPictureTest() {
     ) {
         // A sheet is a window of its own, so the letters are set for the whole phone.
         RuntimeEnvironment.setFontScale(fontScale)
-        saved(
-            picture(name, dark) {
-                CompositionLocalProvider(LocalCruxConnections provides sampleConnections(platforms)) {
-                    WhatChangedSheet(onDismiss = {}, onOpenRoute = {}, linksPossible = true)
-                }
-            },
-        )
+        picture(name, dark) {
+            CompositionLocalProvider(LocalCruxConnections provides sampleConnections(platforms)) {
+                WhatChangedSheet(onDismiss = {}, onOpenRoute = {}, linksPossible = true)
+            }
+        }
+        assertSays(R.string.what_changed_title)
+        // The newest fact, which only people with Instagram and Mastodon hear.
+        if (platforms == everything) assertSays(R.string.what_changed_tap_both)
     }
-
-    private fun save(name: String) = saved(rule.savePicture(name))
-
-    private fun saved(file: File) = assertTrue(file.name, file.length() > 0)
 
     @Composable
     private fun Step(

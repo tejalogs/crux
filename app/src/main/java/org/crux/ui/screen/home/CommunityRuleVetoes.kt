@@ -14,20 +14,29 @@ internal fun isRefusedListRule(
 ): Boolean {
     val names = withoutTextArguments(rule)
     val readsText = names != rule
+    val parts = selectorParts(names)
     return reachesProtected(names, readsText) ||
+        APP_SHOP_ANYWHERE.containsMatchIn(rule) ||
         SITE_VETOES[site]?.invoke(rule) == true ||
-        selectorParts(names).any { part ->
-            GENERIC_NAME.matches(part) || isPageFrame(part) || (!readsText && !namesWhatItHides(part, site))
+        parts.any { part ->
+            GENERIC_NAME.matches(part) || isPageFrame(part) || (!readsText && !namesWhatItHides(part, site)) ||
+                // The text a rule reads belongs to its one selector.
+                (hidesDialog(part) && !SELLS_SOMETHING.containsMatchIn(if (parts.size == 1) rule else part))
         }
 }
 
-/** Sign-in and security, consent and warnings, age checks, and whatever a person is typing into. */
+/**
+ * Sign-in and security, consent and warnings, age checks, whatever a person is typing into or posting
+ * with, and notifications, where a site says what happened to the account.
+ */
 private val PROTECTED_WORDS =
     Regex(
         "log[-_]?in|sign[-_]?in|passw|passkey|credential|captcha|challenge|checkpoint|two[-_]?factor|security|" +
             "consent|cookie|gdpr|suspend|restrict|appeal|warning|account[-_]?(?:notice|status|alert)|verif(?:y|ication)|" +
             "nsfw|sensitive|age[-_]?(?:gate|check|verif)|over[-_]?18|" +
-            "textarea|contenteditable|textbox|composer",
+            "textarea|contenteditable|textbox|compose|share-box|tweet_?button|newtweet|(?:create|new)[-_ ]?post|" +
+            "auth[-_]?(?:wall|flow|entication)|/i/flow|forbidden|spoiler|(?:global|faceplate)-alert|" +
+            "notif|(?<![a-z])nt-card|/accounts/activity",
         RegexOption.IGNORE_CASE,
     )
 
@@ -35,7 +44,13 @@ private val PROTECTED_WORDS =
 private const val GOOGLE_SIGN_IN_BUBBLE = "credential_picker"
 
 /** Conversations. A rule that reads an ad's own label inside them may stay; any other may not. */
-private val MESSAGE_WORDS = Regex("(?<![a-z])msg-|messag|conversation|inbox|/direct", RegexOption.IGNORE_CASE)
+private val MESSAGE_WORDS =
+    Regex(
+        "(?<![a-z])msg-|messag|conversation|inbox|/direct|aria-label[*^$~|]?=[\"']?direct\\b|(?<!snap)chat|" +
+            // X's "DMDrawer", "DmScrollerContainer" and "sendDMFromProfile".
+            "(?-i:(?<![A-Za-z])[Dd][Mm](?=[A-Z_-])|(?<=[a-z])DM(?=[A-Z]))",
+        RegexOption.IGNORE_CASE,
+    )
 
 private val FORM_FIELD = Regex("(?<![\\w.#:-])(?:form|input|select)(?![\\w-])")
 
@@ -48,6 +63,26 @@ private fun reachesProtected(
         FORM_FIELD.containsMatchIn(checked) ||
         (!readsText && MESSAGE_WORDS.containsMatchIn(checked))
 }
+
+/** A box over the page asks something: "Delete post?", "Your account ...". `bg-modal` is only a colour. */
+private val DIALOG = Regex("(?<!bg-)(?:dialog|modal|sheet)", RegexOption.IGNORE_CASE)
+
+/** What makes such a box an advert: the word itself, or a link to an app shop. */
+private val SELLS_SOMETHING =
+    Regex(
+        "(?<![a-z])ads?(?![a-z])|advert|sponsor|promo|upsell|get[-_]?app|applink|app\\.link|play\\.google|apps\\.apple|itunes\\.apple",
+        RegexOption.IGNORE_CASE,
+    )
+
+/** True when the element [part] ends on is a dialog or holds one, or when it climbs up from inside one. */
+private fun hidesDialog(part: String): Boolean = DIALOG.containsMatchIn(if (UPWARD in part) part else selectorSubject(part))
+
+/**
+ * An app shop's address found anywhere in a link. The sites put the whole address of what people link to
+ * inside their own (`l.instagram.com/?u=...play.google.com...`), so this also finds a link somebody shared.
+ * A prompt of the site's own starts with the address, and a rule may say so with `^=`.
+ */
+private val APP_SHOP_ANYWHERE = Regex("\\[href\\*=[\"']?[^\"'\\]]*(?:play\\.google|apps\\.apple|itunes\\.apple)", RegexOption.IGNORE_CASE)
 
 /** One everyday class name on its own, such as LinkedIn's `.overlay` and `.promo`. */
 private val GENERIC_NAME =

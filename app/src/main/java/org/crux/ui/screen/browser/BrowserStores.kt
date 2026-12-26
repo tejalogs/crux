@@ -17,6 +17,8 @@ import org.crux.ui.screen.home.multiProfileSupported
 internal data class StorePool(
     val names: List<String>,
     val taken: Set<String> = emptySet(),
+    /** What was left in the others when the app last ended has been dealt with. */
+    val swept: Boolean = false,
 ) {
     /** The first free store, or null when every one belongs to an open page. */
     fun firstFree(): String? = names.firstOrNull { it !in taken }
@@ -24,6 +26,9 @@ internal data class StorePool(
     fun take(name: String): StorePool = copy(taken = taken + name)
 
     fun giveBack(name: String): StorePool = copy(taken = taken - name)
+
+    /** Free stores nobody has emptied since the app started. An app that was killed may have left something in them. */
+    fun leftBehind(): List<String> = if (swept) emptyList() else names - taken
 }
 
 /**
@@ -36,8 +41,17 @@ internal object BrowserStores {
     /** The first name is the one Crux's browser always had, so what an older version left is emptied as well. */
     private var pool = StorePool(listOf("HardenedBrowser", "HardenedBrowser2", "HardenedBrowser3"))
 
-    /** A store no open page uses, or null when all are taken. */
-    fun take(): String? = pool.firstFree()?.also { pool = pool.take(it) }
+    /**
+     * A store no open page uses, or null when all are taken. The page empties it before use; the first
+     * time, the others are emptied here, because a second page may not open for weeks.
+     */
+    fun take(): String? {
+        val name = pool.firstFree() ?: return null
+        val taken = pool.take(name)
+        pool = taken.copy(swept = true)
+        taken.leftBehind().filter(::isOnThePhone).forEach { empty(it) }
+        return name
+    }
 
     /** For a page that is closed. Whoever takes the store next empties it again before using it. */
     fun emptyAndGiveBack(name: String) {
@@ -115,6 +129,9 @@ internal object BrowserStores {
     private object NothingMore : ServiceWorkerClient() {
         override fun shouldInterceptRequest(request: WebResourceRequest): WebResourceResponse = stoppedAnswer(listOf(RequestKind.Script), null)
     }
+
+    /** Whether the store was ever used. One that was not needs no emptying, which would only create it. */
+    private fun isOnThePhone(name: String): Boolean = runCatching { name in ProfileStore.getInstance().allProfileNames }.getOrDefault(false)
 
     private fun profile(name: String): Profile = ProfileStore.getInstance().getOrCreateProfile(name)
 }

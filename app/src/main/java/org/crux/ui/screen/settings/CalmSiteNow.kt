@@ -19,6 +19,7 @@ import org.crux.ui.screen.home.WebPrivacySettings
 import org.crux.ui.screen.home.msUntilNextMinute
 import org.crux.ui.screen.home.rememberPausedSwitches
 import org.crux.ui.screen.home.rememberSteppedBack
+import org.crux.ui.screen.home.restingNow
 import org.crux.ui.screen.home.siteHiding
 
 /*
@@ -86,7 +87,7 @@ private fun rememberCalmSiteNow(
     val now = rememberMinutes(shown?.untilMs)
     return CalmSiteNow(
         hiding = siteHiding(web.site(site), shown, paused, now, steppedBack),
-        resting = shown?.tweaks.orEmpty(),
+        resting = shown.restingNow,
         paused = paused,
     )
 }

@@ -43,7 +43,7 @@
     <!-- The rules with a number. The number and its unit stand beside the name, the choices below. -->
     <string name="calm_choice_off">Off</string>
     <string name="calm_rule_feed_end">End of the feed</string>
-    <string name="calm_rule_feed_end_text">The feed stops after this many posts, or when you have seen everything new. \"Show more\" goes on.</string>
+    <string name="calm_rule_feed_end_text">The feed stops after this many posts. On Instagram also where only suggested posts are left. \"Show more\" goes on. Picture grids are not counted.</string>
     <string name="calm_rule_pause">Pause before a feed</string>
     <string name="calm_rule_pause_text">A short wait before a site\'s feed or video page opens, and again after %1$d minutes away. \"Not now\" works at once.</string>
     <string name="calm_rule_check">Check while scrolling</string>

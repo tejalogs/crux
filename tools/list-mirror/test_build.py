@@ -341,6 +341,8 @@ class HeaderTest(unittest.TestCase):
         self.assertIn("Modified by the Crux project on 2026-12-25", header)
         for name in ("uBlock Origin", "Brave", "EasyList", "AdGuard", "GPL-3.0", "MPL-2.0", "CC BY-SA 3.0"):
             self.assertIn(name, header)
+        self.assertIn("AdGuard's script and HTML lines were left out", header)
+        self.assertIn(f"over {build.MAX_LINE_CHARS} characters", header)
 
     def test_it_is_short_comments_only_and_no_rule_of_any_kind(self):
         header = build.header_lines(self.NOW, "abc")

@@ -269,7 +269,7 @@
     <string name="settings_privacy_traffic_log_blocked">blocked</string>
     <string name="settings_appearance_haptics">Haptic feedback</string>
     <string name="settings_appearance_haptics_description">Vibrate for counter milestones and swipe actions</string>
-    <string name="settings_hardened_browser_description">Open any web address without ads and trackers. It forgets everything when you close it.</string>
+    <string name="settings_hardened_browser_description">Open any web address with ads and trackers blocked. It forgets everything when you close it.</string>
     <string name="settings_appearance_full_width_post">Full-width posts</string>
     <string name="settings_appearance_full_width_post_description">Let posts span the full available width</string>
     <string name="settings_appearance_absolute_timestamp">Absolute timestamp</string>
@@ -744,7 +744,7 @@
     <string name="web_tweak_instagram_suggested">Hide suggested posts and people</string>
     <string name="web_tweak_instagram_suggested_description">Much of Instagram\'s home feed is suggestions, so with this on it can get short.</string>
     <string name="web_tweak_instagram_app_prompts">Hide \"use the app\" prompts</string>
-    <string name="web_tweak_instagram_reels">Hide Reels; one you open stays the only one</string>
+    <string name="web_tweak_instagram_reels">Hide Reels</string>
     <string name="web_tweak_instagram_explore">Hide the Explore grid</string>
     <string name="web_tweak_instagram_ai">Hide Meta AI prompts &amp; chat</string>
     <string name="web_tweak_instagram_stories">Hide Stories tray</string>
@@ -1154,7 +1154,7 @@
     <string name="settings_accounts_sites_subtitle">Sites, feeds and sign-ins</string>
     <string name="settings_browsing_title">Browsing and feeds</string>
     <string name="settings_browsing_subtitle">Links, web tabs, zoom and haptics</string>
-    <string name="settings_browsing_links_info">Links to Instagram, X, LinkedIn and Reddit open in their Crux tabs. This is for all other links.</string>
+    <string name="settings_browsing_links_info">Links to Instagram, X, LinkedIn, Reddit and mastodon.social open in their Crux tabs. This is for all other links.</string>
     <string name="settings_privacy_security_title">Privacy and security</string>
     <string name="settings_storage_backup_title">Storage and backup</string>
     <string name="settings_storage_backup_subtitle">Images, offline reading and backup</string>

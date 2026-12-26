@@ -43,10 +43,10 @@ class LiveWebScanHitchTest {
             assertTrue(
                 "$site: all four touch events are heard first, in the capture phase, without blocking scrolling",
                 js.contains(
-                    "['touchstart','touchmove','touchend','touchcancel'].forEach(function(t){nListen.call(window,t,markTouch,{capture:true,passive:true});});",
+                    "['touchstart','touchmove','touchend','touchcancel'].forEach(function(t){nListen(t,markTouch,{capture:true,passive:true});});",
                 ),
             )
-            assertTrue("$site: a wheel is the person's input too", js.contains("nListen.call(window,'wheel',markWheel,{capture:true,passive:true});"))
+            assertTrue("$site: a wheel is the person's input too", js.contains("nListen('wheel',markWheel,{capture:true,passive:true});"))
             assertTrue("$site: the page a touch began on is remembered", js.contains("if(type==='touchstart')touchedPath=location.pathname||'';"))
         }
     }
@@ -201,10 +201,10 @@ class LiveWebScanHitchTest {
             )
             assertTrue(
                 "$site: while hides wait, scrolling schedules the scan that flushes them once it pauses",
-                js.contains("nListen.call(window,'scroll',function(){if(pendingHides.size||blankedAbove.size)schedule();},{capture:true,passive:true});"),
+                js.contains("nListen('scroll',function(){if(pendingHides.size||blankedAbove.size)schedule();},{capture:true,passive:true});"),
             )
             assertTrue("$site", js.contains("var pendingHides=new Set();"))
-            val kept = between(js, "if(keepTab){", "hiddenEls.delete(w);")
+            val kept = between(js, "if(open||(keepTab&&", "hiddenEls.delete(w);")
             assertTrue("$site: a tab shown again is never hidden later by the queue", kept.contains("pendingHides.delete(w);"))
             assertTrue(kept.indexOf("pendingHides.delete(w);") < kept.indexOf("w.style.removeProperty('display');"))
         }

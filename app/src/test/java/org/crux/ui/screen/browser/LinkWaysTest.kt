@@ -94,6 +94,15 @@ class LinkWaysTest {
             .forEach { assertEquals(it, emptyList<LinkWay>(), linkWays(it, everythingOn)) }
     }
 
+    /** Android ends an app that has too much to remember while it is in the background. */
+    @Test
+    fun aLinkLongerThanAnyRealOneHasNoWay() {
+        fun link(length: Int) = "https://example.com/?q=".let { it + "a".repeat(length - it.length) }
+        assertEquals(LinkWay.CruxBrowser(link(32_000)), linkWays(link(32_000), everythingOn).last())
+        assertEquals(emptyList<LinkWay>(), linkWays(link(32_001), everythingOn))
+        assertEquals("nor to a site's own screen", emptyList<LinkWay>(), linkWays("https://x.com/a?q=" + "a".repeat(32_000), everythingOn))
+    }
+
     @Test
     fun trackingIsRemovedOnlyWhenLinkCleaningIsOn() {
         val tracked = "https://example.com/?utm_source=feed"

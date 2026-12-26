@@ -57,7 +57,7 @@ public class ImportDataPresenter(
                     CalmSettingsStore.get(context).update { backup.copy(introSeen = it.introSeen) }
                 }
                 // Before the feeds, so the first look at them already follows the choice.
-                payload.hideSponsoredFeedPosts?.let { RssPreferences.get(context).setHideSponsored(it) }
+                payload.hideSponsoredFeedPosts?.let(::leaveOutSponsoredPosts)
                 payload.opmlXml?.takeIf { it.isNotBlank() }?.let { opml ->
                     RssRepository.get(context).importOpml(opml)
                 }
@@ -66,4 +66,9 @@ public class ImportDataPresenter(
                 }
             }
         }
+
+    /** Through the repository, so that a list that is open follows at once. Only a real change reads the feeds again. */
+    private fun leaveOutSponsoredPosts(hide: Boolean) {
+        if (RssPreferences.get(context).hideSponsored.value != hide) RssRepository.get(context).setHideSponsored(hide)
+    }
 }

@@ -5,7 +5,7 @@
     <string name="crux_onboarding_welcome_place_title">Everything side by side</string>
     <string name="crux_onboarding_welcome_place_text">Blogs and news next to X, Instagram, LinkedIn, Reddit and Mastodon.</string>
     <string name="crux_onboarding_welcome_less_title">Less in the way</string>
-    <string name="crux_onboarding_welcome_less_text">Crux hides Reels, and the ads and suggested posts it recognises.</string>
+    <string name="crux_onboarding_welcome_less_text">Crux hides the Reels tab, and the ads and suggested posts it recognises.</string>
     <string name="crux_onboarding_welcome_private_title">No Crux account</string>
     <string name="crux_onboarding_welcome_private_text">What Crux saves stays on this phone. New rules come from GitHub and the list makers, who see your IP address.</string>
     <string name="crux_onboarding_get_started">Get started</string>
@@ -63,7 +63,7 @@
         <item quantity="one">A site\'s feed stops after %1$d post. \"Show more\" goes on.</item>
         <item quantity="other">A site\'s feed stops after %1$d posts. \"Show more\" goes on.</item>
     </plurals>
-    <string name="crux_onboarding_rule_links">Open links in Crux, without ads</string>
+    <string name="crux_onboarding_rule_links">Open links in Crux, with ads blocked</string>
     <!-- Under the switch above while it is off -->
     <string name="crux_onboarding_rule_links_off">Off: links open in your own browser, with your own sign-ins.</string>
 

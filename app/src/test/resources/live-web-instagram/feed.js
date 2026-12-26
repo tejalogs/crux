@@ -49,11 +49,13 @@ module.exports = ({ test, check, open, script, totals, post, suggested, caughtUp
     test(`never hidden: ${name}`, () => check(shows(open('defaults', feed(friend(1, more), suggested('S1'), friend(2))), 'F1'), 'it is hidden'));
   }
 
+  /** Instagram's offer to follow comes into the header of a post that is there already. */
+  const follow = (page, id) => page.add(row(page, id).querySelector('time').parentElement.parentElement, '<div role="button"><div>Follow</div></div>');
   test('a post that was on the screen stays, whatever is learnt about it later', () => {
     const page = open('defaults', feed(friend(1), friend(2), friend(3)));
     page.touch();
     page.wait(1500);
-    page.add(row(page, 'F1').querySelector('div div div div'), '<div role="button"><div>Follow</div></div>');
+    follow(page, 'F1');
     page.wait(3000);
     check(shows(page, 'F1'), 'the post went away under the eyes');
   });
@@ -229,13 +231,160 @@ module.exports = ({ test, check, open, script, totals, post, suggested, caughtUp
     check.is(true, open('defaults', feed(friend(1)), { url: `${HOME}friend_1/` }).run(script('ask')), 'a profile');
   });
 
-  test('a site that fetches on and on all the same: the suggestions show again', () => {
-    const page = open('defaults', feed(friend(1)));
-    for (let i = 0; i < 8; i++) { page.add(page.$('#list'), many(10, (n) => suggested(`S${i}x${n}`)).join('')); page.wait(400); }
-    page.wait(2500);
+  const onAndOn = (page) => { for (let i = 0; i < 8; i++) { page.add(page.$('#list'), many(10, (n) => suggested(`S${i}x${n}`)).join('')); page.wait(400); } page.wait(2500); };
+  test('a site that fetches on and on although nobody was told of an end: the suggestions show again', () => {
+    const page = open('defaults', feed(...many(3, friend)));
+    onAndOn(page);
     check(shows(page, 'S7x5'), 'still hidden');
     check.is(0, totals(page)[4], 'and nothing is claimed');
   });
+  test('once the end was said, the suggestions never come back by themselves', () => {
+    const page = open('defaults', feed(friend(1)));
+    onAndOn(page);
+    check(shows(page, 'F1') && !shows(page, 'S0x1') && !shows(page, 'S7x5'), 'they show');
+    check.is(1, totals(page)[4], 'the end is still said');
+    page.run(script('ask'));
+    page.wait(1500);
+    check(shows(page, 'S0x1') && shows(page, 'S7x5'), 'asked for, they show');
+  });
+
+  // What the list stands in, and how tall the page lets it be: null when it is left alone.
+  const cutAt = (page) => {
+    const box = page.$('#list').parentElement, most = /^var\((--[a-z]+)\)$/.exec(page.own(box, 'max-height'));
+    return most && page.own(box, 'overflow-y') === 'clip' ? Number(box.style.getPropertyValue(most[1]).replace('px', '')) : null;
+  };
+  test('the page ends a screen below the last post, and goes on when the person asks', () => {
+    const page = open('defaults', feed(...many(5, friend), ...many(30, (i) => suggested(`S${i}`))));
+    page.wait(2000);
+    check.is(null, cutAt(page), 'not before the end was said');
+    page.scrollTo(1900);
+    page.wait(1500);
+    check.is(1, totals(page)[4], 'caught up');
+    check.is(5 * 500 + 800, cutAt(page), 'where it ends');
+    page.add(page.$('#list'), many(3, friend, 20).join(''));
+    page.wait(1500);
+    check(cutAt(page) === null && shows(page, 'F22'), 'new posts by people followed stand below the end');
+    page.scrollTo(3500);
+    page.wait(2500);
+    const asked = open('defaults', feed(friend(1), ...many(30, (i) => suggested(`S${i}`))));
+    asked.wait(1500);
+    check.is(500 + 800, cutAt(asked), 'where another one ends');
+    asked.run(script('ask'));
+    asked.wait(500);
+    check.is(null, cutAt(asked), 'after the word for more');
+  });
+  test('Instagram\'s own notice is not cut off, and another page over the feed is not either', () => {
+    const page = open('defaults', feed(friend(1), caughtUp, heading, ...many(30, (i) => suggested(`S${i}`))), { url: FOLLOWING });
+    page.wait(1500);
+    check.is(500 + 200 + 800, cutAt(page), 'where it ends');
+    page.go(`${HOME}friend_1/`);
+    page.add(page.$('main'), '<i></i>');
+    page.wait(1000);
+    check.is(null, cutAt(page), 'on a profile');
+  });
+  test('a list that asks for more because the page is short gets all of its length back', () => {
+    const page = open('defaults', feed(friend(1), ...many(20, (i) => suggested(`S${i}`))));
+    page.wait(1500);
+    check(cutAt(page) !== null, 'the page goes on');
+    page.add(page.$('#list'), many(10, (i) => suggested(`T${i}`)).join(''));
+    page.wait(1500);
+    check.is(null, cutAt(page), 'after one more page');
+    check(!shows(page, 'S1') && !shows(page, 'T9'), 'a suggestion shows');
+  });
+
+  // Coming back, Instagram may build Home anew: first the posts the person knows, then new ones on the next page.
+  const boxed = (html) => html.replaceAll('<article>', '<div><div><article>').replaceAll('</article>', '</article></div></div>');
+  const known = many(5, friend), fresh = many(4, friend, 50), strangers = many(12, (i) => suggested(`S${i}`));
+  const again = {
+    'the known posts alone': [known, (h) => h],
+    'posts in boxes of their own': [known, boxed],
+    'one known post alone in its boxes': [known.slice(0, 1), boxed],
+    'Instagram\'s own notice after them': [[...known, caughtUp], (h) => h],
+    'some hidden posts after them': [[...known, ...strangers.slice(0, 4)], (h) => h],
+  };
+  for (const [name, [first, shape]] of Object.entries(again)) {
+    test(`Home built anew after its end was said loads its next page: ${name}`, () => {
+      const page = open('defaults', shape(feed(...known, ...strangers)));
+      page.scrollTo(2000);
+      page.wait(4000);
+      check.is(1, totals(page)[4], 'caught up');
+      page.go(`${HOME}friend_1/`);
+      page.change(() => { page.$('#list').innerHTML = ''; });
+      page.wait(1500);
+      page.go(HOME);
+      page.scrollTo(0);
+      const list = pages(page, [...first, ...fresh, ...many(12, (i) => suggested(`T${i}`))].map(shape), first.length);
+      page.add(page.$('#list'), shape(first.join('')));
+      page.wait(600);
+      check(!spinnerIsAway(page), 'its spinner is still away');
+      check.is(0, totals(page)[4], 'an end is still claimed');
+      page.add(page.$('#list'), [...fresh, ...many(12, (i) => suggested(`T${i}`))].map(shape).join(''));
+      page.wait(600);
+      check(shows(page, 'F50') && shows(page, 'F53') && !shows(page, 'T1'), 'what shows');
+      page.scrollTo(page.scroll + page.boxOf(row(page, 'F53')).bottom - 700);
+      page.wait(4000);
+      check.is(1, totals(page)[4], 'the end is said after them');
+    });
+  }
+  for (const [name, change] of Object.entries({
+    'below': (page) => { page.all('article').slice(-12).forEach((a) => a.remove()); page.add(page.$('#list'), '<div h="12"></div>'); },
+    'above': (page) => { const list = page.$('#list'); page.all('article').slice(0, 7).forEach((a) => a.remove()); const room = page.document.createElement('div'); room.setAttribute('h', '2502'); list.insertBefore(room, list.children[0]); },
+  })) {
+    test(`posts that are only out of the page, with room ${name}, do not take the end back`, () => {
+      const page = open('defaults', feed(...known, ...strangers));
+      page.scrollTo(2000);
+      page.wait(4000);
+      page.change(() => change(page));
+      page.wait(3000);
+      check(spinnerIsAway(page), 'the spinner is back');
+      check.is(1, totals(page)[4], 'the end is no longer said');
+    });
+  }
+
+  // A finger that moves the feed: nothing is at rest, so no post counts as read yet.
+  const moving = (page, y) => { page.step('start', page.$('article'), 200, 700); page.step('move', page.$('article'), 200, 600); page.scroll = y; page.touched(); page.fire('scroll', page.document); };
+  test('a word that comes late, while the finger moves: a post on the screen stays, one below it folds', () => {
+    const page = open('defaults', feed(...many(6, friend)));
+    moving(page, 700);
+    follow(page, 'F3');
+    follow(page, 'F5');
+    check(shows(page, 'F3'), 'the post went away under the eyes');
+    check.is(1, page.boxOf(row(page, 'F5')).height, 'the one below the screen');
+    page.step('end', page.$('article'), 200, 600);
+    page.wait(3000);
+    check(shows(page, 'F3'), 'it went away afterwards');
+  });
+  test('a post of which only a strip shows at the bottom leaves no hole', () => {
+    const page = open('defaults', feed(...many(6, friend)));
+    moving(page, 850);
+    follow(page, 'F4');
+    check.is(750, page.boxOf(row(page, 'F4')).top, 'where it stands');
+    check.is(1, page.boxOf(row(page, 'F4')).height, 'its height');
+  });
+
+  test('what a public list hides folds where it was never seen, and is only blank on the screen', () => {
+    const prize = { label: 'win a prize' };
+    const page = open('lists', feed(friend(1), friend(2, prize), friend(3), friend(4, prize), friend(5)));
+    page.wait(1500);
+    check.is([500, 1, 500, 1, 500], [1, 2, 3, 4, 5].map((i) => page.boxOf(row(page, `F${i}`)).height), 'before a touch');
+    page.touch();
+    page.change(() => { page.$('#list').innerHTML = [friend(11), friend(12, prize), friend(13), friend(14, prize)].join(''); });
+    page.wait(3000);
+    check.is([true, false, true, false], [11, 12, 13, 14].map((i) => page.visible(row(page, `F${i}`))), 'what shows');
+    check.is([500, 1], [12, 14].map((i) => page.boxOf(row(page, `F${i}`)).height), 'one on the screen, one far below it');
+  });
+  test('a public list that hides nearly everything does not empty the feed: Instagram would go on loading', () => {
+    const page = open('lists', feed(...many(60, (i) => friend(i, { label: i % 3 ? 'win a prize' : '' }))));
+    page.touch();
+    page.wait(3000);
+    const folded = many(60, (i) => page.boxOf(row(page, `F${i}`)).height).filter((h) => h === 1).length;
+    check(folded > 0 && folded <= 16, `${folded} posts folded`);
+  });
+
+  for (const word of ['ann reposted', 'ann hat das repostet', 'ann a republié', 'ann님이 리포스트함']) {
+    test(`a post somebody passed on stays: ${word}`, () => check(shows(open('defaults', feed(friend(1), suggested('S1', { label: word }), suggested('S2'))), 'S1'), 'it is hidden'));
+  }
+  test('an account that is called so is not that word', () => check(!shows(open('defaults', feed(friend(1), suggested('S1', { by: 'reposted_daily', label: '' }))), 'S1'), 'it shows'));
 
   test('videos off: posts with a video or a Reel go on the home feed only', () => {
     const items = feed(friend(1), friend(2, { media: 'video' }), friend(3, { media: 'reel' }), friend(4));

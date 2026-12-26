@@ -96,6 +96,30 @@ internal fun isLinkedPage(
     return !hasTouched || linked == null || linked == page
 }
 
+/**
+ * Whether the page on the screen was opened from a conversation: a profile, or a Reel somebody sent.
+ * Like a page from a link it opens without a question, also while the site rests, and like there the
+ * next page is one the person went on to. The site's own feeds are never such a page.
+ */
+@Composable
+internal fun isPageFromMessages(
+    site: LiveWebSite,
+    url: String?,
+    kind: PageKind,
+): Boolean {
+    var cameFromMessages by rememberSaveable(site) { mutableStateOf(false) }
+    var opened by rememberSaveable(site) { mutableStateOf<String?>(null) }
+    // Null for a link that only leads on: the page after it is still the one the conversation led to.
+    val page = calmPageKey(site, url)
+    val isOpened = kind.isFeedLike && page != null && (page == opened || (cameFromMessages && !isSitesOwnFeed(url)))
+    LaunchedEffect(page, kind) {
+        if (page == null) return@LaunchedEffect
+        if (kind.isFeedLike) opened = page.takeIf { isOpened }
+        cameFromMessages = kind == PageKind.Messages
+    }
+    return isOpened
+}
+
 /** Someone writes on this page. A keyboard that was open before the page came up belongs to the one before it. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -144,12 +168,16 @@ internal fun KeepLooking(
     LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { if (isActive) session.away(scene.site) }
 }
 
-/** Passes on what the page's count grew by. A smaller number than before means the page started over. */
+/**
+ * Passes on what the page's count grew by, without posts that were only there behind a cover. A
+ * smaller number than before means the page started over.
+ */
 @Composable
 internal fun CountPosts(
     session: CalmSession,
     scene: CalmScene,
     isActive: Boolean,
+    isCovered: Boolean,
     postsSeen: Int,
 ) {
     // What is there at the start was counted before: by this screen before a rotation, or by another one.
@@ -159,7 +187,7 @@ internal fun CountPosts(
         val fresh = if (reloaded) postsSeen else postsSeen - before
         before = postsSeen
         if (fresh == 0 && !reloaded) return@LaunchedEffect
-        session.postsSeen(scene.site, fresh = if (isActive) fresh else 0, reloaded = reloaded)
+        session.postsSeen(scene.site, fresh = if (isActive && !isCovered) fresh else 0, reloaded = reloaded)
         if (isActive) session.look(scene)
     }
 }

@@ -28,6 +28,10 @@ internal data class ChangedFacts(
     val oneVideo: List<LiveWebSite>,
     val openOnFollowing: List<LiveWebSite>,
     val hidesSuggestions: Boolean,
+    /** X's "For you" tab goes while another one is open. */
+    val hidesForYou: Boolean,
+    /** Sites whose videos used to start by themselves and now wait for a tap. */
+    val waitForTap: List<LiveWebSite>,
     /** 0 where the rule is off, as in [CalmSettings]. */
     val pauseSeconds: Int,
     val checkInMinutes: Int,
@@ -42,7 +46,12 @@ internal data class ChangedFacts(
 
 private val ONE_VIDEO = listOf(SiteTweak.InstagramReels, SiteTweak.XVideoViewer)
 private val ON_FOLLOWING = listOf(SiteTweak.InstagramOpenOnFollowing, SiteTweak.XOpenOnFollowing)
-private val SUGGESTED = listOf(SiteTweak.InstagramSuggested, SiteTweak.LinkedInSuggested, SiteTweak.RedditRecommended)
+
+/** Hidden from this update on. Reddit's recommended posts were hidden before, so they are no news. */
+private val SUGGESTED = listOf(SiteTweak.InstagramSuggested, SiteTweak.LinkedInSuggested)
+
+/** The other three sites let videos wait before this update. */
+private val NEWLY_WAIT_FOR_TAP = listOf(LiveWebSite.Instagram, LiveWebSite.Mastodon)
 
 internal fun changedFacts(
     sites: Set<LiveWebSite>,
@@ -50,13 +59,15 @@ internal fun changedFacts(
     calm: CalmSettings,
     linksPossible: Boolean,
 ): ChangedFacts {
-    fun List<SiteTweak>.here() = filter { it.site in sites && web.site(it.site).hiding }
-    val suggested = SUGGESTED.here()
+    fun List<SiteTweak>.atWork() = filter { it.site in sites && web.site(it.site).hiding && web.isOn(it) }
     val hasSites = sites.isNotEmpty()
     return ChangedFacts(
-        oneVideo = ONE_VIDEO.here().filter(web::isOn).map { it.site },
-        openOnFollowing = ON_FOLLOWING.here().filter(web::isOn).map { it.site },
-        hidesSuggestions = suggested.isNotEmpty() && suggested.all(web::isOn),
+        oneVideo = ONE_VIDEO.atWork().map { it.site },
+        openOnFollowing = ON_FOLLOWING.atWork().map { it.site },
+        hidesSuggestions = SUGGESTED.atWork().isNotEmpty(),
+        hidesForYou = listOf(SiteTweak.XHideForYou).atWork().isNotEmpty(),
+        // Not one of the switches that hide things, so it counts where hiding is off too.
+        waitForTap = NEWLY_WAIT_FOR_TAP.filter { it in sites && web.site(it).blockAutoplay },
         pauseSeconds = if (hasSites) calm.pauseSeconds else 0,
         checkInMinutes = if (hasSites) calm.checkInMinutes else 0,
         feedEndPosts = if (hasSites) calm.feedEndPosts else 0,

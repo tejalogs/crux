@@ -416,9 +416,38 @@ class SitePageKindTest {
     /** The covers offer the way to messages, so it must not lead to another cover. */
     @Test
     fun theWayToMessagesLeadsToMessages() {
-        val inboxes = LiveWebSite.entries.mapNotNull { site -> site.messagesUrl?.let { site to it } }
-        assertTrue(inboxes.isNotEmpty())
-        inboxes.forEach { (site, url) -> assertEquals(url, Messages, sitePageKind(site, url)) }
+        LiveWebSite.entries.forEach { site ->
+            val inbox = site.messagesUrl
+            assertNotNull("$site has messages, and no rule holds them up", inbox)
+            assertEquals(inbox, Messages, sitePageKind(site, inbox))
+        }
+    }
+
+    /** What the site's own buttons lead to is no page somebody was sent. */
+    @Test
+    fun aSitesOwnFeedsAreToldFromThePagesOfPeopleAndCommunities() {
+        LiveWebSite.entries.forEach { assertTrue(it.homeUrl, isSitesOwnFeed(it.homeUrl)) }
+        listOf(
+            "https://www.instagram.com/?variant=following",
+            "https://www.instagram.com/explore/search/",
+            "https://www.instagram.com/reels/",
+            "https://x.com/home",
+            "https://x.com/search?q=clay|glaze",
+            "https://www.linkedin.com/feed",
+            "https://www.linkedin.com/search/results/all/?keywords=clay",
+            "https://www.reddit.com/r/popular/",
+            "https://mastodon.social/deck/home",
+            "https://mastodon.social/public/local",
+        ).forEach { assertTrue(it, isSitesOwnFeed(it)) }
+        listOf(
+            "https://www.instagram.com/some_potter/",
+            "https://www.instagram.com/reel/DAbc123/",
+            "https://x.com/some_potter",
+            "https://www.linkedin.com/in/some-potter/",
+            "https://www.reddit.com/r/pottery/",
+            "https://mastodon.social/@some_potter",
+        ).forEach { assertFalse(it, isSitesOwnFeed(it)) }
+        assertFalse(isSitesOwnFeed(null))
     }
 
     @Test

@@ -122,6 +122,9 @@ class SiteSheetDockPicturesTest : ScreenPictureTest() {
                 Example("Three tabs") { DockInItsBar(sevenDockTabs.take(3), selected = 2, siteAdCount = { 3 }) }
             }
         }
+        assertSays(R.string.site_shield, "Instagram")
+        assertSays(R.string.site_shield_off, "LinkedIn")
+        assertSays(R.string.live_web_smart_reply)
     }
 
     @Composable

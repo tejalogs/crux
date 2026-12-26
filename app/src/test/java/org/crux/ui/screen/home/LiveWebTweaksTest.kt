@@ -744,7 +744,7 @@ class LiveWebTweaksTest {
         assertTrue(xJs.contains(bridgePtrMessage(allow = false)))
         assertTrue(xJs.contains("canHide"))
         assertTrue("the tapped post stays in the closure", xJs.contains("if(p){tapPost=p;tapAt=Date.now();}"))
-        assertTrue("the bookmark script asks for it by event", xJs.contains("nListen.call(window,'${EngineMarks.tapEvent}',function(ev){"))
+        assertTrue("the bookmark script asks for it by event", xJs.contains("nListen('${EngineMarks.tapEvent}',function(ev){"))
         assertTrue(EXTRACT_BOOKMARK_POST_SCRIPT.contains("new CustomEvent('${EngineMarks.tapEvent}', { detail: tapAsk })"))
         assertFalse("no tap timestamp is written into the page", xJs.contains("String(Date.now())"))
         assertFalse(xJs.contains("LastTappedPost"))
@@ -949,7 +949,7 @@ class LiveWebTweaksTest {
         assertNotEquals(bridgeRedditNsfwNoteMessage("abc"), bridgeBookmarkMessage("abc"))
         listOf(SiteWebSettings.defaultsFor(LiveWebSite.Reddit).tweaks, SiteTweak.forSite(LiveWebSite.Reddit).toSet()).forEach { tweaks ->
             val js = requireNotNull(buildSiteScript(LiveWebSite.Reddit, tweaks, bridgeToken = "abc"))
-            assertTrue("the note is posted with or without the NSFW tweak", js.contains("nPost(\"${bridgeRedditNsfwNoteMessage("abc")}\");"))
+            assertTrue("the note is posted with or without the NSFW tweak", js.contains("nPost(nSay.nsfw);") && js.contains("nsfw:\"${bridgeRedditNsfwNoteMessage("abc")}\""))
             assertFalse(js.contains("__BRIDGE_NSFW_NOTE__"))
             assertTrue("once per URL", js.contains("if(qCollapsed&&keep.nsfwNoteUrl!==location.href){"))
             assertTrue("only on Reddit's own pages", js.contains("if(hasShadowDom){"))
@@ -1089,7 +1089,7 @@ class LiveWebTweaksTest {
         }
         val tokenJs = requireNotNull(buildSiteScript(LiveWebSite.LinkedIn, SiteWebSettings.defaultsFor(LiveWebSite.LinkedIn).tweaks, bridgeToken = "t1"))
         assertTrue(
-            tokenJs.contains("\"${bridgePtrMessage(allow = true, bridgeToken = "t1")}\":\"${bridgePtrMessage(allow = false, bridgeToken = "t1")}\""),
+            tokenJs.contains("ptrOn:\"${bridgePtrMessage(allow = true, bridgeToken = "t1")}\",ptrOff:\"${bridgePtrMessage(allow = false, bridgeToken = "t1")}\""),
         )
     }
 
@@ -1101,7 +1101,7 @@ class LiveWebTweaksTest {
             assertTrue(js.contains("var p=c.shadowRoot?c.shadowRoot.querySelectorAll('.prompt'):[];"))
             assertTrue("an ungated container is never collapsed", js.contains("if(!gated||qDeepMedia(c,0,was)){"))
             assertTrue("the grace period starts on screen", js.contains("if(!qInView(box)){qOff=true;return;}"))
-            assertTrue("an off-screen box is checked again on scroll", js.contains("nListen.call(window,'scroll',function(){schedule();},{capture:true,passive:true});"))
+            assertTrue("an off-screen box is checked again on scroll", js.contains("nListen('scroll',function(){schedule();},{capture:true,passive:true});"))
             assertTrue("the note goes only when a box was collapsed", js.contains("if(qCollapsed&&keep.nsfwNoteUrl!==location.href){"))
             assertFalse(js.contains("qGated&&"))
             assertTrue("a 1x1 pixel or hidden poster is not media", js.contains("var qSized=function(e){var r=e.getBoundingClientRect();return r.width>2&&r.height>2;};"))

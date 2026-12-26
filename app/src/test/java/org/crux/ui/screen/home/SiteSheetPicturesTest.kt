@@ -58,7 +58,10 @@ class SiteSheetPicturesTest : ScreenPictureTest() {
         report: PageReport = busyPage,
         url: String = INSTAGRAM_FEED,
         dark: Boolean = false,
-    ) = picture(name, dark) { Sheet(site, report, url) }
+    ) {
+        picture(name, dark) { Sheet(site, report, url) }
+        assertSays(site.label)
+    }
 
     @Composable
     private fun Sheet(
@@ -75,17 +78,20 @@ class SiteSheetPicturesTest : ScreenPictureTest() {
     @Test
     fun instagram() {
         sheet("sheet-instagram")
+        assertSays(R.string.site_sheet_hides_three, "Ads", "the Reels tab", "suggestions")
     }
 
     @Test
     fun instagramDark() {
         sheet("sheet-instagram-dark", dark = true)
+        assertSays(R.string.site_sheet_counts_title)
     }
 
     @Test
     @Config(qualifiers = PICTURE_SMALL_PHONE)
     fun instagramOnASmallPhone() {
         sheet("sheet-instagram-small")
+        assertSays(R.string.site_sheet_hides_three, "Ads", "the Reels tab", "suggestions")
     }
 
     @Test
@@ -93,6 +99,7 @@ class SiteSheetPicturesTest : ScreenPictureTest() {
     fun instagramOnASmallPhoneWithLargeText() {
         RuntimeEnvironment.setFontScale(2f)
         sheet("sheet-instagram-small-large-text")
+        assertSays(R.string.site_sheet_hides_three, "Ads", "the Reels tab", "suggestions")
     }
 
     @Test
@@ -100,6 +107,7 @@ class SiteSheetPicturesTest : ScreenPictureTest() {
     fun theWholeInstagramSheet() {
         SiteRuleHealth.reportPaused(SiteTweak.InstagramReels)
         whole("sheet-instagram-whole")
+        assertSays(R.string.site_sheet_paused)
         tap(R.string.site_sheet_explain)
         tap(context.getString(R.string.site_sheet_switches_all, SiteTweak.forSite(LiveWebSite.Instagram).size + 1))
         rule.savePicture("sheet-instagram-whole-explained")
@@ -127,12 +135,14 @@ class SiteSheetPicturesTest : ScreenPictureTest() {
     fun everySwitchPaused() {
         SiteRuleHealth.reportPaused(SiteTweak.MastodonTrending)
         sheet("sheet-mastodon-paused", site = LiveWebSite.Mastodon, report = PageReport(), url = "https://mastodon.social/home")
+        assertSays(R.string.site_sheet_hides_paused)
     }
 
     @Test
     fun everySwitchOff() {
         change(LiveWebSite.X) { it.copy(tweaks = emptySet()) }
         sheet("sheet-x-switches-off", site = LiveWebSite.X, report = PageReport(), url = X_POST)
+        assertSays(R.string.site_sheet_hides_nothing)
     }
 
     /** The first page as high as it gets, without the sheet's own half height. */
@@ -141,7 +151,17 @@ class SiteSheetPicturesTest : ScreenPictureTest() {
         site: LiveWebSite = LiveWebSite.Instagram,
         report: PageReport = busyPage,
         dark: Boolean = false,
-    ) = picture(name, dark) {
+    ) {
+        picture(name, dark) { WholePage(site, report) }
+        assertSays(R.string.site_sheet_report)
+        assertSays(R.string.site_sheet_all_sites)
+    }
+
+    @Composable
+    private fun WholePage(
+        site: LiveWebSite,
+        report: PageReport,
+    ) {
         val settings = LiveWebPrivacyStore.get(context).settings.collectAsState()
         val state = siteSheetState(site, settings.value.site(site), report, nowMs = 0L, paused = SiteRuleHealth.paused.value[site].orEmpty())
         Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) {
@@ -158,36 +178,42 @@ class SiteSheetPicturesTest : ScreenPictureTest() {
     @Test
     fun nothingHiddenYet() {
         sheet("sheet-x-nothing-yet", site = LiveWebSite.X, report = PageReport(), url = X_POST)
+        assertSays(R.string.site_sheet_counts_none)
     }
 
     @Test
     fun turnedOff() {
         change(LiveWebSite.Instagram) { it.withHiding(false) }
         sheet("sheet-instagram-off", report = PageReport())
+        assertSays(R.string.site_sheet_off, "Instagram")
     }
 
     @Test
     fun afterANoticeAboutTheAccount() {
         noteInstagramPage(context, "https://www.instagram.com/accounts/scraping_warning/", signedIn = true)
         sheet("sheet-instagram-stepped-back", report = PageReport())
+        assertSays(R.string.site_sheet_kept_stepped_back)
     }
 
     @Test
     fun shownForNow() {
         ShowForNow.start(LiveWebSite.X, SystemClock.elapsedRealtime(), minutes = 7)
         sheet("sheet-x-shown-for-now", site = LiveWebSite.X, report = PageReport(), url = X_POST)
+        assertSays("7 more minutes")
     }
 
     @Test
     fun onlyReelsShown() {
         ShowForNow.start(LiveWebSite.Instagram, SystemClock.elapsedRealtime(), setOf(SiteTweak.InstagramReels), minutes = 8)
         sheet("sheet-instagram-reels-shown", dark = true)
+        assertSays("Reels are shown for 8 more minutes.")
     }
 
     @Test
     fun afterAChange() {
         sheet("sheet-instagram-before-change")
         LiveWebPrivacyStore.get(context).update { it.updateSite(LiveWebSite.Instagram) { settings -> settings.withHiding(false) } }
+        assertSays(R.string.site_sheet_off, "Instagram")
         rule.savePicture("sheet-instagram-after-change")
     }
 
@@ -195,6 +221,7 @@ class SiteSheetPicturesTest : ScreenPictureTest() {
     fun theReport() {
         sheet("sheet-instagram-before-report")
         tap(R.string.site_sheet_report)
+        assertSays(R.string.site_report_public)
         rule.savePicture("sheet-report-instagram")
         tap(R.string.site_report_copy)
         rule.savePicture("sheet-report-instagram-copied")
@@ -206,6 +233,7 @@ class SiteSheetPicturesTest : ScreenPictureTest() {
         RuntimeEnvironment.setFontScale(2f)
         sheet("sheet-instagram-large-text-before-report")
         tap(R.string.site_sheet_report)
+        assertSays(R.string.site_report_public)
         rule.savePicture("sheet-report-large-text")
         rule.onNodeWithText(context.getString(R.string.site_report_share)).performScrollTo()
         rule.savePicture("sheet-report-large-text-end")
@@ -215,6 +243,7 @@ class SiteSheetPicturesTest : ScreenPictureTest() {
     fun theReportInTheDark() {
         sheet("sheet-x-before-report", site = LiveWebSite.X, url = X_POST, dark = true)
         tap(R.string.site_sheet_report)
+        assertSays(R.string.site_report_public)
         rule.savePicture("sheet-report-x-dark")
     }
 
@@ -222,6 +251,7 @@ class SiteSheetPicturesTest : ScreenPictureTest() {
     @Config(qualifiers = "w840dp-h500dp-xhdpi")
     fun lyingDown() {
         sheet("sheet-instagram-landscape")
+        assertSays(R.string.site_sheet_hides_three, "Ads", "the Reels tab", "suggestions")
     }
 
     private fun tap(text: Int) = tap(context.getString(text))

@@ -54,6 +54,8 @@ private const val FADE_OUT_MS = 200
  * @param fromLink the page was opened for a link, a notification or a saved post: that page opens
  *   without a question, and the pause waits for the feed the person goes on to.
  * @param busy a full-screen video or a sheet is up, so a new stop waits.
+ * @param takesBack false where other sites stand beside this one: Back is then not meant for this
+ *   page's stop, which has its own buttons.
  * @param contentPadding what bars and the dock cover.
  * @param onShowSuggestions shows suggested posts from here on, until the page is loaded again; null where the site has no such choice.
  * @param onOpenMessages opens the site's messages, which no rule holds up; null where there are none.
@@ -71,6 +73,7 @@ internal fun BoxScope.CalmGate(
     onChangeRules: () -> Unit,
     fromLink: Boolean = false,
     busy: Boolean = false,
+    takesBack: Boolean = true,
     contentPadding: PaddingValues = PaddingValues(0.dp),
     onShowSuggestions: (() -> Unit)? = null,
     onOpenMessages: (() -> Unit)? = null,
@@ -81,24 +84,28 @@ internal fun BoxScope.CalmGate(
     val isActive = visible && lifecycleState.isAtLeast(Lifecycle.State.RESUMED)
     val pageKind = sitePageKind(site, url)
     val touch = rememberTouchState(site)
+    val isFromMessages = isPageFromMessages(site, url, pageKind)
     val scene =
         CalmScene(
             site = site,
             // Signed out, these sites show little more than their sign-in page, and no rule applies.
             kind = if (signedIn || !site.isSignedInAccount) pageKind else PageKind.Other,
-            fromLink = fromLink && isLinkedPage(site, url, pageKind, touch.hasTouched),
+            fromLink = isFromMessages || (fromLink && isLinkedPage(site, url, pageKind, touch.hasTouched)),
             caughtUp = report.caughtUp,
             waiting = busy || isStoryPage(url),
             touching = touch.isRecent,
             typing = isTypingHere(visible),
         )
-    CountPosts(session, scene, isActive, report.postsSeen)
-    KeepLooking(session, scene, isActive)
-
     val stop = stopToDraw(session, scene, isActive)
+    CountPosts(session, scene, isActive, isCovered = stop?.coversPage == true, postsSeen = report.postsSeen)
+    KeepLooking(session, scene, isActive)
     ReportHold(holdFor(stop), onHold)
     val upSinceMs = remember(stop?.let { it::class }) { SystemClock.uptimeMillis() }
     val isSettled = { SystemClock.uptimeMillis() - upSinceMs >= TAP_GUARD_MS }
+    val goOn = {
+        session.look(scene)
+        session.goOn(site)
+    }
     val actions =
         CalmActions(
             onStop = {
@@ -107,17 +114,18 @@ internal fun BoxScope.CalmGate(
                 onLeave()
             },
             onGoOn = {
-                session.look(scene)
-                session.goOn(site)
+                goOn()
                 if (stop is CalmStop.CaughtUp) onShowSuggestions?.invoke()
             },
             onChangeRules = onChangeRules,
             // Messages are offered where the way in is closed, not over the feed itself.
             onOpenMessages = onOpenMessages.takeIf { stop?.coversPage == true },
+            // Without suggestions to show, the way on is this already; without a post there is nothing to go back to.
+            onBackToPosts = goOn.takeIf { stop is CalmStop.CaughtUp && onShowSuggestions != null && report.postsSeen > 0 },
         )
 
     Box(Modifier.matchParentSize().watchTouches { touch.onTouch(isDown = it, isOnPage = pageKind != PageKind.SignIn) })
-    BackLeaves(stop.takeIf { isActive }, isSettled, onLeave, actions.onStop)
+    BackLeaves(stop.takeIf { isActive && takesBack }, isSettled, onLeave, actions.onStop)
     AnimatedContent(
         targetState = stop,
         // Only another kind of stop is a new picture; a number that changes in it is not.
@@ -141,7 +149,7 @@ internal fun BoxScope.CalmGate(
                 site = site,
                 isActive = isActive && isCurrent,
                 words = rememberCalmWords(session, shown, site, isActive, hasSuggestions),
-                actions = actions.guarded(stopAtOnce = shown is CalmStop.Pause) { isAtOnce -> isCurrent && (isAtOnce || isSettled()) },
+                actions = keptOnTheWayOut(actions, isCurrent).guarded(stopAtOnce = shown is CalmStop.Pause) { isAtOnce -> isCurrent && (isAtOnce || isSettled()) },
                 contentPadding = contentPadding,
             )
         }
@@ -175,6 +183,7 @@ private fun CalmActions.guarded(
         onGoOn = { if (mayPress(false)) onGoOn() },
         onChangeRules = onChangeRules?.let { change -> { if (mayPress(false)) change() } },
         onOpenMessages = onOpenMessages?.let { open -> { if (mayPress(false)) open() } },
+        onBackToPosts = onBackToPosts?.let { back -> { if (mayPress(false)) back() } },
     )
 
 /** Tells the page's owner how still it has to be, and lets go of the page with the gate. */

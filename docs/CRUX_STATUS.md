@@ -14,14 +14,14 @@
 
 ## Not released yet (21–25 Dec)
 Two branches, one on top of the other: `ux/fix-first` (pull request 43: the 16 fixes from the UX audit) and `feat/blocker-and-calm`, which holds everything below. Nothing here has run on a phone yet.
-- **Calm by default** (`docs/CALM_RULES.md`): a pause before a feed, a check after 15 minutes, an end after 30 posts or when you are up to date, video on tap on every site; a daily limit and quiet nights on request. Instagram's suggested posts, LinkedIn's suggested posts and X's For you tab are hidden, and Instagram and X open on Following. People who update get these defaults once and are told what changed.
+- **Calm by default** (`docs/CALM_RULES.md`): a pause before a feed, a check after 15 minutes, an end after 30 posts, on Instagram also where only suggested posts are left, video on tap on every site; a daily limit and quiet nights on request. Instagram's suggested posts, LinkedIn's suggested posts and X's For you tab are hidden, and Instagram and X open on Following. People who update get these defaults once and are told what changed.
 - **Short video:** an opened Reel, or a video in X's full-screen viewer, stays on its own. The page for endless Reels opens Home instead, with "Show for 10 minutes".
 - **X's new web client:** Crux's page rules, the leak check, saving a post and Smart Reply work on it as well as on the old one. Posts X marks "Paid partnership" are hidden.
 - **Crux's own browser:** links that leave a site open in it by default. It runs Brave's engine (`adblock-rust`, built from source, see `docs/ADBLOCK_ENGINE.md`) with the full public lists, keeps nothing when it closes, and never touches the five signed-in sites.
 - **What was hidden, one tap away:** a shield in the dock with the number of ads removed on this page, the site's switches behind it, "Show everything for 10 minutes", and "I still see an ad", which prepares a report without a name or an address.
 - **Settings:** "Ads and distractions" and "Calm" come first, every site switch can be found by search, and the long texts are gone.
 - **More lists:** AdGuard's lists for the five sites through the mirror, and Brave's rules for cleaning links.
-- **Feeds:** posts a publisher marks as sponsored are left out.
+- **Feeds:** posts a publisher clearly marks as sponsored are left out. Where the mark could just as well be the subject of an article, the post stays.
 - **One screen per site:** Instagram and LinkedIn no longer have screens of their own; all five sites share one, with the same rules as the home tabs.
 
 ## In v2.4.0 (17–20 Dec)
@@ -41,7 +41,7 @@ Android only. **Five sites in live web tabs**, each with its own browser profile
 - **Hide rules:** built-in CSS and label rules per site and tweak, such as promoted posts, Who to follow, Reels and app nags. A hide rule that starts matching the whole feed switches itself off (since 2.1.0).
 - **uBlock Origin scriptlets and public lists** (since 2.2.0): uBlock Origin filters (two lists), EasyList and Brave's list, with the uBO scriptlets pinned to commit `107ff911`. On X they remove ads from X's own data before X draws them. These run with "Get site fixes" on, the default.
 - **Instagram and LinkedIn are hide-only, except Instagram's ad-data switches.** No list scriptlets and no request blocking there. This is deliberate, after Instagram flagged the account for automation on 29 Oct 2026. The exceptions, chosen by Teja on 20 Dec 2026, both on by default and each switchable off remotely: "Remove story and Reels ads from Instagram's data" runs `json-prune, data.xdt_injected_story_units.ad_media_items data.xdt_injected_reels_units.ad_media_items` (uBlock Origin's story rule, as Brave runs it, and the narrow form of AdGuard's Reels rule); "Remove feed ads from Instagram's data" is Crux's own json-edit, read only at the two places the feed sits (a later answer's `data` and the first batch in the page's own HTML), that drops feed posts whose `node.ad` is not null, only from a batch that keeps a post with `"ad": null`, and leaves what the page reads at once whole when more than five posts are marked. Both edit only what the page reads with `JSON.parse`. LinkedIn has no data rule: its feed comes as React Server Components and server-rendered HTML, which none of uBlock Origin's, AdGuard's, Brave's or EasyList's lists edit (checked Dec 2026); it gets AdGuard's language-independent "sponsored" tracking-scope hiding instead. Reddit's ads come as their own HTML elements, so hiding catches them; we found no data rule for it in those lists (Dec 2026).
-- **Protection levels:** Standard hides things and never blocks a request. Strict also blocks trackers and is the default for Reddit.
+- **Protection levels:** Standard hides things and never blocks a request. Strict also blocks trackers and is the default for Reddit and Mastodon.
 - **Site fixes file and list mirror:** a declarative overlay that cannot carry code, plus a copy of the four lists' lines rebuilt several times a day (GitHub runs the half-hourly schedule every 3 to 6 hours in practice) for the five sites. Both are checked at start, on return to the app and after a reported problem, at most every two hours; new rules apply at the next app start. The full lists become a weekly Wi-Fi backstop while the mirror is current. It can add or remove selectors and labels, switch a tweak off remotely, add list rules and list forwarding domains. See `docs/SITE_RULES.md`.
 
 ### Links
@@ -50,7 +50,7 @@ Android only. **Five sites in live web tabs**, each with its own browser profile
 - **Ad addresses** (since 2.3.0): when you tap a bare domain that redirects to another company's page as an ad address, Crux opens the real page directly. Known ones are also labelled in the feed.
 
 ## Testing and release gate
-- `./gradlew :app:testDebugUnitTest` (1,386 tests on main on 20 Dec, 2,553 on `feat/blocker-and-calm` on 25 Dec) and `./gradlew :app:assembleRelease`.
+- `./gradlew :app:testDebugUnitTest` (1,386 tests on main on 20 Dec, 2,723 on `feat/blocker-and-calm` on 25 Dec) and `./gradlew :app:assembleRelease`.
 - The unit tests also draw the main screens to `app/build/screens/`, and write what each site's page gets to `app/build/page-scripts/`, so both can be looked at without a phone.
 - Before tagging, regenerate the compat fixture: `python3 -I tools/site-rules-compat/extract.py <earlier tags…> HEAD` (see `docs/RELEASE_AND_PACKAGING.md`).
 - Before tagging: an independent review, CI green on the release commit, and a check of the APK's version, signer and that it is not debuggable.

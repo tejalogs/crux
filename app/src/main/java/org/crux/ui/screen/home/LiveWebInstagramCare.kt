@@ -80,9 +80,16 @@ internal class InstagramCareStore internal constructor(
     /** "Turn back on now". */
     fun endNow() = save(null)
 
-    /** Ends it when the time is over. Call when the tab is opened or left, never while someone reads. */
+    /**
+     * Ends it when the time is over, and keeps no record of it, also when it ran out while the app was
+     * closed. Call when the tab is opened or left, never while someone reads.
+     */
     fun endIfDue(): Boolean {
-        val running = mutable.value ?: return false
+        val running = mutable.value
+        if (running == null) {
+            if (prefs.contains(KEY_NOTICE)) save(null)
+            return false
+        }
         if (nowMs() < running.untilMs) return false
         save(null)
         return true

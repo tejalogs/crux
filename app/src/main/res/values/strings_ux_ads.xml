@@ -34,9 +34,9 @@
 
     <!-- The end of a site\'s card -->
     <string name="ads_site_more">More</string>
-    <string name="ads_report_text">Opens a report on GitHub, with your app version and this site\'s switches filled in. You read it and send it yourself.</string>
+    <string name="ads_report_text">Shows you a report with your app version and this site\'s switches. You read it first, and send it yourself.</string>
     <string name="ads_site_privacy">%1$s\'s own privacy settings</string>
-    <string name="ads_site_privacy_text">Your data, ads and AI training, in your account there.</string>
+    <string name="ads_site_privacy_text">The Privacy Checkup lists them for each site. Each one opens in your account there.</string>
 
     <!-- Below the sites -->
     <string name="ads_feeds">Feeds</string>
@@ -44,7 +44,7 @@
     <string name="ads_rules_get_text">Keeps the rules for the five sites and the block lists of Crux\'s browser up to date.</string>
     <string name="ads_rules_how">How this works</string>
     <string name="ads_rules_how_what">Sites change often, and ads come back when they do. So Crux downloads newer rules: its own fixes from GitHub, and public block lists, such as the ones from uBlock Origin, EasyList and Brave.</string>
-    <string name="ads_rules_how_size">Every few hours Crux looks for one small file. The full lists are a few MB and come much less often. For the five sites the large ones wait for Wi-Fi. For Crux\'s browser they also come on mobile data, but not by themselves while Data Saver is on.</string>
+    <string name="ads_rules_how_size">At most every two hours Crux looks for two small files. The full lists are a few MB and come much less often. For the five sites the large ones wait for Wi-Fi, except right after you turn this on. For Crux\'s browser they also come on mobile data, but not by themselves while Data Saver is on.</string>
     <string name="ads_rules_how_sites">On X, Reddit and mastodon.social a list can also run uBlock Origin\'s own small scripts. On Instagram and LinkedIn lists only hide things.</string>
     <string name="ads_rules_how_who">The servers that hold the files see your IP address, as with every download. They learn nothing about what you read.</string>
     <string name="ads_rules_how_off">When this is off, the five sites use the rules Crux came with, and the lists of Crux\'s browser are no longer updated by themselves.</string>

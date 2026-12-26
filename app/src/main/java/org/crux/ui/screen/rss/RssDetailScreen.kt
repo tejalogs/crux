@@ -140,6 +140,7 @@ import org.crux.ui.render.parseHtml
 import org.crux.ui.route.DeeplinkRoute
 import org.crux.ui.route.Route
 import org.crux.ui.route.toUri
+import org.crux.ui.screen.browser.linkToShare
 import org.crux.ui.screen.home.ExtractedSocialPost
 import org.crux.ui.screen.home.SaveToBookmarkFolderSheet
 import org.crux.ui.screen.home.openInSystemBrowser
@@ -468,7 +469,7 @@ internal fun RssDetailScreen(
                                             putExtra(Intent.EXTRA_TITLE, it)
                                             putExtra(Intent.EXTRA_SUBJECT, it)
                                         }
-                                        putExtra(Intent.EXTRA_TEXT, url)
+                                        putExtra(Intent.EXTRA_TEXT, linkToShare(context, url))
                                         type = "text/plain"
                                     }
                                 context.startActivity(Intent.createChooser(sendIntent, title))

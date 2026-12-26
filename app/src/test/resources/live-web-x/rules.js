@@ -213,6 +213,20 @@ module.exports = ({ test, check, open, totals, app, rows, post, person, whoToFol
     gone(page, 'a[href$="/analytics"]', 'views');
   });
 
+  test('"For you" stays hidden behind a photo in the older client, and shows on Explore', () => {
+    const bar = (second) => `<div role="tablist"><div role="presentation" h="40"><a role="tab" id="fy" aria-selected="false">For you</a></div><div role="presentation"><a role="tab" aria-selected="true">${second}</a></div></div>`;
+    const page = open('XHideForYou', oldApp(cell(oldPost())) + bar('Following'));
+    gone(page, '#fy', 'the tab on Home');
+    page.go('https://x.com/ann/status/1001/photo/1');
+    page.change(() => { page.$('main').appendChild(page.document.createElement('div')); });
+    page.wait(4000);
+    gone(page, '#fy', 'the tab behind the photo');
+    page.go('https://x.com/explore');
+    page.change(() => { page.all('[role="tab"]')[1].textContent = 'Trending'; });
+    page.wait(4000);
+    stays(page, '#fy', 'the tab of that name on Explore');
+  });
+
   // ---- posts with something in them ----
   test('posts with a video go, also as a picture or inside a quote; the others stay', () => {
     for (const has of [true, false]) {
@@ -236,6 +250,34 @@ module.exports = ({ test, check, open, totals, app, rows, post, person, whoToFol
     check(shows(post({ by: 'ann', id: '40', quote: quoted({ label: 'Paid partnership' }) })), 'only the quoted post has the label');
     check(shows(paid('Paid partnership'), { app: { me: 'Ann' } }), 'the person\'s own post');
     check(shows(post({ by: 'ann', id: '40', extra: `<div>${icon('promoted-square-fill')}Paid partnership</div>` })), 'words and icon alone');
+  });
+  const POLICY = 'https://help.x.com/rules-and-policies/paid-partnerships-policy';
+  const typed = (href) => `<a class="x-link" target="_blank" rel="noopener noreferrer nofollow" title="${href}" href="${href}">${href.slice(8, 30)}</a>`;
+  test('a post that only links to X\'s page about paid partnerships stays, in both clients', () => {
+    const posts = [
+      post({ by: 'news', id: '41', text: `The rules changed: ${typed(POLICY)}` }),
+      post({ by: 'press', id: '42', text: 'Read this', extra: `<div id="_r_42-attachments"><a target="_blank" href="${POLICY}">help.x.com</a></div>` }),
+      post({ by: 'plain', id: '43', text: `The rules changed: ${typed(POLICY)}` }).replace(' id="_r_43-text"', ''),
+    ];
+    for (const path of ['/home', '/news', '/i/lists/77']) {
+      const page = open('XPaidPartnerships', app(rows(...feed(2), ...posts, paid('Paid partnership'))), { url: `https://x.com${path}` });
+      ['news/status/41', 'press/status/42', 'plain/status/43'].forEach((p) => stays(page, `[data-href="/${p}"]`, `${p} on ${path}`));
+      gone(page, '[data-href="/ann/status/40"]', 'a post with the label');
+      check.is(1, totals(page)[0], 'counted');
+    }
+    const old = open('XPaidPartnerships', oldApp(cell(oldPost({ by: 'news', id: '41', text: `Rules: ${typed(POLICY)}` })) + cell(oldPost({ by: 'press', id: '42', quote: `<div data-testid="card.wrapper"><a href="${POLICY}">help.x.com</a></div>` }))));
+    ['news/status/41', 'press/status/42'].forEach((p) => stays(old, `a[href$="/${p}"]`, `${p} in the older client`));
+  });
+  test('no paid partnership goes while it is not known who is signed in', () => {
+    const back = '<button aria-label="Back"></button>', labelled = [post({ by: 'zoe', id: '40', label: 'Paid partnership' }), post({ by: 'infl', id: '41', label: 'Paid partnership' })];
+    const page = open('XPaidPartnerships', app(rows(...labelled, ...feed(2))).replace(/<button aria-label="Account menu">.*?<\/button>/, back), { url: 'https://x.com/zoe' });
+    stays(page, '[data-href="/zoe/status/40"]', 'the person\'s own');
+    stays(page, '[data-href="/infl/status/41"]', 'somebody\'s');
+    const old = (top) => open('XPaidPartnerships', oldApp(cell(oldPost({ by: 'zoe', id: '9', label: 'Paid partnership' })) + cell(oldPost({ by: 'infl', id: '8', label: 'Paid partnership' }))).replace(/<a data-testid="AppTabBar_Profile_Link".*?<\/a>/, top));
+    stays(old(''), 'a[href$="/zoe/status/9"]', 'the person\'s own in the older client');
+    const known = old('<button data-testid="DashButton_ProfileIcon_Link"><div data-testid="UserAvatar-Container-zoe"></div></button>');
+    stays(known, 'a[href$="/zoe/status/9"]', 'the person\'s own, told by their picture');
+    gone(known, 'a[href$="/infl/status/8"]', 'somebody\'s, once it is known');
   });
   test('a paid partnership goes from the older client too, by the same link', () => {
     const page = open('XPaidPartnerships', oldApp(cell(oldPost({ by: 'bob', id: '7' })) + cell(oldPost({ by: 'ann', id: '8', label: 'Paid partnership' })) + cell(oldPost({ by: 'zoe', id: '9', label: 'Paid partnership' }))));
@@ -271,6 +313,39 @@ module.exports = ({ test, check, open, totals, app, rows, post, person, whoToFol
     stays(web, '[data-href="/ann/status/201"]', 'the author\'s reply at an address without a name');
     gone(web, '[data-href="/spam/status/202"]', 'a stranger\'s there');
     stays(open('XPromoReplies', app(rows(post({ by: 'spam', id: '201', text: 'link in bio' })))), '[data-href="/spam/status/201"]', 'a post on Home');
+  });
+
+  test('a promo reply stays while somebody is signed in and it is not known who', () => {
+    const list = [post({ by: 'ann', id: '100', opened: true }), post({ by: 'zoe', id: '201', text: 'link in bio' })];
+    const shows = (cookie) => open('XPromoReplies', app(rows(...list), { bar: '' }).replace(/<button aria-label="Account menu">.*?<\/button>/, ''), { url: 'https://x.com/ann/status/100', cookie }).sees('[data-href="/zoe/status/201"]');
+    check(shows('lang=en; twid=u%3D42'), 'it may be the person\'s own');
+    check(!shows('lang=en'), 'nobody is signed in, so it is a stranger\'s');
+    const cells = cell(oldPost({ by: 'ann', id: '100', opened: true })) + cell(oldPost({ by: 'zoe', id: '201', text: 'link in bio' }));
+    const old = (cookie) => open('XPromoReplies', oldApp(cells).replace(/<a data-testid="AppTabBar_Profile_Link".*?<\/a>/, ''), { url: 'https://x.com/ann/status/100', cookie }).sees('a[href$="/zoe/status/201"]');
+    check(old('lang=en; twid=u%3D42'), 'the same in the older client');
+    check(!old('lang=en'), 'and there with nobody signed in');
+  });
+
+  // ---- what people link to ----
+  const LINKS = ['https://x.com/i/grok/share/abc', '/i/grok/share/abc', 'https://x.com/i/grok', 'https://play.google.com/store/apps/details?id=a.b', 'https://apps.apple.com/app/x/id1', 'https://x.com/i/premium_sign_up'];
+  test('a link to Grok, Premium or an app store stays in a post and in a message, in both clients', () => {
+    const says = LINKS.map((h, i) => [h, `<div dir="auto">Look: ${typed(h).replace('<a ', `<a id="l${i}" `)} there</div>`]);
+    const whole = (page, what) => says.forEach(([h], i) => stays(page, `#l${i}`, `${h} ${what}`));
+    const chat = says.map(([, t]) => `<div role="row"><div class="bubble">${t}</div></div>`).join('');
+    const layer = (inner) => `<div style="position:fixed">${inner}</div>`;
+    whole(open('all', app(rows(...says.map(([, t], i) => post({ by: `p${i}`, id: String(i + 1), text: t })), ...feed(2, 50)))), 'in a post');
+    whole(open('all', app('', { bar: '' }) + layer(`<div data-immersive-viewer="">${says.map(([, t]) => t).join('')}</div>`), { url: 'https://x.com/ann/status/1/mediaviewer' }), 'under a video');
+    for (const path of ['/i/chat/1-2', '/messages/1-2'])
+      for (const wrap of [(x) => x, layer]) whole(open('all', `<div data-app-frame=""><main>${wrap(chat)}</main></div>`, { url: `https://x.com${path}` }), `in a message on ${path}`);
+    const cells = (list) => `<div role="dialog" id="layers">${list}</div>`;
+    whole(open('all', oldApp(says.map(([, t], i) => cell(oldPost({ by: `p${i}`, id: String(i + 1), text: t }))).join(''))), 'in a post of the older client');
+    whole(open('all', cells(says.map(([, t], i) => oldPost({ by: `p${i}`, id: String(i + 1), text: t.replace('dir="auto"', 'data-testid="card.wrapper"') })).join('')), { url: 'https://x.com/p1/status/1/photo/1' }), 'under a photo of the older client');
+    whole(open('all', cells(chat.replace(/<div role="row">/g, '<div data-testid="messageEntry">')), { url: 'https://x.com/messages/1-2' }), 'in a message of the older client');
+  });
+  test('X\'s own links to Grok go, in its bars and menus', () => {
+    const page = open('XPremiumGrok', app(rows(...feed(2)), { top: '<a id="grok" href="/i/grok">Grok</a>', bar: '<nav><a id="more" href="/i/grok?tab=1">Grok</a></nav>' }));
+    gone(page, '#grok', 'the one in the bar');
+    gone(page, '#more', 'the one in the menu');
   });
 
   // ---- pages that must stay whole ----

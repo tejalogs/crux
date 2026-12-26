@@ -38,11 +38,11 @@ internal val X_NEXT_VIDEO_POST: String = "$X_NEXT_POST_BOX:has($X_NEXT_VIDEO)"
 internal val X_NEXT_FOLLOW_JS: String =
     """
     var xFollowRow=function(r){
-      if(xBoxes(r).length||xIsForm(r)||/^\/(i\/(connect_people|chat|messages)|messages)/.test(xPath()))return false;
+      if(xBoxes(r).length||xIsForm(r)||/^\/(i\/(connect_people|chat|messages)|messages)/.test(location.pathname||''))return false;
       if(/^who-to-(follow|subscribe)/.test(r.getAttribute('data-key')||''))return true;
       if(!xHolds(r,'.x-avatar,img[alt^="@"]'))return false;
       if(xHolds(r,'a[href^="/i/connect_people"]'))return true;
-      return xOnFeed()&&/^(who to follow|relevant people|creators for you)$/i.test(xHead(r));
+      return xOnFeed(r)&&/^(who to follow|relevant people|creators for you)$/i.test(xHead(r));
     };
     """.trimIndent()
 
@@ -50,7 +50,7 @@ internal val X_NEXT_FOLLOW_JS: String =
 internal val X_NEXT_TREND_JS: String =
     """
     var xTrendRow=function(r){
-      if(!xOnFeed()||xBoxes(r).length||xIsForm(r))return false;
+      if(!xOnFeed(r)||xBoxes(r).length||xIsForm(r))return false;
       return xHolds(r,'[data-navigation-stop][data-href^="/i/trending/"],[data-navigation-stop][data-href^="/search?"],a[href^="/i/trends"]');
     };
     """.trimIndent()
@@ -60,7 +60,7 @@ internal val X_NEXT_UPSELL_JS: String =
     """
     var xUpsellRow=function(r){
       if(xBoxes(r).length||xIsForm(r)||xIsPersonal())return false;
-      if(!xHolds(r,'a[href*="/i/premium"],a[href*="premium_sign_up"],a[href*="/i/verified"],a[href*="/verified-orgs-signup"],a[href^="/i/grok"]'))return false;
+      if(!xHolds(r,'a[href*="/i/premium"],a[href*="premium_sign_up"],a[href*="/i/verified"],a[href*="/verified-orgs-signup"],$X_GROK_LINK'))return false;
       return !accountNotice.test(xText(r));
     };
     """.trimIndent()
@@ -94,7 +94,8 @@ internal const val X_NEXT_VIDEOS_JS: String =
 
 /**
  * Promo replies on a post's own page (see [X_PROMO_REPLY_JS]). Ids grow with time, so only what is
- * newer than the opened post is read, and never its author's replies or one's own.
+ * newer than the opened post is read, and never its author's replies or one's own: while somebody is
+ * signed in and it is not known who, no reply goes.
  */
 internal val X_NEXT_PROMO_JS: String =
     """
@@ -122,8 +123,8 @@ internal val X_NEXT_PROMO_JS: String =
       return $X_PROMO_PITCH_RX.test(name)||/🔞/.test(name);
     };
     var xPromos=function(r){
-      var at=/^\/([A-Za-z0-9_]{1,15}|i\/web)\/status\/([0-9]+)\/?$/.exec(xPath());
-      if(!at)return [];
+      var at=/^\/([A-Za-z0-9_]{1,15}|i\/web)\/status\/([0-9]+)\/?$/.exec(xPath(r));
+      if(!at||(!xMe()&&$X_ACCOUNT_ID_JS))return [];
       return xPosts(r).filter(function(p){
         var w=xIdOf(p),id=at[2];
         if(!w.id||w.id.length<id.length||(w.id.length===id.length&&w.id<=id)||!xPitches(p,w.by))return false;

@@ -5,6 +5,7 @@ import androidx.navigation3.runtime.NavKey
 import kotlinx.collections.immutable.ImmutableMap
 import kotlinx.collections.immutable.toImmutableMap
 import kotlinx.serialization.Serializable
+import java.util.UUID
 import org.crux.common.SerializableImmutableList
 import org.crux.data.model.tab.UiTimelineTabItem
 import org.crux.data.platform.INSTAGRAM_PLATFORM_ID
@@ -130,13 +131,26 @@ internal sealed interface Route : NavKey {
         val url: String? = null,
     ) : Route
 
+    /**
+     * One of the five sites on a screen of its own. [visit] tells two openings of the same link apart,
+     * so that each has a page of its own: see [asNewVisit].
+     */
+    sealed interface SiteScreen : Route {
+        val visit: String?
+
+        fun withVisit(visit: String?): SiteScreen
+    }
+
     /** A Crux platform's real site on its own page (X, Reddit, Mastodon). */
     @Serializable
     data class LiveWeb(
         val site: String,
         val initialUrl: String? = null,
         val forSignIn: Boolean = false,
-    ) : Route
+        override val visit: String? = null,
+    ) : SiteScreen {
+        override fun withVisit(visit: String?) = copy(visit = visit)
+    }
 
     /** Crux: write once, then pick which connected platforms to post it on. */
     @Serializable
@@ -204,13 +218,19 @@ internal sealed interface Route : NavKey {
     data class InstagramWeb(
         val initialUrl: String? = null,
         val forSignIn: Boolean = false,
-    ) : Route
+        override val visit: String? = null,
+    ) : SiteScreen {
+        override fun withVisit(visit: String?) = copy(visit = visit)
+    }
 
     @Serializable
     data class LinkedInWeb(
         val initialUrl: String? = null,
         val forSignIn: Boolean = false,
-    ) : Route
+        override val visit: String? = null,
+    ) : SiteScreen {
+        override fun withVisit(visit: String?) = copy(visit = visit)
+    }
 
     @Serializable
     data object ReadingList : Route
@@ -304,6 +324,18 @@ internal sealed interface Route : NavKey {
             }
     }
 }
+
+/**
+ * This route as it goes on the back stack over [current]. What a screen keeps, its page above all, is
+ * kept under its route, so a link opened a second time from a screen above would find the first
+ * visit, wherever that has moved to. A second tap before the screen is there opens nothing new.
+ */
+internal fun Route.asNewVisit(current: Route?): Route =
+    when {
+        this !is Route.SiteScreen -> this
+        current is Route.SiteScreen && current.withVisit(null) == withVisit(null) -> current
+        else -> withVisit(UUID.randomUUID().toString())
+    }
 
 /** Where "sign in again" leads: Instagram and LinkedIn are live web pages, everything else is the platform list. */
 internal fun reloginRoute(platformId: String): Route =

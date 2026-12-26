@@ -6,7 +6,7 @@
 
 <p align="center">
   <strong>Crux is a free, open-source Android app that runs Instagram, X (Twitter), Reddit, LinkedIn and Mastodon in separate private tabs, with an RSS reader built in.</strong><br>
-  It takes out the ads it recognises, Reels, suggested posts and trends, and it gives a feed an end. No account, no ads of its own, no Crux telemetry.
+  It takes out the ads it recognises, the Reels tab, suggested posts and trends, and it gives a feed an end. No account, no ads of its own, no Crux telemetry.
 </p>
 
 <p align="center">
@@ -44,8 +44,8 @@ Crux puts the social sites you still use and the blogs and news you follow into 
 
 - **Sites:** Instagram, X (Twitter), Reddit, LinkedIn and Mastodon (mastodon.social).
 - **Fewer ads:** uBlock Origin's scriptlets and the public lists of uBlock Origin, EasyList, AdGuard and Brave work on the five sites. A shield in the dock shows what was hidden on the page you are on.
-- **Calm from the start:** Reels and swipe video are off, Instagram and X open on the people you follow, videos wait for a tap, and there is a short pause before a feed and a stopping point inside it.
-- **Links without ads:** links open in Crux's own browser, which runs Brave's open-source blocking engine and forgets everything when you close it.
+- **Calm from the start:** the Reels tab and swiping from video to video are off, Instagram and X open on the people you follow, videos wait for a tap, and there is a short pause before a feed and a stopping point inside it.
+- **Links with ads blocked:** links open in Crux's own browser, which runs Brave's open-source blocking engine and forgets everything when you close it.
 - **Reading:** RSS and Atom feeds, OPML import and export, a paged reader, offline saved articles, a Best reads directory and a Digest ranked on your phone.
 - **Privacy:** a separate WebView profile per site, tracking parameters stripped from links, known tracker hosts blocked in Strict mode, optional app lock and screenshot protection.
 - **Writing help:** optional AI that runs on the phone, with no account and no API key.
@@ -62,7 +62,7 @@ Every switch is per site, and you can turn each one on or off. One more switch p
 | LinkedIn | Promoted posts, suggested and celebration posts, Premium upsells, LinkedIn News, AI assistants, Games and job promos, "use the app" prompts |
 | Mastodon | Trending hashtags and news |
 
-Across all sites videos play only when you tap them, and you can also hide like, repost and reply counts where the page allows it. In your RSS feeds, Crux leaves out posts the publisher itself marks as sponsored.
+Across all sites videos play only when you tap them, and you can also hide like, repost and reply counts where the page allows it. In your RSS feeds, Crux leaves out posts the publisher clearly marks as sponsored. Adverts nobody marked can still appear.
 
 These switches hide things on your screen. On X, "Remove ads from X's data" (on by default) also takes ads out of what X sends to the page before X draws them, with uBlock Origin's scriptlets, as Brave does. On Instagram, "Remove story and Reels ads from Instagram's data" and "Remove feed ads from Instagram's data" (both on by default) also take the ads between stories, between Reels and in the feed out of the data the page reads. On LinkedIn and Reddit Crux only hides the promoted posts it recognises (LinkedIn stays hide-only by Crux's own rule). Set a site to **Strict** and Crux also refuses requests to known tracker and ad hosts; Reddit and Mastodon start in Strict. The site still serves its page and can see that the switches ran.
 
@@ -72,10 +72,10 @@ These rules are on from the first start. Each one can be changed or turned off u
 
 | Rule | What happens |
 |---|---|
-| No Reels, no swipe video | A Reel or video someone sends you opens on its own. The next one does not come. |
-| Feeds from people you follow | Instagram and X open on Following. Suggested posts are hidden. |
+| No Reels tab, no swiping on | Instagram's Reels tab and Reels page are hidden. A Reel or video you open plays on its own, and the next one does not come. Reels by people you follow stay in the feed; one more switch hides them too. |
+| Feeds from people you follow | Instagram and X open on Following, though some accounts still get the usual feed. Suggested posts are hidden. |
 | A pause before a feed | Six seconds, with "Not now" ready from the first moment. |
-| An end to the feed | After 30 posts, or when you are up to date, Crux asks whether to go on. |
+| An end to the feed | After 30 posts, and on Instagram also where only suggested posts are left, Crux asks whether to go on. |
 | A check after 15 minutes | One question, then you decide. |
 | Video on tap | Nothing plays by itself. |
 
@@ -90,8 +90,11 @@ Links you open out of a tab lose tracking parameters such as `utm_*` and `fbclid
 ## What Crux cannot do
 
 - **Signed-in sites still see you.** While you are signed in, a site sees your IP address, your device and everything you do on it. Crux cannot stop a site's own tracking or the ads it counts.
-- **Older WebViews share cookies.** If your phone's WebView does not support profiles, all sites share one cookie store inside Crux. Crux tells you at setup. Updating Android System WebView fixes it.
+- **Older WebViews share cookies.** If your phone's WebView does not support profiles, all sites share one cookie store inside Crux. Crux tells you at setup. Links then open in your phone's browser, not in Crux's own. Updating Android System WebView fixes both.
 - **The tweaks are visible to the site.** They are scripts injected into the page, so the site's own JavaScript can see them.
+- **The video rules are new.** Stopping the swipe from one Reel or X video to the next has been tried on copies of the pages, not on a phone yet.
+- **Some suggestions are found by their English label.** That is so for LinkedIn's suggested posts and "People you may know", and for part of X, such as "Discover more". If you use these sites in another language, they can still show.
+- **Following is not certain.** Some accounts get Instagram's usual feed under it. X's older web page opens on the tab it showed last: tap Following there once.
 - **Mastodon means mastodon.social.** Other Mastodon servers are not supported yet.
 
 Read the details in [docs/PRIVACY.md](docs/PRIVACY.md).
@@ -144,10 +147,10 @@ The website is at **[tejalogs.github.io/crux](https://tejalogs.github.io/crux/)*
 No. Crux shows each site's own mobile web page in a private tab. It is independent and not affiliated with or endorsed by Meta, X Corp., Reddit, LinkedIn or Mastodon.
 
 ### Can Crux hide Reels on Instagram?
-Yes, and it does so from the start. The Reels tab, links to it and suggested Reels are hidden. A Reel a friend sends you still opens, but swiping does not bring up another. You can also hide video and Reel posts from the people you follow, or switch Reels back on, in Instagram's switches.
+Yes, and it does so from the start. The Reels tab, links to it and suggested Reels are hidden. A Reel a friend sends you still opens, but swiping does not bring up another. Reels by people you follow stay in the feed. In Instagram's switches, "Hide video and Reel posts in feed" hides those too, and turning "Hide Reels" off brings the tab back.
 
 ### Does Crux make Instagram or X ad-free?
-Not completely. On X and Instagram, Crux takes the ads it recognises out of the site's data before they are drawn (on by default); on LinkedIn and Reddit it hides promoted posts on screen. Crux itself shows no ads. Signed in, the site still chooses and sends its ads and sees what you do. If one gets through, the shield in the dock has "I still see an ad", which prepares a report without your name or any address in it.
+Not completely. On X and Instagram, Crux takes the ads it recognises out of the site's data before they are drawn (on by default); on LinkedIn and Reddit it hides promoted posts on screen. Crux itself shows no ads. Signed in, the site still chooses and sends its ads and sees what you do. If one gets through, the shield in the dock has "I still see an ad", which shows you a report without your name or any address in it. You read it first and send it yourself.
 
 ### Can I turn the pause and the limits off?
 Yes. Settings > Calm changes each rule on its own, and "Turn all of this off" does it in one step.

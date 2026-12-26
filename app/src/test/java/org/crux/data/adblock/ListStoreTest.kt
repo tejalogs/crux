@@ -87,7 +87,7 @@ class ListStoreTest {
     }
 
     @Test
-    fun `a list is due after three days, and an hour after a failure`() {
+    fun `a list is due after three days, and never within an hour of a failure`() {
         val hour = 60L * 60 * 1000
         val day = 24 * hour
         val now = 100 * day
@@ -97,7 +97,8 @@ class ListStoreTest {
         assertFalse("it just failed", isListDue(0, now - hour / 2, now))
         assertTrue(isListDue(0, now - hour, now))
         assertFalse(isListDue(now - 9 * day, now - hour / 2, now))
-        assertTrue("a stale copy and an old failure", isListDue(now - day, now - 2 * hour, now))
+        assertTrue("a stale copy and an old failure", isListDue(now - 3 * day, now - 2 * hour, now))
+        assertFalse("a failure makes no copy older than it is", isListDue(now - day, now - 2 * hour, now))
         assertFalse("a clock a little behind", isListDue(now + hour, 0, now))
         assertTrue("a clock that was years ahead", isListDue(now + 900 * day, 0, now))
         assertTrue("a failure noted in the future does not hold it back", isListDue(0, now + 900 * day, now))

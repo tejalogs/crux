@@ -5,9 +5,13 @@
     <string name="what_changed_one_video_instagram">A Reel no longer leads to the next one.</string>
     <string name="what_changed_one_video_x">A video on X no longer leads to the next one.</string>
     <string name="what_changed_one_video_both">Reels, and videos on X, no longer lead to the next one.</string>
+    <!-- %1$s is Instagram or Mastodon -->
+    <string name="what_changed_tap_one">Videos on %1$s wait for a tap.</string>
+    <string name="what_changed_tap_both">Videos on Instagram and Mastodon wait for a tap.</string>
     <!-- %1$s is X or Instagram -->
-    <string name="what_changed_following_one">%1$s opens on Following.</string>
-    <string name="what_changed_following_both">Instagram and X open on Following.</string>
+    <string name="what_changed_following_one">%1$s opens on Following. Some accounts still get the usual feed.</string>
+    <string name="what_changed_following_both">Instagram and X open on Following. Some accounts still get the usual feed.</string>
+    <string name="what_changed_for_you">X\'s \"For you\" tab is hidden while another tab is open.</string>
     <string name="what_changed_suggested">Suggested posts Crux recognises are hidden.</string>
     <plurals name="what_changed_pause">
         <item quantity="one">You wait %1$d second before a site\'s feed opens.</item>

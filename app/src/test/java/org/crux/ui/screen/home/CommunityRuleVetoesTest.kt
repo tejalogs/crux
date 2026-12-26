@@ -81,6 +81,98 @@ class CommunityRuleVetoesTest {
         allowed(LiveWebSite.LinkedIn, ".msg-conversation-listitem__link:has-text(Sponsored)")
     }
 
+    /** The names the sites themselves use, none of which said "message", "login" or "warning". */
+    @Test
+    fun chatPostingNotificationsAndDialogsStayUnderTheSitesOwnNames() {
+        refused(
+            LiveWebSite.X,
+            "[data-testid=\"DMDrawer\"]",
+            "[data-testid=\"DmScrollerContainer\"]",
+            "[data-testid=\"sendDMFromProfile\"]",
+            "[data-testid=\"chat-panel\"]",
+            "a[href=\"/i/chat\"]",
+            "a[href=\"/compose/post\"]",
+            "[data-testid=\"tweetButton\"]",
+            "[data-testid=\"SideNav_NewTweet_Button\"]",
+            "[data-testid=\"FloatingActionButtons_Tweet_Button\"]",
+            "a[href=\"/notifications\"]",
+            "[data-testid=\"notification\"]",
+            "[data-testid=\"confirmationSheetDialog\"]",
+            "[data-testid=\"sheetDialog\"]",
+            "a[href^=\"/i/flow/\"]",
+        )
+        refused(
+            LiveWebSite.Reddit,
+            "reddit-chat",
+            "[href^=\"https://chat.reddit.com\"]",
+            "notification-item",
+            "[slot=\"notifications\"]",
+            "rpl-dialog",
+            "rpl-modal",
+            "faceplate-dialog",
+            "faceplate-alert",
+            ".bottom-sheet",
+            "shreddit-forbidden",
+            "auth-flow-manager",
+            "shreddit-async-loader[bundlename=\"auth_flow\"]",
+            "create-post-entry-point-wrapper",
+        )
+        refused(
+            LiveWebSite.LinkedIn,
+            ".authwall",
+            ".authentication-outlet",
+            ".nt-card",
+            "a[href*=\"/notifications/\"]",
+            ".share-box",
+            ".share-box-feed-entry__wrapper",
+            ".artdeco-modal",
+            ".artdeco-modal-overlay",
+            ".artdeco-global-alert",
+        )
+        refused(LiveWebSite.Mastodon, ".compose-form", ".media-spoiler", ".status__content__spoiler-link", ".notification")
+        refused(
+            LiveWebSite.Instagram,
+            "[aria-label=\"Direct\"]",
+            "[aria-label=\"Notifications\"]",
+            "a[href=\"/accounts/activity/\"]",
+            "svg[aria-label=\"New post\"]:upward(3)",
+        )
+    }
+
+    @Test
+    fun aDialogGoesOnlyWhenTheRuleNamesTheAdvertInIt() {
+        refused(
+            LiveWebSite.X,
+            "div[role=\"dialog\"][aria-label=\"Delete post?\"]",
+            "div:has(> [role=\"dialog\"] .content-box)",
+            "[aria-modal=\"true\"] .title-box:upward(4)",
+            ".ad-banner, [data-testid=\"sheetDialog\"]",
+            "div[role=\"dialog\"]:has-text(Your account)",
+        )
+        allowed(
+            LiveWebSite.X,
+            "div[role=\"dialog\"]:has(a[href^=\"https://apps.apple.com/app\"])",
+            "div[role=\"dialog\"]:has(.promoted-account)",
+            "div[role=\"dialog\"]:has-text(Sponsored)",
+            "button.bg-modal:has(> img[src^=\"https://abs.twimg.com/scan-qr\"])",
+            // Something inside a dialog is not the dialog.
+            "[role=\"dialog\"] .upsell-banner",
+        )
+        allowed(LiveWebSite.X, "a[href=\"/snapchat-offer\"]", "a[aria-label=\"Directions\"]", ".adm-banner", "[data-author-box=\"1\"]")
+    }
+
+    /** `l.instagram.com/?u=https%3A%2F%2Fplay.google.com...` is a link somebody put in their profile. */
+    @Test
+    fun aLinkToAnAppShopCountsOnlyByHowItBegins() {
+        refused(
+            LiveWebSite.Instagram,
+            ".x1t2pt76 > div.html-div:has(> div[tabindex=\"-1\"] > div.x1iyjqo2 div.xjbqb8w > a[href*=\"play.google.com\"])",
+            "div:has(> a[href*=\"apps.apple.com\"])",
+        )
+        allowed(LiveWebSite.Instagram, "div:has(> a[href^=\"https://play.google.com/\"])")
+        allowed(LiveWebSite.X, "a[href^=\"https://m.x.com/\"][href*=\"?launch_app_store=true\"]")
+    }
+
     @Test
     fun thePageAndItsMainColumnStay() {
         refused(
@@ -147,8 +239,13 @@ class CommunityRuleVetoesTest {
             "div[class=\"css-1dbjc4n r-l5o3uw r-97e31f\"]",
             "div[class^=\"css-\"][class*=\" r-\"]",
             "div:not([data-testid=\"tweet\"]) > div",
+            "div:not(:has(.promo-box))",
+            "div:not(:is(.a-box, :not(.b-box))) > div",
+            "[data-testid]",
         )
         allowed(LiveWebSite.Instagram, "div[style=\"max-height: inherit;\"]:has(span:has-text(Paid partnership with ))")
+        refused(LiveWebSite.LinkedIn, "[data-view-name]")
+        allowed(LiveWebSite.LinkedIn, "div.promo-box:not(:has(.other-box))")
         allowed(LiveWebSite.LinkedIn, "iframe[height=\"250\"][width=\"300\"]", "[data-sponsored-tracking-url]")
         allowed(LiveWebSite.Reddit, ".BannerAd__320x50", "[id^=\"t3\"].promotedlink:upward(.rpBJOHq2PR60pnwJlUyP0 > div)")
         allowed(LiveWebSite.X, ".one-col\\:hidden > .flex > a[href*=\"?launch_app_store=true\"]", "div[role=\"article\"]:has([id\$=\"-promoted\"])")

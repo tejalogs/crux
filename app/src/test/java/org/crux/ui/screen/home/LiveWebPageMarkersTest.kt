@@ -184,7 +184,7 @@ class LiveWebPageMarkersTest {
             val withoutFetchWrapper = js.replace("window.fetch=function(input){", "")
             assertFalse("$site sets no named window property", Regex("window\\[['\"]|window\\.[a-z]+=[^=]").containsMatchIn(withoutFetchWrapper))
             assertEquals("$site reads console.debug only once, at start", 1, Regex("console\\.debug").findAll(js).count())
-            val capture = js.indexOf("var nDebug=console.debug")
+            val capture = js.indexOf("var nDebug=console.debug.bind(console)")
             assertTrue(capture in 0 until js.indexOf("var css="))
             assertFalse("$site posts bridge messages only through the captured console", js.contains("console.debug("))
             assertFalse("$site timers are the captured ones", Regex("(?<![A-Za-z.])setTimeout\\(").containsMatchIn(js))
@@ -258,7 +258,7 @@ class LiveWebPageMarkersTest {
         )
         val x = requireNotNull(buildSiteScript(LiveWebSite.X, SiteWebSettings.defaultsFor(LiveWebSite.X).tweaks))
         assertTrue("the engine only answers within a few seconds of the tap", x.contains("Date.now()-tapAt<6000)d.el=tapPost;"))
-        assertTrue("the engine answers first, on window, in the capture phase", x.contains("nListen.call(window,'${EngineMarks.tapEvent}',function(ev){"))
+        assertTrue("the engine answers first, on window, in the capture phase", x.contains("nListen('${EngineMarks.tapEvent}',function(ev){"))
         assertTrue("no page listener sees the request", x.contains("ev.stopImmediatePropagation();"))
     }
 
@@ -267,7 +267,7 @@ class LiveWebPageMarkersTest {
         val x = allScript(LiveWebSite.X)
         assertTrue(
             "the click handler is wrapped in try",
-            Regex("nListen\\.call\\(window,'click',function\\(ev\\)\\{\\s*try\\{").containsMatchIn(x),
+            Regex("nListen\\('click',function\\(ev\\)\\{\\s*try\\{").containsMatchIn(x),
         )
         assertTrue("support for :has() is checked first", x.contains("CSS.supports('selector(:has(a))')"))
         assertFalse("the click selector has no unconditional :has()", x.contains("t.closest('[data-testid=\"bookmark\"]"))

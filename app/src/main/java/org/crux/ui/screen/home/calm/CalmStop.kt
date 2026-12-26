@@ -31,7 +31,7 @@ internal sealed interface CalmStop {
         val sites: List<LiveWebSite>,
     ) : CalmStop
 
-    /** Every new post by the people someone follows has been seen. */
+    /** Only posts Crux hides are left in the feed. The way on to them, and no limit: it comes with every rule off too. */
     data object CaughtUp : CalmStop
 
     data class FeedEnd(
@@ -51,9 +51,9 @@ internal val CalmStop.coversPage: Boolean
 internal data class CalmScene(
     val site: LiveWebSite,
     val kind: PageKind,
-    /** This very page was opened from a link, so it opens without a question at the door. */
+    /** This very page was opened from a link or a conversation, so it opens without a question at the door. */
     val fromLink: Boolean = false,
-    /** The page says every new post by followed people has been seen. */
+    /** The page says that only posts Crux hides are left. */
     val caughtUp: Boolean = false,
     /** In the middle of a story, or with a full-screen video or a sheet up. A new stop waits for its end. */
     val waiting: Boolean = false,

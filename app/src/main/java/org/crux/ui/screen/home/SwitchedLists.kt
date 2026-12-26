@@ -27,7 +27,7 @@ internal enum class SwitchedList(
             AppBanners -> appPromptSwitch(site).takeUnless { site == LiveWebSite.X && X_POST_PART.containsMatchIn(rule) }
             OtherAnnoyances ->
                 when {
-                    SUGGESTION_WORDS.containsMatchIn(rule) -> suggestionSwitch(site)
+                    SUGGESTION_WORDS.containsMatchIn(rule) || isAboutSuggestions(rule) -> suggestionSwitch(site, rule)
                     ADVERTISE_WORDS.containsMatchIn(rule) -> adSwitch(site)
                     UPSELL_WORDS.containsMatchIn(rule) -> upsellSwitch(site)
                     else -> null
@@ -58,22 +58,39 @@ private val SUGGESTION_WORDS =
 private val ADVERTISE_WORDS = Regex("advertis|sponsor|promoted", RegexOption.IGNORE_CASE)
 private val UPSELL_WORDS = Regex("upsell|premium|newsletter|rail_banner", RegexOption.IGNORE_CASE)
 
+private val WHO_TO_FOLLOW = Regex("who.{1,3}to.{1,3}follow|/connect_people", RegexOption.IGNORE_CASE)
+private val DISCOVER_MORE = Regex("discover.{1,3}more", RegexOption.IGNORE_CASE)
+
 /**
- * The switch a rule about suggestions follows, whichever list it is on, or null when [rule] is about
- * something else or the site has no such switch.
+ * What only ever heads suggestions, also looked for in the text a rule reads. The words above are not:
+ * "recommended" and its translations stand in the lists' long rows of labels for adverts.
  */
-internal fun suggestionSwitchFor(
+private val SUGGESTION_HEADINGS =
+    listOf(WHO_TO_FOLLOW, DISCOVER_MORE, Regex("(?<![a-z])suggested(?![a-z])|people.{1,3}you.{1,3}may.{1,3}know", RegexOption.IGNORE_CASE))
+
+/** True for a rule that hides suggestions, whether it finds them by name or by their heading. */
+internal fun isAboutSuggestions(rule: String): Boolean =
+    SUGGESTION_WORDS.containsMatchIn(withoutTextArguments(rule)) || SUGGESTION_HEADINGS.any { it.containsMatchIn(rule) }
+
+/**
+ * The switch a [rule] about suggestions follows, whichever list it is on, or null when the site has none
+ * for them. X has one for "Who to follow" and one for "Discover more", but none for posts it slips into the feed.
+ */
+internal fun suggestionSwitch(
     site: LiveWebSite,
     rule: String,
-): SiteTweak? = suggestionSwitch(site).takeIf { SUGGESTION_WORDS.containsMatchIn(withoutTextArguments(rule)) }
-
-/** X has a switch for "Who to follow" and one for "Discover more", but none for posts it slips into the feed. */
-private fun suggestionSwitch(site: LiveWebSite): SiteTweak? =
+): SiteTweak? =
     when (site) {
         LiveWebSite.Instagram -> SiteTweak.InstagramSuggested
         LiveWebSite.LinkedIn -> SiteTweak.LinkedInSuggested
         LiveWebSite.Reddit -> SiteTweak.RedditRecommended
-        LiveWebSite.X, LiveWebSite.Mastodon -> null
+        LiveWebSite.X ->
+            when {
+                WHO_TO_FOLLOW.containsMatchIn(rule) -> SiteTweak.XWhoToFollow
+                DISCOVER_MORE.containsMatchIn(rule) -> SiteTweak.XDiscoverMore
+                else -> null
+            }
+        LiveWebSite.Mastodon -> null
     }
 
 private fun appPromptSwitch(site: LiveWebSite): SiteTweak? =

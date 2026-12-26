@@ -7,6 +7,7 @@ import android.os.Looper
 import android.view.Choreographer
 import android.view.View
 import androidx.activity.ComponentActivity
+import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -17,6 +18,8 @@ import androidx.compose.ui.ComposeUiFlags
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.AndroidUiDispatcher
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import java.io.File
@@ -34,6 +37,7 @@ import org.crux.ui.screen.home.calm.CalmSettingsStore
 import org.crux.ui.screen.home.calm.DayLog
 import org.crux.ui.theme.CruxTheme
 import org.junit.After
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.runner.RunWith
 import org.koin.core.context.stopKoin
@@ -80,6 +84,21 @@ abstract class ScreenPictureTest {
         rule.setContent { PictureTheme(dark, appearance, content) }
         return rule.savePicture(name)
     }
+
+    /**
+     * Some window shows [words], as text or for a screen reader. A picture proves only that a screen
+     * can be drawn, and an empty one can be too, so each picture test also names what must be on it.
+     */
+    internal fun assertSays(words: String) {
+        val shown = hasText(words, substring = true) or hasContentDescription(words, substring = true)
+        val found = rule.onAllNodes(shown, useUnmergedTree = true).fetchSemanticsNodes()
+        assertTrue("Nothing on the screen says: $words", found.isNotEmpty())
+    }
+
+    internal fun assertSays(
+        @StringRes text: Int,
+        vararg values: Any,
+    ) = assertSays(rule.activity.getString(text, *values))
 }
 
 /** Stores kept in a static field outlive one test's app; the next test must read its own. */

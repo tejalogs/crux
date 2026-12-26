@@ -122,6 +122,7 @@ internal fun SiteTweak.descriptionRes(): Int? =
         SiteTweak.XPromoReplies -> R.string.web_tweak_x_promo_replies_description
         SiteTweak.RedditUnblurNsfw -> R.string.web_tweak_reddit_unblur_nsfw_description
         SiteTweak.InstagramReels -> R.string.web_tweak_instagram_reels_description
+        SiteTweak.LinkedInSuggested -> R.string.web_tweak_linkedin_suggested_description
         SiteTweak.XPaidPartnerships -> R.string.web_tweak_x_paid_partnerships_description
         SiteTweak.XVideoViewer -> R.string.web_tweak_x_video_viewer_description
         SiteTweak.XOpenOnFollowing -> R.string.web_tweak_x_open_on_following_description

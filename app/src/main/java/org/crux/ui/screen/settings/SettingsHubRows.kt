@@ -96,7 +96,7 @@ internal fun adsHomeText(): String {
     val days by log.days.collectAsState()
     val shown by ShowForNow.state.collectAsState()
     val steppedBack = SITES_IN_ORDER.filter { rememberSteppedBack(it) != null }
-    val line = adsHomeLine(settings, days.lastWeek(log.currentDay()), shown.keys + steppedBack)
+    val line = adsHomeLine(settings, days.lastWeek(log.currentDay()), shown.showingEverything() + steppedBack)
     return adsHomeSentences(line).joinToString("\n")
 }
 

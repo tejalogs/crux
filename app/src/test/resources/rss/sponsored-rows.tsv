@@ -1,0 +1,78 @@
+# Made-up posts: ARTICLE = no advert, ADVERT = an advert the filter knows, KEPT = an advert that stays because its label could begin a headline.
+# kind, title, address, categories (;)
+ARTICLE	Sponsored: how brands moved into podcasts	https://news.example/a	
+ARTICLE	Sponsored: How paid posts took over photo apps	https://news.example/a1	
+KEPT	Sponsored: A pillow for every sleeper	https://news.example/a2	
+ARTICLE	Sponsored content is changing small papers	https://news.example/b	Media;Advertising
+ARTICLE	Why advertorials fool readers	https://news.example/c	Media
+ARTICLE	Advertorial – what the word means and where it came from	https://news.example/c2	
+ARTICLE	Anzeige gegen Unbekannt: Polizei ermittelt	https://zeitung.example/d	Polizei
+ARTICLE	Anzeige: Fahrer nach Streit angezeigt	https://zeitung.example/anzeige-mann	Polizei
+KEPT	Anzeige: Jetzt Strom sparen mit Lumeno	https://zeitung.example/e	
+ARTICLE	Anzeige – so erstatten Sie sie richtig	https://zeitung.example/f	Recht
+ARTICLE	Nach Unfall: Anzeige gegen Fahrer	https://zeitung.example/f2	
+ARTICLE	Strafrecht (Anzeige)	https://zeitung.example/recht/anzeige/123	Recht
+ARTICLE	Anzeige erstatten: So geht's	https://polizei.example/anzeige/online	Service
+ARTICLE	Wie erstatte ich eine Anzeige?	https://recht.example/ratgeber/anzeige	Strafrecht
+ARTICLE	Diebstahl melden	https://www.polizei.example/service/anzeige/diebstahl	Service
+ARTICLE	Gericht prüft Vorwurf	https://zeitung.example/x	Anzeige;Justiz
+ARTICLE	El club, patrocinado por Tonara	https://diario.example/g	Deportes
+ADVERT	[Patrocinado] Descubre el nuevo coche	https://diario.example/g2	
+ADVERT	Contenido patrocinado: vive mejor	https://diario.example/g3	
+ADVERT	Un hogar conectado	https://diario.example/contenido-patrocinado/hogar	
+ARTICLE	Kritik an Werbung im Radio	https://zeitung.example/h	Werbung
+ARTICLE	[Werbung] im Fernsehen: Was erlaubt ist	https://zeitung.example/h2	
+ADVERT	[Werbung] Neue Küche gewinnen	https://zeitung.example/h3	
+ARTICLE	1984 (advertisement)	https://wiki.example/1984_(advertisement)	
+ARTICLE	The 'Hammer' film [Advertisement] analysis	https://film.example/hammer	
+ARTICLE	CodeHub Sponsors: funding open source	https://dev.example/codehub-sponsors	Open Source
+ARTICLE	Sponsor me on CodeHub	https://dev.example/sponsor-me	
+ARTICLE	My sponsor	https://aa.example/sponsor	Recovery
+ARTICLE	Finding a sponsor in recovery	https://aa.example/recovery/sponsor	Sponsor
+ARTICLE	How to sponsor a refugee family	https://ngo.example/sponsor/refugee	Sponsor
+ARTICLE	Visa sponsor rules change	https://visa.example/uk/sponsor/licence	Sponsor;Visas
+ARTICLE	Sponsor licence guidance updated (sponsor)	https://gov.example/x	
+ADVERT	[Sponsor] Ledgerly	https://notes.example/feeds/sponsors/2026/12/ledgerly	
+ADVERT	Thanks to our friends (Sponsored)	https://blog.example/1	
+ADVERT	Best garden deal [Sponsored Post]	https://blog.example/2	
+ADVERT	Some thing	https://blog.example/3	Sponsored
+ADVERT	Some thing	https://blog.example/3	Sponsored Content
+ADVERT	Some thing	https://blog.example/3	sponsored-post
+ADVERT	Some thing	https://magazine.example/sites/brandvoice/2026/x	
+ADVERT	Some thing	https://news.example/sponsored/x	
+ADVERT	Some thing	https://news.example/partner-content/x	
+ARTICLE	PR firm fined over fake reviews	https://news.example/i	PR
+ARTICLE	[PR] Fix crash in parser	https://git.example/pull/1	
+ADVERT	【PR】新しいスマホ	https://jp.example/1	
+ARTICLE	【広告】の歴史	https://jp.example/2	
+ADVERT	【広告】冬のセール	https://jp.example/2b	
+ADVERT	[광고] 새로운 노트북	https://kr.example/1	
+ADVERT	[赞助] 新手机	https://cn.example/1	
+ADVERT	[Реклама] Новый телефон	https://ru.example/1	
+ARTICLE	Реклама в интернете: новые правила	https://ru.example/2	Реклама
+ARTICLE	Sponsorisé : pourquoi les marques paient le sport	https://fr.example/1	
+KEPT	Sponsorisé : découvrez la nouvelle voiture	https://fr.example/2	
+ADVERT	[Sponsorisé] La voiture	https://fr.example/3	
+ARTICLE	Publicité : le régulateur sanctionne une chaîne	https://fr.example/4	Publicité
+ARTICLE	Sponsorizzato dal governo: il caso	https://it.example/1	
+ADVERT	Contenuto sponsorizzato: la casa smart	https://it.example/2	
+ARTICLE	Gesponsord nieuws: hoe herken je het?	https://nl.example/1	
+ADVERT	[Gesponsord] Nieuwe fiets	https://nl.example/2	
+ARTICLE	Paid content: one paper's subscription bet	https://media.example/3	
+ARTICLE	Paid Content | A history of the paywall	https://media.example/4	
+ARTICLE	Branded content: a critical history	https://media.example/5	Books
+ARTICLE	State-sponsored hackers hit power grid	https://sec.example/1	State-sponsored
+ARTICLE	Sponsored | Ein Film von Mara Linde (Kritik)	https://film.example/2	
+ARTICLE	Sponsored search auctions	https://arxiv.example/abs/2601.1	cs.GT
+ARTICLE	Partner content strategy for libraries	https://lib.example/partner-content-strategy	
+ARTICLE	A post in the ads archive	https://museum.example/collections/advertorial/1920s	History
+ARTICLE	Museum shows adverts of the 1890s	https://museum.example/topics/advertorial	Advertorial
+ARTICLE	Is influencer marketing dying?	https://marketing.example/x	Marketing;Branded content
+ARTICLE	How native ads work	https://marketing.example/topic/branded-content/how	Marketing
+ARTICLE	Interview: the sponsor who left (Sponsor)	https://x.example/9	
+KEPT	Advertorial: Five ways to sleep	https://news.example/z	
+KEPT	Anzeige | Der neue Kombi	https://zeitung.example/z	
+ADVERT	(Anzeige) Der neue Kombi	https://zeitung.example/z2	
+KEPT	Der neue Kombi	https://www.zeitung.example/anzeige/kombi	
+KEPT	-Anzeige- Der neue Kombi	https://zeitung.example/z3	
+KEPT	ANZEIGE: Der neue Kombi	https://zeitung.example/z4	

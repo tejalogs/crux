@@ -42,7 +42,6 @@
         <item quantity="other">You\'ve seen %1$d posts.</item>
     </plurals>
     <string name="calm_show_more">Show more</string>
-    <string name="calm_caught_up">You\'re up to date with the people you follow.</string>
     <string name="calm_show_suggested">Show suggested posts</string>
     <string name="calm_back_to_posts">Back to the posts</string>
 

@@ -156,7 +156,7 @@ internal fun siteReportInfo(
     settings: SiteWebSettings,
     report: PageReport,
     place: SitePlace,
-    spot: AdSpot?,
+    spot: AdSpot,
 ): SiteReportInfo =
     SiteReportInfo(
         site = site,

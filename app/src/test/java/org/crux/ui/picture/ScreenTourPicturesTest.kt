@@ -1,7 +1,7 @@
 package org.crux.ui.picture
 
 import androidx.compose.runtime.Composable
-import kotlin.test.assertTrue
+import org.crux.R
 import org.crux.ui.screen.settings.AboutScreen
 import org.crux.ui.screen.settings.AccountsScreen
 import org.crux.ui.screen.settings.AdvancedSettingsScreen
@@ -19,37 +19,41 @@ import org.robolectric.annotation.Config
 @Config(qualifiers = PICTURE_TALL_PHONE)
 class ScreenTourPicturesTest : ScreenPictureTest() {
     @Test
-    fun home() = drawn("settings-home") { SettingsScreen(navigate = {}, onBack = {}) }
+    fun home() = drawn("settings-home", R.string.settings_title) { SettingsScreen(navigate = {}, onBack = {}) }
 
     @Test
-    fun accounts() = drawn("settings-accounts") { AccountsScreen(onBack = {}, navigate = {}) }
+    fun accounts() = drawn("settings-accounts", R.string.crux_accounts_platforms_title) { AccountsScreen(onBack = {}, navigate = {}) }
 
     @Test
-    fun appearance() = drawn("settings-appearance") { AppearanceThemeScreen(onBack = {}, toColorPicker = {}) }
+    fun appearance() = drawn("settings-appearance", R.string.settings_appearance_theme) { AppearanceThemeScreen(onBack = {}, toColorPicker = {}) }
 
     @Test
-    fun browsing() = drawn("settings-browsing") { BehaviorScreen(toLinkOpenDefaults = {}, onBack = {}) }
+    fun browsing() = drawn("settings-browsing", R.string.ux_links_title) { BehaviorScreen(toLinkOpenDefaults = {}, onBack = {}) }
 
     @Test
-    fun privacy() = drawn("settings-privacy") { PrivacySettingsScreen(onBack = {}, toTrafficLog = {}, toPrivacyTweaks = {}) }
+    fun privacy() = drawn("settings-privacy", R.string.settings_privacy_app_lock) { PrivacySettingsScreen(onBack = {}, toTrafficLog = {}, toPrivacyTweaks = {}) }
 
     @Test
-    fun checkup() = drawn("settings-checkup") { PrivacyCheckupScreen(onBack = {}, onOpenRoute = {}) }
+    fun checkup() = drawn("settings-checkup", R.string.privacy_checkup_intro) { PrivacyCheckupScreen(onBack = {}, onOpenRoute = {}) }
 
     @Test
-    fun ai() = drawn("settings-ai") { AiConfigScreen(onBack = {}) }
+    fun ai() = drawn("settings-ai", R.string.settings_ai_config_on_device_privacy) { AiConfigScreen(onBack = {}) }
 
     @Test
-    fun storage() = drawn("settings-storage") { StorageScreen(onBack = {}) }
+    fun storage() = drawn("settings-storage", R.string.settings_storage_title) { StorageScreen(onBack = {}) }
 
     @Test
-    fun about() = drawn("settings-about") { AboutScreen(onBack = {}, toOpenSourceLicenses = {}) }
+    fun about() = drawn("settings-about", R.string.settings_about_description) { AboutScreen(onBack = {}, toOpenSourceLicenses = {}) }
 
     @Test
-    fun advanced() = drawn("settings-advanced") { AdvancedSettingsScreen(onBack = {}, navigate = {}) }
+    fun advanced() = drawn("settings-advanced", R.string.settings_storage_app_log) { AdvancedSettingsScreen(onBack = {}, navigate = {}) }
 
     private fun drawn(
         name: String,
+        says: Int,
         content: @Composable () -> Unit,
-    ) = assertTrue(picture(name, content = content).length() > 0, name)
+    ) {
+        picture(name, content = content)
+        assertSays(says)
+    }
 }

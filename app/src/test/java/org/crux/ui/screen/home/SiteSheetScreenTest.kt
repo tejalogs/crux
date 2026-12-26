@@ -9,6 +9,7 @@ import androidx.activity.ComponentDialog
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsMatcher
@@ -86,7 +87,9 @@ class SiteSheetScreenTest : ScreenPictureTest() {
     ) {
         rule.setContent {
             CruxTheme(darkTheme = false, dynamicColor = false) {
-                val config = rememberSiteConfig(site, hold = open)
+                val latest = rememberSiteConfig(site)
+                var config by remember { mutableStateOf(latest) }
+                if (!open) config = latest
                 SideEffect { if (pages.lastOrNull() != config) pages += config }
                 if (open) {
                     SiteSheet(
@@ -182,19 +185,23 @@ class SiteSheetScreenTest : ScreenPictureTest() {
         switchRow(R.string.web_tweak_instagram_reels).tap()
         switchRow(R.string.web_tweak_instagram_reels).assertIsOff()
         rule.onNodeWithContentDescription(notice).assertDoesNotExist()
+        rule.onNodeWithContentDescription(context.getString(R.string.site_sheet_starts_later)).assertExists()
     }
 
     @Test
     fun newerRulesAreSaidToStartOnlyWhereSomethingIsHidden() {
         var hiding by mutableStateOf(true)
+        var pageStays by mutableStateOf(false)
         rule.setContent {
             CruxTheme(darkTheme = false, dynamicColor = false) {
                 val settings = SiteWebSettings.defaultsFor(LiveWebSite.X).withHiding(hiding)
                 val state = siteSheetState(LiveWebSite.X, settings, PageReport(), nowMs = 0L)
-                SiteSheetPage(state, SheetRules.BuiltIn, RulesCheck.NewOnes, SiteSheetActions())
+                SiteSheetPage(state, SheetRules.BuiltIn, RulesCheck.NewOnes, SiteSheetActions(), pageStays = pageStays)
             }
         }
         rule.onNodeWithText(context.getString(R.string.site_sheet_rules_new)).assertExists()
+        rule.runOnIdle { pageStays = true }
+        rule.onNodeWithText(context.getString(R.string.site_sheet_rules_new_later)).assertExists()
         rule.runOnIdle { hiding = false }
         rule.onNodeWithText(context.getString(R.string.site_sheet_rules_new_unused)).assertExists()
     }
@@ -404,6 +411,17 @@ class SiteSheetScreenTest : ScreenPictureTest() {
         switchRow(R.string.web_tweak_mastodon_trending, LiveWebSite.Mastodon).tap()
         button(R.string.site_sheet_report).assertExists()
         button(showEverything).assertExists()
+    }
+
+    /** Reels by people the person follows stay in the feed, so the sheet names what really goes. */
+    @Test
+    fun theSheetSaysThatTheReelsTabIsHidden() {
+        show()
+        rule.onNode(hasContentDescription("Ads, the Reels tab and suggestions are hidden.", substring = true) and hasClickAction()).assertExists()
+        store.update { all -> all.updateSite(LiveWebSite.Instagram) { it.copy(tweaks = setOf(SiteTweak.InstagramReels)) } }
+        rule.onNode(hasContentDescription("The Reels tab is hidden.", substring = true) and hasClickAction()).assertExists()
+        ShowForNow.start(LiveWebSite.Instagram, SystemClock.elapsedRealtime(), setOf(SiteTweak.InstagramReels), minutes = 8)
+        rule.onNode(hasContentDescription("Reels are shown for 8 more minutes.", substring = true)).assertExists()
     }
 
     @Test

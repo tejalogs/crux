@@ -10,7 +10,8 @@ module.exports = ({ test, check, open, totals, app, rows, post, oldApp, oldPost,
   const viewer = (html, options = {}) => {
     const page = open(options.on || 'XVideoViewer', html, { cookie: 'lang=en; twid=u%3D42', url: 'https://x.com/ann/status/1/mediaviewer', ...options });
     const list = page.$('#list');
-    if (list) list.scrollTop = 0;
+    // Two pages of 800, unless a case says otherwise.
+    if (list) { list.scrollTop = 0; Object.defineProperty(list, 'scrollHeight', { value: options.long || 1600 }); }
     return page;
   };
   const both = [['newer', feed() + next()], ['older', oldApp(cell(oldPost({ by: 'ann', id: '1', media: 'video' }))) + old]];
@@ -50,6 +51,17 @@ module.exports = ({ test, check, open, totals, app, rows, post, oldApp, oldPost,
       swipe(page, '#list video', [200, 200], [200, 600]);
       check.is(2, n(), 'back to the one before');
     });
+  });
+  test('a swipe up where no video comes after is not counted', () => {
+    const one = viewer(feed() + next(), { long: 800 });
+    swipe(one, '#list video', [200, 600], [200, 200]);
+    check.is(0, totals(one)[3], 'with a single video');
+    const last = viewer(feed() + next());
+    last.$('#list').scrollTop = 800;
+    swipe(last, '#list video', [200, 600], [200, 200]);
+    check.is(0, totals(last)[3], 'on the last one');
+    swipe(last, '#list video', [200, 200], [200, 600]);
+    check.is(1, totals(last)[3], 'back from the last one');
   });
   test('a caption that scrolls by itself is not a swipe', () => {
     const page = viewer(feed() + next()), caption = page.$('.caption');

@@ -48,6 +48,7 @@ import compose.icons.fontawesomeicons.Solid
 import compose.icons.fontawesomeicons.solid.CircleStop
 import compose.icons.fontawesomeicons.solid.Clock
 import compose.icons.fontawesomeicons.solid.Flag
+import compose.icons.fontawesomeicons.solid.Play
 import compose.icons.fontawesomeicons.solid.ShieldHalved
 import compose.icons.fontawesomeicons.solid.UserGroup
 import kotlinx.coroutines.launch
@@ -170,6 +171,7 @@ private fun ChangedLines(facts: ChangedFacts) {
     val lines =
         listOfNotNull(
             oneVideoText(facts.oneVideo)?.let { FontAwesomeIcons.Solid.CircleStop to it },
+            waitForTapText(facts.waitForTap)?.let { FontAwesomeIcons.Solid.Play to it },
             followingText(facts)?.let { FontAwesomeIcons.Solid.UserGroup to it },
             pausesText(facts)?.let { FontAwesomeIcons.Solid.Clock to it },
             facts.feedEndPosts.takeIf { it > 0 }?.let {
@@ -193,6 +195,14 @@ private fun oneVideoText(sites: List<LiveWebSite>): String? =
     }
 
 @Composable
+private fun waitForTapText(sites: List<LiveWebSite>): String? =
+    when (sites.size) {
+        0 -> null
+        1 -> stringResource(R.string.what_changed_tap_one, sites.single().label)
+        else -> stringResource(R.string.what_changed_tap_both)
+    }
+
+@Composable
 private fun followingText(facts: ChangedFacts): String? {
     val sites = facts.openOnFollowing
     return joined(
@@ -201,6 +211,7 @@ private fun followingText(facts: ChangedFacts): String? {
             1 -> stringResource(R.string.what_changed_following_one, sites.single().label)
             else -> stringResource(R.string.what_changed_following_both)
         },
+        if (facts.hidesForYou) stringResource(R.string.what_changed_for_you) else null,
         if (facts.hidesSuggestions) stringResource(R.string.what_changed_suggested) else null,
     )
 }

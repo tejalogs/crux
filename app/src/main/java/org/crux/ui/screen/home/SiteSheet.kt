@@ -2,6 +2,7 @@ package org.crux.ui.screen.home
 
 import android.os.SystemClock
 import androidx.activity.compose.BackHandler
+import androidx.annotation.StringRes
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -50,8 +51,8 @@ import org.crux.ui.route.Route
  * The panel for one site: what is hidden on its page, the site's switches, and the way to tell about
  * an ad that got through. The home tab and the site's separate screen open the same one.
  *
- * A changed switch builds the page anew. Keep the old page while this is open, with the hold of
- * [rememberSiteConfig], so that it happens once, when [onDismiss] is called.
+ * A changed switch builds the page anew. Keep the old page while this is open, as [LetChangesIn]
+ * does, so that it happens once, when [onDismiss] is called.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -64,10 +65,15 @@ internal fun SiteSheet(
     onOpenRoute: (Route) -> Unit,
     /** Null where the site is not a tab of the home screen. */
     onEditTabs: (() -> Unit)? = null,
+    /** What the page was built with. It can be behind the settings already when this opens. */
+    pageConfig: LiveWebConfig? = null,
+    /** Something typed or still under way on the page keeps it as it is when this closes. */
+    pageStays: Boolean = false,
 ) {
     val sheetState = rememberModalBottomSheetState()
     val scope = rememberCoroutineScope()
-    val pageWillReload = pageWillReload(site, pageUrl)
+    val staysAsItIs = pageStays || (pageUrl != null && !mayReloadUnasked(pageUrl))
+    val changeStarts = changeStarts(site, pageConfig, staysAsItIs)
     var heightBeforeReport by remember { mutableStateOf(SheetValue.PartiallyExpanded) }
 
     fun close(then: () -> Unit = {}) {
@@ -83,12 +89,14 @@ internal fun SiteSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-        dragHandle = { SheetHandle(pageWillReload) },
+        dragHandle = { SheetHandle(changeStarts) },
     ) {
         SiteSheetPages(
             site = site,
             report = report,
             pageUrl = pageUrl,
+            pageConfig = pageConfig,
+            pageStays = staysAsItIs,
             onClose = { close() },
             onOpenRoute = { route -> close { onOpenRoute(route) } },
             onEditTabs = onEditTabs?.let { edit -> { close(edit) } },
@@ -107,32 +115,44 @@ internal fun SiteSheet(
     }
 }
 
-/**
- * Whether what the site's page is built with has changed since the sheet was opened. Never where
- * Instagram waits for an answer: that page stays as it is until the person has given it.
- */
+/** When the page behind the sheet follows what was changed. */
+private enum class ChangeStarts(
+    @StringRes val noticeRes: Int,
+) {
+    OnClosing(R.string.site_sheet_reloads),
+
+    /** In a chat, over a post being written or on a page about the account: once the person has moved on. */
+    Later(R.string.site_sheet_starts_later),
+}
+
+/** Null while the page is built with what is set, which is how things are most of the time. */
 @Composable
-private fun pageWillReload(
+private fun changeStarts(
     site: LiveWebSite,
-    pageUrl: String?,
-): Boolean {
+    pageConfig: LiveWebConfig?,
+    pageStays: Boolean,
+): ChangeStarts? {
     val latest = rememberSiteConfig(site)
     val atOpening = remember(site) { latest }
-    return latest != atOpening && !instagramNeedsAnAnswer(pageUrl)
+    return when {
+        latest == (pageConfig ?: atOpening) -> null
+        pageStays -> ChangeStarts.Later
+        else -> ChangeStarts.OnClosing
+    }
 }
 
 /** How much of the empty room below the handle's bar the notice may use. */
 private val HANDLE_ROOM_BELOW = 16.dp
 
 /**
- * The sheet's handle, with the word that the page is about to reload right below its bar: it stays
+ * The sheet's handle, with the word on when a change starts right below its bar: it stays
  * in sight however far the sheet is scrolled, and its room is always kept, so nothing moves under a
  * finger when it appears.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun SheetHandle(pageWillReload: Boolean) {
-    val notice = stringResource(R.string.site_sheet_reloads)
+private fun SheetHandle(changeStarts: ChangeStarts?) {
+    val notice = stringResource((changeStarts ?: ChangeStarts.OnClosing).noticeRes)
     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
         BottomSheetDefaults.DragHandle()
         Text(
@@ -147,10 +167,10 @@ private fun SheetHandle(pageWillReload: Boolean) {
                 Modifier
                     .pulledUp(HANDLE_ROOM_BELOW)
                     .padding(horizontal = 16.dp)
-                    .alpha(if (pageWillReload) 1f else 0f)
+                    .alpha(if (changeStarts != null) 1f else 0f)
                     .clearAndSetSemantics {
                         liveRegion = LiveRegionMode.Polite
-                        if (pageWillReload) contentDescription = notice
+                        if (changeStarts != null) contentDescription = notice
                     },
         )
     }
@@ -170,6 +190,8 @@ private fun SiteSheetPages(
     site: LiveWebSite,
     report: PageReport,
     pageUrl: String?,
+    pageConfig: LiveWebConfig?,
+    pageStays: Boolean,
     onClose: () -> Unit,
     onOpenRoute: (Route) -> Unit,
     onEditTabs: (() -> Unit)?,
@@ -178,7 +200,7 @@ private fun SiteSheetPages(
     val context = LocalContext.current
     val store = remember(context) { LiveWebPrivacyStore.get(context) }
     val settings = store.settings.collectAsState().value.site(site)
-    val state = rememberSiteSheetState(site, settings, report)
+    val state = rememberSiteSheetState(site, settings, report, pageConfig)
     val rules = rememberSheetRules()
     val rulesCheck = rememberSheetRulesState(site)
     var reporting by rememberSaveable { mutableStateOf(false) }
@@ -200,7 +222,7 @@ private fun SiteSheetPages(
         BackHandler { showReport(false) }
         SheetColumn(rememberScrollState()) {
             SiteReportPage(
-                state = rememberReportPageState(site, settings, report, pageUrl, rules, rulesCheck.check),
+                state = rememberReportPageState(site, settings, report, pageUrl, rules, rulesCheck.check, pageStays),
                 senders = rememberSiteReportSenders(),
                 onBack = { showReport(false) },
                 onCheckRules = rulesCheck::checkNow,
@@ -215,6 +237,7 @@ private fun SiteSheetPages(
             rules = rules,
             check = rulesCheck.check,
             wasReset = beforeReset != null,
+            pageStays = pageStays,
             actions =
                 SiteSheetActions(
                     onHide = { hide ->
@@ -223,7 +246,7 @@ private fun SiteSheetPages(
                     },
                     onReport = { showReport(true) },
                     onShowEverything = {
-                        ShowForNow.start(site, SystemClock.elapsedRealtime())
+                        ShowForNow.start(site, SystemClock.elapsedRealtime(), waits = true)
                         onClose()
                     },
                     onHideAgain = {
@@ -288,6 +311,7 @@ internal fun SiteSheetPage(
     actions: SiteSheetActions,
     modifier: Modifier = Modifier,
     wasReset: Boolean = false,
+    pageStays: Boolean = false,
 ) {
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         SiteHidingCard(state.site, state.hiding, onChange = actions.onHide)
@@ -295,7 +319,15 @@ internal fun SiteSheetPage(
         if (state.showsCounts) SheetCounts(state)
         SheetButtons(state, actions.onReport, actions.onShowEverything, actions.onHideAgain)
         SheetSwitchList(state, onChange = actions.onSwitch, modifier = Modifier.padding(top = 12.dp))
-        SheetRulesLine(state, rules, check, actions.onCheckRules, actions.onOpenSiteSettings, modifier = Modifier.padding(top = 12.dp))
+        SheetRulesLine(
+            state = state,
+            rules = rules,
+            check = check,
+            onCheck = actions.onCheckRules,
+            onOpenSettings = actions.onOpenSiteSettings,
+            modifier = Modifier.padding(top = 12.dp),
+            pageStays = pageStays,
+        )
         SheetLinks(
             state = state,
             wasReset = wasReset,
@@ -313,8 +345,11 @@ private fun rememberSiteSheetState(
     site: LiveWebSite,
     settings: SiteWebSettings,
     report: PageReport,
+    pageConfig: LiveWebConfig?,
 ): SiteSheetState {
-    val shown = ShowForNow.state.collectAsState().value[site]
+    val asked = ShowForNow.state.collectAsState().value[site]
+    // Another page of the site may show it already while this one could not be built anew yet.
+    val shown = asked?.copy(waits = asked.waits || (pageConfig != null && !pageConfig.shows(asked)))
     val paused = rememberPausedSwitches(site)
     val leaks = SiteRuleHealth.leaks.collectAsState().value[site] ?: 0
     val steppedBack = rememberSteppedBack(site)
@@ -339,13 +374,14 @@ internal fun rememberMinuteClock(untilMs: Long?): Long {
 }
 
 @Composable
-private fun rememberReportPageState(
+internal fun rememberReportPageState(
     site: LiveWebSite,
     settings: SiteWebSettings,
     report: PageReport,
     pageUrl: String?,
     rules: SheetRules,
     check: RulesCheck,
+    pageStays: Boolean = false,
 ): SiteReportPageState {
     val context = LocalContext.current
     val place = remember(site, pageUrl) { sitePlace(site, pageUrl) }
@@ -361,5 +397,6 @@ private fun rememberReportPageState(
         rules = rules,
         check = check,
         rulesMayBeOld = mayBeOld,
+        pageStays = pageStays,
     )
 }

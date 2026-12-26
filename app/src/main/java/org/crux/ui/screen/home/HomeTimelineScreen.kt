@@ -258,6 +258,9 @@ internal fun HomeTimelineScreen(
                 }
             }
         }
+        state.tabState.onSuccess { tabs ->
+            if (tabs.any()) WhatChangedOnHome(onSite = tabs.all { it.liveWebSite() != null }, onOpenRoute = onNavigate)
+        }
     } else {
         val topAppBarScrollBehavior =
             if (LocalGlobalAppearance.current.bottomBarBehavior == BottomBarBehavior.AlwaysShow) {

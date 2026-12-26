@@ -106,6 +106,7 @@ import org.crux.ui.presenter.home.DeepLinkPresenter
 import org.crux.ui.presenter.invoke
 import org.crux.ui.route.Route
 import org.crux.ui.route.Router
+import org.crux.ui.route.asNewVisit
 import org.crux.ui.route.reloginRoute
 import org.crux.ui.screen.crux.CruxDrawerHeader
 import org.crux.ui.screen.crux.CruxOnboardingScreen
@@ -696,7 +697,7 @@ private fun navigate(
     if (opensAsTopLevel(route, topLevelBackStack.currentKey, topLevelRoutes)) {
         topLevelBackStack.addTopLevel(route)
     } else {
-        topLevelBackStack.add(route)
+        topLevelBackStack.add(route.asNewVisit(topLevelBackStack.currentKey))
     }
     scope.launch {
         wideNavigationRailState.collapse()

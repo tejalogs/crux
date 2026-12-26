@@ -196,7 +196,8 @@ private class RuleCollector {
  * skipped, as are scriptlets, style rewrites and anything else this engine cannot run safely, and
  * whatever [isRefusedListRule] refuses. An exception line (`#@#`) removes the rule with the same text;
  * one from a [SwitchedList] removes it from those lists only, so it can never undo EasyList's or uBlock
- * Origin's rule. Rules about suggestions, and all of the switched lists, land under their switch.
+ * Origin's rule. Rules about suggestions, and all of the switched lists, land under their switch; one
+ * about suggestions on a site without such a switch is left out.
  */
 internal fun parseCommunityRules(
     lines: Sequence<String>,
@@ -219,7 +220,12 @@ internal fun parseCommunityRules(
             return@forEach
         }
         if (!canBeUsed(rule, site)) return@forEach
-        val switch = if (marked == null) suggestionSwitchFor(site, rule) else marked.list.switchFor(site, rule) ?: return@forEach
+        val switch =
+            when {
+                marked != null -> marked.list.switchFor(site, rule) ?: return@forEach
+                isAboutSuggestions(rule) -> suggestionSwitch(site, rule) ?: return@forEach
+                else -> null
+            }
         val collector = if (switch == null) general else switched.getOrPut(switch) { RuleCollector() }
         collector.add(rule, site)
     }
@@ -312,7 +318,7 @@ private fun firstProceduralOp(selector: String): Pair<Int, String>? {
 }
 
 /** The text between [start] and the parenthesis that closes it, or null when it never closes. */
-private fun argumentAt(
+internal fun argumentAt(
     selector: String,
     start: Int,
 ): String? {
@@ -517,7 +523,7 @@ internal val PROCEDURAL_JS =
           var posts=new Set(),root=false;
           found.forEach(function(n){var p=procPost(n);if(p)posts.add(p);if(isPageRoot(n))root=true;});
           if(root||(total>=3&&posts.size===total)||(total>=$RULE_GUARD_MIN_POSTS&&posts.size*5>=total*4)){
-            procOff[i]=1;nPost(__BRIDGE_PAUSED__+':-1');continue;
+            procOff[i]=1;nPost(nSay.paused+':-1');continue;
           }
           found.forEach(function(n){
             if(hiddenEls.has(n)||n.closest(userTextSel)||holdsMostOfMain(n))return;

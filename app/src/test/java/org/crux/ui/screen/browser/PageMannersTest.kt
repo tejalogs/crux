@@ -45,6 +45,16 @@ class PageMannersTest {
     }
 
     @Test
+    fun aTouchIsNotGoodForAFileForEver() {
+        manners.touched()
+        now += 30_000
+        assertTrue("a server may take its time to write the file", manners.mayPassFileOn())
+        manners.touched()
+        now += 10 * 60_000
+        assertFalse(manners.mayPassFileOn())
+    }
+
+    @Test
     fun aRefusedFileIsSaidOncePerTouch() {
         assertTrue(manners.maySayNoFile())
         assertFalse(manners.maySayNoFile())

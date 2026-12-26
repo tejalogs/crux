@@ -46,20 +46,21 @@ private val X_VIEWER_JS =
           }
           return false;
         };
-        nListen.call(window,'touchstart',function(ev){
+        nListen('touchstart',function(ev){
           var t=ev.touches,list=t&&t.length===1?listAt(ev.target):null;
           state.from=list&&!ev.target.closest('[role="slider"]')&&!ownScroll(ev.target,list)?{list:list,x:t[0].clientX,y:t[0].clientY,top:list.scrollTop}:null;
         },{capture:true,passive:true});
-        nListen.call(window,'touchend',function(ev){
+        nListen('touchend',function(ev){
           var from=state.from,t=ev.changedTouches&&ev.changedTouches[0];
           state.from=null;
           if(!from||!t||(ev.touches&&ev.touches.length))return;
           var up=from.y-t.clientY,aside=Math.abs(t.clientX-from.x);
-          // Down from the first video closes the viewer; only up would have gone on.
-          if(Math.abs(up)<$X_VIEWER_SWIPE_MIN||aside>Math.abs(up)||(up<0&&from.top<=1))return;
+          // Down from the first video closes the viewer, and after the last one nothing comes.
+          var left=up<0?from.top:from.list.scrollHeight-from.list.clientHeight-from.top;
+          if(Math.abs(up)<$X_VIEWER_SWIPE_MIN||aside>Math.abs(up)||left<=1)return;
           if(Math.abs(from.list.scrollTop-from.top)<=1)swipeStopped();
         },{capture:true,passive:true});
-        nListen.call(window,'keydown',function(ev){
+        nListen('keydown',function(ev){
           if(ev.altKey||ev.ctrlKey||ev.metaKey||!/^(ArrowDown|ArrowUp|PageDown|PageUp|j|k)$/i.test(ev.key||''))return;
           var t=ev.target;
           if(!listAt(t)||isEditableFocused()||t.closest('[role="slider"]'))return;

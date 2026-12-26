@@ -33,6 +33,11 @@ class SiteSheetShieldTest {
     }
 
     @Test
+    fun itHidesUntilThePageReallyShowsEverything() {
+        assertEquals(ShieldState.Hides, shieldState(x, forNow.copy(waits = true)))
+    }
+
+    @Test
     fun itSaysWhenEverythingIsShownForNow() {
         assertEquals(ShieldState.ShownForNow, shieldState(x, forNow))
         assertEquals("only one thing is shown, the rest stays hidden", ShieldState.Hides, shieldState(x, ShownForNow(1L, setOf(SiteTweak.XTrends))))

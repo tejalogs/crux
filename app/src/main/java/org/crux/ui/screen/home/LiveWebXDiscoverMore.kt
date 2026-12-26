@@ -24,9 +24,9 @@ internal val X_NEXT_DISCOVER_JS: String =
       return i>0&&r.parentElement?r.parentElement.querySelector('li[data-index="'+(i-1)+'"]'):null;
     };
     var xDiscover=function(r){
-      if(!/^\/(?:i\/web|[^\/]+)\/status\/[0-9]+\/?$/.test(xPath()))return null;
-      var known=keep.xDiscoverRows;
-      if(!known||known.path!==xPath())known=keep.xDiscoverRows={path:xPath(),rows:new Map(),posts:0};
+      var path=xPath(r),known=keep.xDiscoverRows;
+      if(!/^\/(?:i\/web|[^\/]+)\/status\/[0-9]+\/?$/.test(path))return null;
+      if(!known||known.path!==path)known=keep.xDiscoverRows={path:path,rows:new Map(),posts:0};
       var n=xPosts(r).length,k=rowKeyOf(r),was=known.rows.get(k);
       if(!k||xBoxes(r).length>n||xIsForm(r))return null;
       if(!was){

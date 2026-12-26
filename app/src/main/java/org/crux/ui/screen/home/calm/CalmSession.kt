@@ -88,7 +88,7 @@ internal class CalmSession internal constructor(
     fun look(scene: CalmScene) {
         countSinceLastLook()
         val rules = rules()
-        counts = rules.arrived(counts, scene.site)
+        counts = rules.toldByPage(rules.arrived(counts, scene.site), scene)
         if (rules.goesInUnasked(counts, scene)) goIn(rules, scene.site)
         val stop = decide(rules, counts, scene)
         if (stop is CalmStop.CheckIn) counts = rules.stillAsking(counts)

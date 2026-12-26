@@ -32,6 +32,8 @@ internal class SiteExits(
     val openRoute: (Route) -> Unit,
     /** Opens the tab editor; null where the site is no tab of the home screen. */
     val editTabs: (() -> Unit)? = null,
+    /** False where other sites stand beside this one: Back is not meant for a stop here. */
+    val takesBack: Boolean = true,
 )
 
 /**
@@ -48,11 +50,8 @@ internal class SiteOverPage {
     /** The page in front, once there is one. */
     var page: LiveWebPage? by mutableStateOf(null)
 
-    /**
-     * True while the page must not be built anew for a changed setting: the sheet is open and more may
-     * change, or Instagram waits for an answer on it.
-     */
-    val keepsPage: Boolean get() = isSheetOpen || instagramNeedsAnAnswer(page?.currentUrl)
+    /** The changed config that may come in now, though the page was built with another: see [LetChangesIn]. */
+    var letIn: LiveWebConfig? by mutableStateOf(null)
 }
 
 /** Something that just happened on a page and is worth one line, for a moment. */
@@ -101,22 +100,29 @@ internal fun BoxScope.SitePageExtras(
         onChangeRules = { exits.openRoute(Route.Settings.Calm) },
         fromLink = fromLink,
         busy = page.customVideoView != null || over.isSheetOpen || page.hasSteppedBack,
+        takesBack = exits.takesBack,
         contentPadding = coveredEdges,
         onShowSuggestions =
             site.suggestions?.takeIf { it in page.config.tweaks }?.let { switch ->
                 {
                     // In the page, where the person is: building it again would load the site once more, from the top.
                     page.webView.showInstagramSuggestions(
-                        otherwise = { ShowForNow.start(site, SystemClock.elapsedRealtime(), setOf(switch)) },
+                        otherwise = { ShowForNow.start(site, SystemClock.elapsedRealtime(), setOf(switch), waits = true) },
                     )
                 }
             },
-        onOpenMessages = site.messagesUrl?.let { address -> { page.webView.loadUrl(address) } },
+        onOpenMessages = site.messagesUrl.takeIf { page.isSignedIn }?.let { address -> { page.webView.loadUrl(address) } },
         onHold = { over.hold = it },
     )
     if (over.isSheetOpen && isInFront) {
         // A page that is built again when the sheet closes opens where the person was.
-        LaunchedEffect(page) { page.saveSessionState() }
+        var holdsText by remember(page) { mutableStateOf(true) }
+        LaunchedEffect(page) {
+            page.saveSessionState()
+            page.changeWait.on(PageEvent.SheetOpened, page.currentUrl)
+            holdsText = page.webView.holdsTypedText()
+        }
+        val isFree = PageMoment(page.currentUrl, page.changeWait.after).letsChangesIn()
         SiteSheet(
             site = site,
             report = report,
@@ -124,16 +130,24 @@ internal fun BoxScope.SitePageExtras(
             onDismiss = { over.isSheetOpen = false },
             onOpenRoute = exits.openRoute,
             onEditTabs = exits.editTabs,
+            pageConfig = page.config,
+            pageStays = holdsText || !isFree,
         )
     }
 }
 
-/** Instagram showed a notice about the account just now: says once what Crux does about it. */
+/** Instagram showed a notice about the account just now: says once what Crux does about it, while it does. */
 @Composable
 private fun StepBackNote(page: LiveWebPage) {
     val context = LocalContext.current
     val care by remember(context) { InstagramCareStore.get(context) }.state.collectAsState()
-    care?.let { InstagramCareDialog(care = it, onRead = page::onStepBackRead) }
+    val running = care
+    if (running == null) {
+        // Over before anybody read of it, so nothing is left to read, and nothing waits for that.
+        LaunchedEffect(page) { page.onStepBackRead() }
+    } else {
+        InstagramCareDialog(care = running, onRead = page::onStepBackRead)
+    }
 }
 
 /** The switch behind "Show suggested posts" at the end of the feed; null where Crux cannot tell that end. */
@@ -141,13 +155,14 @@ private val LiveWebSite.suggestions: SiteTweak?
     get() = SiteTweak.InstagramSuggested.takeIf { this == LiveWebSite.Instagram }
 
 /** The site's own inbox. No calm rule holds messages up, so a site that rests still offers the way there. */
-internal val LiveWebSite.messagesUrl: String?
+internal val LiveWebSite.messagesUrl: String
     get() =
         when (this) {
             LiveWebSite.Instagram -> "https://www.instagram.com/direct/inbox/"
             LiveWebSite.LinkedIn -> "https://www.linkedin.com/messaging/"
             LiveWebSite.X -> "https://x.com/messages"
-            LiveWebSite.Reddit, LiveWebSite.Mastodon -> null
+            LiveWebSite.Reddit -> "https://chat.reddit.com/"
+            LiveWebSite.Mastodon -> "https://mastodon.social/conversations"
         }
 
 @Composable
@@ -166,7 +181,7 @@ private fun SitePageNotes(
                     duration = SnackbarDuration.Long,
                 )
             if (note == PageNote.ReelsOff && answer == SnackbarResult.ActionPerformed) {
-                ShowForNow.start(site, SystemClock.elapsedRealtime(), setOf(SiteTweak.InstagramReels))
+                ShowForNow.start(site, SystemClock.elapsedRealtime(), setOf(SiteTweak.InstagramReels), waits = true)
             }
         }
     }
@@ -174,7 +189,8 @@ private fun SitePageNotes(
 
 /**
  * What was shown for a few minutes, and Crux's step back from Instagram, end when the page is opened
- * or left and the time is over: never under the finger of someone who is reading.
+ * or left and the time is over: never under the finger of someone who is reading. The page itself
+ * follows when nothing on it can get lost any more: see [LetChangesIn].
  */
 @Composable
 internal fun EndWhatIsOver(

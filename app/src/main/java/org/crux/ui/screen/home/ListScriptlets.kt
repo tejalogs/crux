@@ -244,7 +244,8 @@ internal fun withAdCount(jsonPathSource: String): String? =
 
 /**
  * Adds up what is removed and tells the app a little later, with the browser's own console and timer
- * as they were before the page could change them. Only a number leaves, and nothing here can throw
+ * as they were before the page could change them: bound here, because a later `.call` is a function the
+ * page can replace, and the message carries this page's secret. Only a number leaves, and nothing here can throw
  * into the page's own reading of its data.
  */
 private fun adCounter(queries: List<String>): String =
@@ -252,10 +253,10 @@ private fun adCounter(queries: List<String>): String =
     const adQueries=new Set(${JsonArray(queries.map(::JsonPrimitive))});
     const adRemoved=(function(){
       const $ADS_REMOVED_MESSAGE
-      const out=console,say=out.debug,later=self.setTimeout;
+      const say=console.debug.bind(console),later=self.setTimeout.bind(self);
       let gone=0;
-      const tell=function(){const n=gone;gone=0;try{say.call(out,adMessage+n);}catch(e){}};
-      return function(){try{if(adMessage&&++gone===1)later.call(self,tell,900);}catch(e){}};
+      const tell=function(){const n=gone;gone=0;try{say(adMessage+n);}catch(e){}};
+      return function(){try{if(adMessage&&++gone===1)later(tell,900);}catch(e){}};
     })();
     """.trimIndent()
 

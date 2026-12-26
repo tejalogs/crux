@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.crux.data.adblock.BrowserList
+import org.crux.R
 import org.crux.ui.lock.AppLock
 import org.crux.ui.picture.PICTURE_SMALL_PHONE
 import org.crux.ui.picture.ScreenPictureTest
@@ -70,65 +71,99 @@ class BrowserPicturesTest : ScreenPictureTest() {
     }
 
     @Test
-    fun page() = picture("browser-page") { Frame() }.let {}
+    fun page() {
+        picture("browser-page") { Frame() }
+        assertSays(story.title)
+    }
 
     @Test
-    fun pageDark() = picture("browser-page-dark", dark = true) { Frame() }.let {}
+    fun pageDark() {
+        picture("browser-page-dark", dark = true) { Frame() }
+        assertSays(story.title)
+    }
 
     @Test
-    fun pageLoading() = picture("browser-page-loading") { Frame(story.copy(progress = 35, visible = false), stopped = 0) }.let {}
+    fun pageLoading() {
+        picture("browser-page-loading") { Frame(story.copy(progress = 35, visible = false), stopped = 0) }
+        assertSays(R.string.ux_browser_loading)
+    }
 
     @Test
     @Config(qualifiers = PICTURE_SMALL_PHONE)
-    fun pageOnASmallPhoneWithLargeText() =
+    fun pageOnASmallPhoneWithLargeText() {
         picture("browser-page-small-large") {
             WithLargeText { Frame(story.copy(address = "https://a-very-long-name.of-a-newspaper.example/x", looksLikeSignIn = true), stopped = 999) }
-        }.let {}
+        }
+        assertSays(R.string.ux_browser_sign_in_note)
+    }
 
     @Test
     fun menu() {
         picture("browser-menu") { Frame() }
         rule.onNodeWithContentDescription("More options").performClick()
+        assertSays(R.string.ux_browser_reader)
         rule.savePicture("browser-menu")
     }
 
     @Test
-    fun signIn() = picture("browser-sign-in") { Frame(story.copy(looksLikeSignIn = true), stopped = 2) }.let {}
+    fun signIn() {
+        picture("browser-sign-in") { Frame(story.copy(looksLikeSignIn = true), stopped = 2) }
+        assertSays(R.string.ux_browser_sign_in_note)
+    }
 
     @Test
-    fun start() = picture("browser-start") { Frame(BrowserState()) }.let {}
+    fun start() {
+        picture("browser-start") { Frame(BrowserState()) }
+        assertSays(R.string.ux_browser_start_title)
+    }
 
     @Test
-    fun startDark() = picture("browser-start-dark", dark = true) { Frame(BrowserState()) }.let {}
+    fun startDark() {
+        picture("browser-start-dark", dark = true) { Frame(BrowserState()) }
+        assertSays(R.string.ux_browser_start_title)
+    }
 
     @Test
     fun startRefused() {
         picture("browser-start-refused") { Frame(BrowserState()) }
         rule.onNodeWithText("Web address").performTextInput("best pasta near me")
         rule.onNodeWithText("Open").performClick()
+        assertSays(R.string.ux_browser_start_invalid)
         rule.savePicture("browser-start-refused")
     }
 
     @Test
-    fun notEncrypted() =
+    fun notEncrypted() {
         picture("browser-not-encrypted") {
             Frame(story.copy(pane = BrowserPane.NotEncrypted, address = "http://old.example.net/a", link = "http://old.example.net/a"))
-        }.let {}
+        }
+        assertSays(R.string.ux_browser_not_encrypted_title, "old.example.net")
+    }
 
     @Test
-    fun badCertificateDark() =
-        picture("browser-certificate-dark", dark = true) { Frame(story.copy(pane = BrowserPane.BadCertificate, link = story.address)) }.let {}
+    fun badCertificateDark() {
+        picture("browser-certificate-dark", dark = true) { Frame(story.copy(pane = BrowserPane.BadCertificate, link = story.address)) }
+        assertSays(R.string.ux_browser_certificate_title, "morningpost.example")
+    }
 
     @Test
-    fun noAnswer() = picture("browser-no-answer") { Frame(story.copy(pane = BrowserPane.NoAnswer)) }.let {}
+    fun noAnswer() {
+        picture("browser-no-answer") { Frame(story.copy(pane = BrowserPane.NoAnswer)) }
+        assertSays(R.string.ux_browser_no_answer_title, "morningpost.example")
+    }
 
     @Test
-    fun ended() = picture("browser-ended") { Frame(story.copy(pane = BrowserPane.Ended)) }.let {}
+    fun ended() {
+        picture("browser-ended") { Frame(story.copy(pane = BrowserPane.Ended)) }
+        assertSays(R.string.ux_browser_ended_title)
+    }
 
     @Test
     @Config(qualifiers = PICTURE_SMALL_PHONE)
-    fun unavailableOnASmallPhoneWithLargeText() =
-        picture("browser-unavailable-small-large") { WithLargeText { Frame(story.copy(pane = BrowserPane.Unavailable)) } }.let {}
+    fun unavailableOnASmallPhoneWithLargeText() {
+        picture("browser-unavailable-small-large") { WithLargeText { Frame(story.copy(pane = BrowserPane.Unavailable)) } }
+        assertSays(R.string.ux_browser_unavailable_title)
+    }
 
     private fun sheet(
         name: String,
@@ -139,6 +174,14 @@ class BrowserPicturesTest : ScreenPictureTest() {
             Frame(story.copy(address = "https://${facts.site}/story", blocking = facts.blocking), facts.stopped)
             ShieldSheet(facts, ShieldActions(), onDismiss = {})
         }
+        assertSays(facts.site)
+        assertSays(
+            when (facts.blocking) {
+                Blocking.On -> R.string.ux_browser_blocking_on
+                Blocking.Off -> R.string.ux_browser_blocking_off
+                Blocking.LeftAlone -> R.string.ux_browser_left_alone
+            },
+        )
     }
 
     @Test
@@ -173,14 +216,16 @@ class BrowserPicturesTest : ScreenPictureTest() {
     /** A sheet has a window of its own that does not take the large text over, so its content is drawn alone. */
     @Test
     @Config(qualifiers = PICTURE_SMALL_PHONE)
-    fun shieldOnASmallPhoneWithLargeText() =
+    fun shieldOnASmallPhoneWithLargeText() {
         picture("browser-shield-small-large") {
             WithLargeText {
                 Surface(color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxSize()) {
                     ShieldSheetPage(shield.copy(blocker = BlockerLine.BuiltInForNow), ShieldActions(), Modifier.padding(top = 24.dp))
                 }
             }
-        }.let {}
+        }
+        assertSays(R.string.ux_browser_blocker_built_in)
+    }
 }
 
 /** A made-up page in a newspaper's own look, which is not Crux's. */

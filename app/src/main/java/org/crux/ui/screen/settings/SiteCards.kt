@@ -1,11 +1,12 @@
 package org.crux.ui.screen.settings
 
-import android.content.Context
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -21,27 +22,26 @@ import androidx.compose.ui.res.stringResource
 import compose.icons.FontAwesomeIcons
 import compose.icons.fontawesomeicons.Solid
 import compose.icons.fontawesomeicons.solid.Leaf
+import kotlinx.coroutines.flow.first
 import org.crux.R
+import org.crux.ui.route.Route
 import org.crux.ui.screen.home.LiveWebPrivacyStore
 import org.crux.ui.screen.home.LiveWebSite
-import org.crux.ui.screen.home.PageReport
 import org.crux.ui.screen.home.SHEET_CARD_SHAPE
-import org.crux.ui.screen.home.SitePlace
+import org.crux.ui.screen.home.SiteReportSheet
 import org.crux.ui.screen.home.SiteWebSettings
 import org.crux.ui.screen.home.calm.DayLog
 import org.crux.ui.screen.home.calm.SiteDay
 import org.crux.ui.screen.home.hideAgain
-import org.crux.ui.screen.home.openInSystemBrowser
 import org.crux.ui.screen.home.rememberSteppedBack
-import org.crux.ui.screen.home.siteReportInfo
-import org.crux.ui.screen.home.siteReportUrl
 import org.crux.ui.screen.home.withSheetSwitch
 
 /** One card per site, fed from the app's own stores. [target]'s card starts open and says where it stands. */
 @Composable
 internal fun SiteCards(
     target: LiveWebSite?,
-    onOpenSiteUrl: (LiveWebSite, String) -> Unit,
+    onOpenRoute: (Route) -> Unit,
+    onOpenRules: () -> Unit,
     onTargetPlaced: (Int) -> Unit,
 ) {
     val context = LocalContext.current
@@ -58,7 +58,8 @@ internal fun SiteCards(
                 week = week[site] ?: SiteDay(),
                 isOpen = site.name in openSites,
                 onOpen = { open -> openSites = if (open) openSites + site.name else openSites - site.name },
-                onOpenSiteUrl = onOpenSiteUrl,
+                onOpenRoute = onOpenRoute,
+                onOpenRules = onOpenRules,
                 modifier = if (site == target) Modifier.onGloballyPositioned { onTargetPlaced(it.positionInParent().y.toInt()) } else Modifier,
             )
         }
@@ -72,13 +73,15 @@ private fun StoredSiteCard(
     week: SiteDay,
     isOpen: Boolean,
     onOpen: (Boolean) -> Unit,
-    onOpenSiteUrl: (LiveWebSite, String) -> Unit,
+    onOpenRoute: (Route) -> Unit,
+    onOpenRules: () -> Unit,
     modifier: Modifier,
 ) {
     val context = LocalContext.current
     val store = remember(context) { LiveWebPrivacyStore.get(context) }
     val state = rememberSiteSettingsState(site, settings)
-    var undo by remember { mutableStateOf<SiteResetUndo?>(null) }
+    var undo by rememberResetUndo(store)
+    var reporting by rememberSaveable { mutableStateOf(false) }
     val all by store.settings.collectAsState()
     SiteSettingsCard(
         state = state,
@@ -95,8 +98,8 @@ private fun StoredSiteCard(
                 },
                 onSwitch = { switch, on -> store.update { it.withSheetSwitch(site, switch, on) } },
                 onProtection = { level -> store.update { it.updateSite(site) { one -> one.withProtection(level) } } },
-                onReport = { openInSystemBrowser(context, reportAddress(context, site, settings)) },
-                onSitePrivacy = { onOpenSiteUrl(site, site.aiPrivacyUrl) },
+                onReport = { reporting = true },
+                onSitePrivacy = { onOpenRoute(Route.Settings.PrivacyCheckup) },
                 onReset = {
                     undo = store.settings.value.undoFor(listOf(site))
                     store.update { it.withSitesReset(listOf(site)) }
@@ -104,17 +107,24 @@ private fun StoredSiteCard(
                 onUndoReset = undo?.takeIf { it.isPossible(all) }?.let { possible -> { store.update(possible::undo) } },
             ),
     )
+    if (reporting) SiteReportSheet(site, settings, onDismiss = { reporting = false }, onOpenRules = onOpenRules)
 }
 
-/** The same report as from a site's sheet. From here no page is in front, so it names none and counts nothing. */
-private fun reportAddress(
-    context: Context,
-    site: LiveWebSite,
-    settings: SiteWebSettings,
-): String =
-    siteReportUrl(
-        siteReportInfo(context, site, settings, PageReport(), SitePlace.Other, spot = null).copy(place = null, counts = null),
-    )
+/**
+ * The way back from the last reset. Forgotten with the first change after it, or a later reset would
+ * make it look possible again and bring back what was there before the older one.
+ */
+@Composable
+private fun rememberResetUndo(store: LiveWebPrivacyStore): MutableState<SiteResetUndo?> {
+    val undo = remember { mutableStateOf<SiteResetUndo?>(null) }
+    val offered = undo.value
+    LaunchedEffect(offered) {
+        if (offered == null) return@LaunchedEffect
+        store.settings.first { !offered.isPossible(it) }
+        undo.value = null
+    }
+    return undo
+}
 
 /** The way to the pauses and stops, which are no switches of one site, and the way to start over. */
 @Composable
@@ -143,7 +153,7 @@ private fun ResetAllSites() {
     val settings by store.settings.collectAsState()
     val steppedBack = SITES_IN_ORDER.filter { rememberSteppedBack(it) != null }.toSet()
     val sites = settings.sitesToReset(SITES_IN_ORDER, steppedBack)
-    var undo by remember { mutableStateOf<SiteResetUndo?>(null) }
+    var undo by rememberResetUndo(store)
     CardResetRow(
         title = stringResource(R.string.ads_reset_all),
         text = stringResource(R.string.ads_reset_all_text),

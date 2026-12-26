@@ -50,7 +50,7 @@
 
     <!-- Opened without an address -->
     <string name="ux_browser_start_title">Open a page</string>
-    <string name="ux_browser_start_text">Without ads and trackers. When you close it, Crux forgets everything about it, sign-ins too.</string>
+    <string name="ux_browser_start_text">With ads and trackers blocked. When you close it, Crux forgets everything about it, sign-ins too.</string>
     <string name="ux_browser_start_field">Web address</string>
     <string name="ux_browser_start_example">example.com</string>
     <string name="ux_browser_start_open">Open</string>
@@ -71,12 +71,12 @@
 
     <!-- Settings, Browsing: where links open -->
     <string name="ux_links_title">Open links in</string>
-    <string name="ux_links_crux">Crux, without ads</string>
-    <string name="ux_links_crux_text">Ads and trackers are stopped, and the page is forgotten when you close it.</string>
+    <string name="ux_links_crux">Crux, with ads blocked</string>
+    <string name="ux_links_crux_text">Crux stops known ads and trackers, and forgets the page when you close it. A link that belongs to an app on this phone opens in that app.</string>
     <string name="ux_links_crux_missing">Not possible on this phone yet: its WebView can\'t keep pages apart from the sites you are signed in to.</string>
     <string name="ux_links_browser">Your browser</string>
     <string name="ux_links_browser_text">The one you use for everything else, with your own sign-ins.</string>
-    <string name="ux_links_reader_then_crux">Articles open as plain text, other links in Crux without ads.</string>
+    <string name="ux_links_reader_then_crux">Articles open as plain text, other links in Crux with ads blocked, or in the app they belong to.</string>
     <string name="ux_links_reader_then_browser">Articles open as plain text, other links in your browser.</string>
     <string name="ux_links_exceptions_none">None yet</string>
     <plurals name="ux_links_exceptions_some">

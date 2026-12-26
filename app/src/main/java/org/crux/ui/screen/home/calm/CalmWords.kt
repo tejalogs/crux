@@ -100,12 +100,10 @@ internal fun calmWords(
         }
 
         is CalmStop.CaughtUp -> {
-            // Instagram's end is told by what Crux hides after it, so nobody knows whether every post was seen.
-            val isOnlyThatSure = hasSuggestions || site == LiveWebSite.Instagram
-            val title = if (isOnlyThatSure) R.string.ux_instagram_only_suggested_left else R.string.calm_caught_up
             val goOn = if (hasSuggestions) R.string.calm_show_suggested else R.string.calm_back_to_posts
             CalmWords(
-                title = resources.getString(title),
+                // This end is told by what Crux hides after it, so nobody knows whether every post was seen.
+                title = resources.getString(R.string.ux_instagram_only_suggested_left),
                 detail = null,
                 stop = stopHere,
                 goOn = resources.getString(goOn),

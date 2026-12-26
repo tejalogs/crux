@@ -61,7 +61,8 @@ internal class RssDatabase(
                 comments_url TEXT,
                 comment_count INTEGER,
                 score INTEGER,
-                word_count INTEGER
+                word_count INTEGER,
+                sponsored INTEGER NOT NULL DEFAULT 0
             )
             """.trimIndent(),
         )
@@ -87,7 +88,28 @@ internal class RssDatabase(
             addColumnIfMissing(db, "rss_articles", "word_count", "INTEGER")
             db.execSQL(CREATE_COMMENTS_INDEX)
         }
+        if (oldVersion < 4) {
+            addColumnIfMissing(db, "rss_articles", "sponsored", "INTEGER NOT NULL DEFAULT 0")
+            markStoredSponsored(db)
+            forgetWhatServersSaid(db)
+        }
     }
+
+    /** For posts stored before the mark existed: their categories are gone, but title and address still tell. */
+    private fun markStoredSponsored(db: SQLiteDatabase) {
+        val sponsored =
+            db.rawQuery("SELECT id, title, link FROM rss_articles", null).use { c ->
+                buildList { while (c.moveToNext()) if (SponsoredItems.isSponsored(c.getString(1), c.getString(2))) add(c.getString(0)) }
+            }
+        val mark = ContentValues().apply { put("sponsored", 1) }
+        sponsored.forEach { db.update("rss_articles", mark, "id = ?", arrayOf(it)) }
+    }
+
+    /**
+     * The next look at each feed reads it whole instead of being told "nothing new". Only that way do
+     * stored posts get the mark that their categories alone give them.
+     */
+    private fun forgetWhatServersSaid(db: SQLiteDatabase) = db.execSQL("UPDATE rss_feeds SET etag = NULL, last_modified = NULL")
 
     /** Adds [column] unless it already exists, so a repeated upgrade is a no-op. */
     private fun addColumnIfMissing(
@@ -120,14 +142,15 @@ internal class RssDatabase(
         db.execSQL("CREATE INDEX IF NOT EXISTS idx_rss_signals_created ON rss_signals(created_at DESC)")
     }
 
-    fun getAllFeeds(): List<RssFeed> {
+    /** Every feed with its unread number; [hideSponsored] leaves posts marked as sponsored out of that number. */
+    fun getAllFeeds(hideSponsored: Boolean = false): List<RssFeed> {
         val db = readableDatabase
         val out = mutableListOf<RssFeed>()
         val sql =
             """
             SELECT f.id, f.url, f.title, f.site_url, f.icon_url, f.category,
                    f.display_mode, f.etag, f.last_modified, f.last_synced_at, f.last_error,
-                   COALESCE((SELECT COUNT(*) FROM rss_articles a WHERE a.feed_id = f.id AND a.is_read = 0), 0) AS unread_count
+                   COALESCE((SELECT COUNT(*) FROM rss_articles a WHERE a.feed_id = f.id AND a.is_read = 0${shownOnly(hideSponsored)}), 0) AS unread_count
             FROM rss_feeds f
             ORDER BY LOWER(f.title) ASC, f.id ASC
             """.trimIndent()
@@ -251,8 +274,8 @@ internal class RssDatabase(
                 """
                 INSERT INTO rss_articles (
                     id, feed_id, title, link, author, summary_html, snippet, image_url, published_at, fetched_at,
-                    comments_url, comment_count, score, word_count
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    comments_url, comment_count, score, word_count, sponsored
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(id) DO UPDATE SET
                     title = excluded.title,
                     link = excluded.link,
@@ -265,6 +288,7 @@ internal class RssDatabase(
                     comments_url = COALESCE(excluded.comments_url, rss_articles.comments_url),
                     comment_count = COALESCE(excluded.comment_count, rss_articles.comment_count),
                     score = COALESCE(excluded.score, rss_articles.score),
+                    sponsored = excluded.sponsored,
                     word_count = CASE WHEN rss_articles.cached_full_html IS NOT NULL THEN rss_articles.word_count
                         ELSE COALESCE(excluded.word_count, rss_articles.word_count) END
                 """.trimIndent()
@@ -285,19 +309,23 @@ internal class RssDatabase(
                 if (article.commentCount != null) stmt.bindLong(12, article.commentCount.toLong()) else stmt.bindNull(12)
                 if (article.score != null) stmt.bindLong(13, article.score.toLong()) else stmt.bindNull(13)
                 if (article.wordCount != null) stmt.bindLong(14, article.wordCount.toLong()) else stmt.bindNull(14)
+                stmt.bindLong(15, if (SponsoredItems.isSponsored(article)) 1L else 0L)
                 stmt.execute()
             }
-            // Keep the newest MAX_ARTICLES_PER_FEED per feed so the database stays fast indefinitely.
-            db.execSQL(
-                """
-                DELETE FROM rss_articles
-                WHERE feed_id = ? AND id NOT IN (
-                    SELECT id FROM rss_articles WHERE feed_id = ?
-                    ORDER BY published_at DESC LIMIT $MAX_ARTICLES_PER_FEED
+            // Keep the newest MAX_ARTICLES_PER_FEED per feed so the database stays fast indefinitely. Posts
+            // marked as sponsored are counted by themselves: nobody sees them, so they must not push others out.
+            for (sponsored in 0..1) {
+                db.execSQL(
+                    """
+                    DELETE FROM rss_articles
+                    WHERE feed_id = ?1 AND sponsored = ?2 AND id NOT IN (
+                        SELECT id FROM rss_articles WHERE feed_id = ?1 AND sponsored = ?2
+                        ORDER BY published_at DESC LIMIT $MAX_ARTICLES_PER_FEED
+                    )
+                    """.trimIndent(),
+                    arrayOf<Any>(feedId, sponsored),
                 )
-                """.trimIndent(),
-                arrayOf(feedId.toString(), feedId.toString()),
-            )
+            }
             db.setTransactionSuccessful()
         } finally {
             db.endTransaction()
@@ -307,10 +335,11 @@ internal class RssDatabase(
     fun getRecentArticles(
         feedId: Long? = null,
         limit: Int = 400,
+        hideSponsored: Boolean = false,
     ): List<RssArticle> {
         val db = readableDatabase
         val out = mutableListOf<RssArticle>()
-        val where = if (feedId != null) "WHERE a.feed_id = ?" else ""
+        val where = (if (feedId != null) "WHERE a.feed_id = ?" else "WHERE 1 = 1") + shownOnly(hideSponsored)
         val args = if (feedId != null) arrayOf(feedId.toString(), limit.toString()) else arrayOf(limit.toString())
         val sql =
             """
@@ -383,13 +412,14 @@ internal class RssDatabase(
         writableDatabase.update("rss_articles", cv, "link = ?", arrayOf(link))
     }
 
-    fun markAllRead(feedId: Long? = null) {
+    /** Marks every article (of one feed) as read; with [hideSponsored], posts nobody can see keep their mark. */
+    fun markAllRead(
+        feedId: Long? = null,
+        hideSponsored: Boolean = false,
+    ) {
         val cv = ContentValues().apply { put("is_read", 1) }
-        if (feedId != null) {
-            writableDatabase.update("rss_articles", cv, "feed_id = ?", arrayOf(feedId.toString()))
-        } else {
-            writableDatabase.update("rss_articles", cv, null, null)
-        }
+        val where = (if (feedId != null) "feed_id = ?" else "1 = 1") + shownOnly(hideSponsored)
+        writableDatabase.update("rss_articles", cv, where, feedId?.let { arrayOf(it.toString()) })
     }
 
     fun cacheFullArticle(
@@ -457,14 +487,14 @@ internal class RssDatabase(
     }
 
     /** Unread articles in the whole database (or one feed): the exact scope [markAllRead] changes. */
-    fun countUnread(feedId: Long? = null): Long =
+    fun countUnread(
+        feedId: Long? = null,
+        hideSponsored: Boolean = false,
+    ): Long =
         readableDatabase
             .rawQuery(
-                if (feedId != null) {
-                    "SELECT COUNT(*) FROM rss_articles WHERE is_read = 0 AND feed_id = ?"
-                } else {
-                    "SELECT COUNT(*) FROM rss_articles WHERE is_read = 0"
-                },
+                "SELECT COUNT(*) FROM rss_articles WHERE is_read = 0" +
+                    (if (feedId != null) " AND feed_id = ?" else "") + shownOnly(hideSponsored),
                 feedId?.let { arrayOf(it.toString()) },
             ).use { c -> if (c.moveToFirst()) c.getLong(0) else 0L }
 
@@ -528,19 +558,26 @@ internal class RssDatabase(
         return out
     }
 
-    fun pruneArticlesOlderThan(cutoffEpochMs: Long): Int =
+    /** Drops old read articles; with [hideSponsored] sponsored ones too, which nobody can read while they are hidden. */
+    fun pruneArticlesOlderThan(
+        cutoffEpochMs: Long,
+        hideSponsored: Boolean = false,
+    ): Int =
         writableDatabase.delete(
             "rss_articles",
-            "fetched_at < ? AND is_read = 1",
+            "fetched_at < ? AND (is_read = 1" + (if (hideSponsored) " OR sponsored = 1" else "") + ")",
             arrayOf(cutoffEpochMs.toString()),
         )
 
     companion object {
         internal const val DB_NAME = "crux_rss.db"
-        private const val DB_VERSION = 3
+        private const val DB_VERSION = 4
         private const val CREATE_COMMENTS_INDEX =
             "CREATE INDEX IF NOT EXISTS idx_rss_articles_comments ON rss_articles(comments_url)"
         private const val MAX_ARTICLES_PER_FEED = 150
+
+        /** Added to a WHERE: only posts not marked as sponsored, or everything. */
+        private fun shownOnly(hideSponsored: Boolean): String = if (hideSponsored) " AND sponsored = 0" else ""
     }
 }
 

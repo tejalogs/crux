@@ -2,6 +2,7 @@ package org.crux.ui.screen.settings
 
 import java.time.LocalDate
 import org.crux.ui.screen.home.LiveWebSite
+import org.crux.ui.screen.home.ShownForNow
 import org.crux.ui.screen.home.SiteHiding
 import org.crux.ui.screen.home.SiteWebSettings
 import org.crux.ui.screen.home.WebPrivacySettings
@@ -39,6 +40,9 @@ internal data class AdsHomeLine(
     /** Nothing to count yet and nothing turned off, so the line can say that it is at work. */
     val onEverywhere: Boolean get() = ads == 0 && off.isEmpty() && shownForNow.isEmpty()
 }
+
+/** The sites whose person asked to see everything. Where only one switch rests, such as Reels, ads stay hidden. */
+internal fun Map<LiveWebSite, ShownForNow>.showingEverything(): Set<LiveWebSite> = filterValues { it.tweaks == null && !it.waits }.keys
 
 /** [shownForNow] holds the sites that show everything for a while, whatever their switches say. */
 internal fun adsHomeLine(

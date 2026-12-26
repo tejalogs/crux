@@ -2,7 +2,10 @@ package org.crux.ui.screen.home
 
 import android.os.SystemClock
 import android.webkit.WebView
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.WeakHashMap
+import kotlin.coroutines.resume
 
 /**
  * Sites ship new code all the time. A page that stays open for hours keeps the old code, and once
@@ -44,6 +47,19 @@ internal fun WebView.reloadAfterCodeLoadFailure(nowMs: Long = SystemClock.elapse
     if (shouldReloadAfterFailure(last, nowMs, url)) reloadStale(nowMs)
 }
 
+/** How long a page may take to say whether text is typed on it. */
+private const val TYPED_TEXT_WAIT_MS = 3_000L
+
+/** Whether something is typed or chosen on the page. A page that does not answer counts as one that holds text. */
+internal suspend fun WebView.holdsTypedText(): Boolean =
+    withTimeoutOrNull(TYPED_TEXT_WAIT_MS) {
+        suspendCancellableCoroutine { waiting ->
+            runCatching {
+                evaluateJavascript(TYPED_TEXT_CHECK_JS) { result -> if (waiting.isActive) waiting.resume(result != "false") }
+            }.onFailure { if (waiting.isActive) waiting.resume(true) }
+        }
+    } ?: true
+
 /** Reloads only if the page holds no typed text, so a half-written reply or search is never lost. */
 private fun WebView.reloadStale(nowMs: Long) {
     runCatching {
@@ -58,16 +74,24 @@ private fun WebView.reloadStale(nowMs: Long) {
 
 /**
  * "true" when any field on the page or in an open shadow root holds typed text or a chosen file.
- * Any error counts as text, so a reload is skipped rather than risked.
+ * Two kinds of text are no draft: what stands in the page's own address, which a site puts in its
+ * search box by itself, and what is in a field nobody can see. A chosen file counts wherever its
+ * field is, since sites hide those on purpose. Any error counts as text, so a reload is skipped
+ * rather than risked.
  */
 internal const val TYPED_TEXT_CHECK_JS: String =
     "(function(){try{" +
+        "var asked=[];if(typeof location!=='undefined')new URLSearchParams(location.search).forEach(function(v){asked.push(v.trim())});" +
+        "var seen=function(e){if(!e.getBoundingClientRect)return true;var s=getComputedStyle(e);" +
+        "if(s.visibility==='hidden'||s.visibility==='collapse')return false;if(s.display==='contents')return true;" +
+        "var b=e.getBoundingClientRect();return b.width>1&&b.height>1};" +
+        "var draft=function(e,v){v=(v||'').trim();return v.length>0&&asked.indexOf(v)<0&&seen(e)};" +
         "var has=function(e){if(!e)return false;" +
-        "if(e.isContentEditable)return (e.innerText||'').trim().length>0;" +
-        "var t=e.tagName;if(t==='TEXTAREA')return (e.value||'').trim().length>0;" +
+        "if(e.isContentEditable)return draft(e,e.innerText);" +
+        "var t=e.tagName;if(t==='TEXTAREA')return draft(e,e.value);" +
         "if(t==='INPUT'){var ty=(e.type||'text').toLowerCase();" +
         "if(ty==='file')return !!(e.files&&e.files.length);" +
-        "return /^(text|search|email|url|tel)\$/.test(ty)&&(e.value||'').trim().length>0;}return false};" +
+        "return /^(text|search|email|url|tel)\$/.test(ty)&&draft(e,e.value);}return false};" +
         "var deep=function(r){var n=r.querySelectorAll('*');for(var i=0;i<n.length;i++){" +
         "if(has(n[i])||(n[i].shadowRoot&&deep(n[i].shadowRoot)))return true}return false};" +
         "var a=document.activeElement;while(a&&a.shadowRoot&&a.shadowRoot.activeElement)a=a.shadowRoot.activeElement;" +
@@ -85,15 +109,37 @@ internal fun shouldReloadAfterFailure(
     url: String?,
 ): Boolean = (lastReloadMs == null || nowMs - lastReloadMs >= STALE_RELOAD_GAP_MS) && mayReloadUnasked(url)
 
+/** The names the five sites show their own pages under. Anything else is another service, such as Meta's account centre. */
+private val OWN_HOSTS: Set<String> =
+    LiveWebSite.entries
+        .flatMap { it.cookieDomains }
+        .minus("facebook.com")
+        .flatMap(::signOutOriginsFor)
+        .map { it.removePrefix("https://") }
+        .toSet()
+
+/** Everything Instagram keeps under /accounts/ is about the account: signing in, notices, the password, the profile. */
+private val INSTAGRAM_ACCOUNT_PATH = Regex("^/accounts/", RegexOption.IGNORE_CASE)
+
 /**
- * Never reload on its own where it could throw away what the person typed or is signing in with:
- * messages, compose and submit pages, sign-in pages, and pages where Instagram wants an answer.
+ * Never reload on its own, or build anew, where it could throw away what the person typed or is
+ * signing in with: messages, compose and submit pages, sign-in and account pages, and any page that is
+ * not one of the site's own.
  */
 internal fun mayReloadUnasked(url: String?): Boolean {
     if (url.isNullOrBlank() || !url.startsWith("https://")) return false
     if (isMessagingUrl(url) || LiveWebSessionState.isAuthOrLoginUrl(url) || isInstagramHandsOffPage(url)) return false
-    val path = runCatching { java.net.URI(url).path.orEmpty() }.getOrDefault("")
+    // Without the part after "?", which often holds signs that java.net.URI refuses.
+    val uri = runCatching { java.net.URI(url.substringBefore('?').substringBefore('#')) }.getOrNull() ?: return false
+    val host = uri.host?.lowercase()?.trimEnd('.')
+    if (host !in OWN_HOSTS) return false
+    val path = uri.path.orEmpty()
+    if (host.orEmpty().endsWith("instagram.com") && INSTAGRAM_ACCOUNT_PATH.containsMatchIn(path)) return false
     return !DRAFT_PATH.containsMatchIn(path)
 }
 
-private val DRAFT_PATH = Regex("""(^|/)(compose|submit|post/new|messages|direct|messaging|chat|settings)(/|$)""", RegexOption.IGNORE_CASE)
+private val DRAFT_PATH =
+    Regex(
+        "(^|/)(compose|intent|create|submit|post/new|publish|share|sharing|messages|direct|messaging|chat|settings|mypreferences|psettings|prefs)(/|$)",
+        RegexOption.IGNORE_CASE,
+    )

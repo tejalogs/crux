@@ -3,6 +3,13 @@ package org.crux.ui.screen.home
 private val X_GROK_ICON = xNextIcon("icon-logo-grok")
 
 /**
+ * X's own ways to Grok, in both clients. In a post or a message the newer client keeps the whole
+ * address of a link to X, so one that starts with the path is never one a person wrote; and an answer
+ * somebody shares, as a card say, stays wherever it is.
+ */
+internal const val X_GROK_LINK: String = "a[href^=\"/i/grok\"]:not([href*=\"/i/grok/share\"])"
+
+/**
  * Grok and Premium in X's new client, outside the list. Buttons are known by Grok's own icon, so in
  * every language: "Explain this post" in a post's corner and the entries in its menu. A Premium link
  * goes by stylesheet only in the top bar, where no notice about the account ever is.

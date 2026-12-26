@@ -73,6 +73,12 @@ internal class BrowserPage(
 
     /** Addresses asked for since then, so a site that sends https back to http does not go round for ever. */
     private var tried: Set<String> = emptySet()
+
+    /** The address WebView asked for as the next page. It says so for a way back and a form, too, which [tried] never hears of. */
+    @Volatile
+    private var requested: String? = null
+
+    @Volatile
     private var refusedCertificate: String? = null
 
     init {
@@ -134,7 +140,8 @@ internal class BrowserPage(
 
     fun reload() {
         val address = states.value.address ?: return
-        tried = emptySet()
+        // The page is asked for again, whichever way that goes.
+        tried = setOf(address)
         when {
             live == null -> {
                 states.update { it.copy(pane = BrowserPane.Page, progress = 0) }
@@ -185,7 +192,9 @@ internal class BrowserPage(
         try {
             val seen = request.seen()
             if (seen.isMainFrame) {
-                guard.pageAskedFor()
+                requested = seen.url
+                refusedCertificate = null
+                guard.pageAskedFor(seen.url)
                 live?.styler?.prepareAndWait(seen.url)
                 null
             } else {
@@ -217,6 +226,7 @@ internal class BrowserPage(
             // A link that leads nowhere is dropped; if it was the only one there is nothing to show.
             BrowserStep.Ignore -> if (mainFrame && shown == null) trouble(BrowserPane.NoAnswer, states.value.link)
         }
+        if (mainFrame) guard.oldPageStays()
         return true
     }
 
@@ -225,6 +235,7 @@ internal class BrowserPage(
         mainFrame: Boolean,
     ): Boolean {
         if (mainFrame) {
+            guard.pageGoesOnTo(url)
             tried = tried + url
             refusedCertificate = null
             live?.styler?.prepareAtOnce(url)
@@ -261,6 +272,7 @@ internal class BrowserPage(
         guard.pageStarts(url)
         nowShown(url)
         tried = emptySet()
+        requested = null
         states.update {
             it.copy(
                 pane = BrowserPane.Page,
@@ -307,7 +319,7 @@ internal class BrowserPage(
         live?.styler?.nudge()
     }
 
-    /** A finger was on the page. */
+    /** The person tapped the page, or pressed a key that does the same. */
     fun touched() {
         manners.touched()
         settled()
@@ -319,7 +331,9 @@ internal class BrowserPage(
     /** The page asked for a file from the phone, which this browser never gives. Said, or the tap would seem lost. */
     fun wantsFile() = say(R.string.ux_browser_cannot_send)
 
-    fun finished() {
+    /** WebView is done with [url], also when no page came of it. */
+    fun finished(url: String? = null) {
+        guard.doneWith(url)
         states.update { it.copy(progress = null) }
         updateBack()
         painted()
@@ -342,7 +356,7 @@ internal class BrowserPage(
 
     /** The site could not prove who it is. Only the page itself matters; a part of one is simply left out. */
     fun certificateRefused(url: String?) {
-        if (tried.none { samePage(it, url) }) return
+        if (tried.none { samePage(it, url) } && !samePage(requested, url)) return
         refusedCertificate = url
         trouble(BrowserPane.BadCertificate, url)
     }

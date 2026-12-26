@@ -1,6 +1,6 @@
 'use strict';
 // How the engine treats a list that re-uses its rows, tried with X's switches on X's newer client.
-module.exports = ({ test, check, open, totals, app, rows, row, post, person, whoToFollow, quoted }) => {
+module.exports = ({ test, check, open, totals, app, rows, row, post, person, whoToFollow, quoted, trend }) => {
   const feed = (n, from = 1) => Array.from({ length: n }, (_, i) => post({ by: `p${from + i}`, id: String(1000 + from + i) }));
   const li = (page, i) => page.$(`li[data-index="${i}"]`);
   // Our marks: every data attribute the made-up client does not write itself.
@@ -153,6 +153,82 @@ module.exports = ({ test, check, open, totals, app, rows, row, post, person, who
     page.change(() => { li(page, 0).innerHTML = post({ by: 'cat', id: '3', h: 300 }); });
     page.wait(3000); page.look(); page.wait(1000);
     check.is(3, totals(page)[2], 'and the one put into the first row');
+  });
+
+  test('posts are counted while somebody scrolls on and on, before any scan can run', () => {
+    const page = open('XPromoted', app(rows(...Array.from({ length: 4 }, (_, i) => post({ by: `p${i}`, id: String(1 + i), h: 300 })))));
+    page.look();
+    const list = page.$('ul');
+    for (let n = 0; n < 6; n++) {
+      // The finger is on the screen all the time, and each post is there for a moment only.
+      page.fire('touchmove', page.document.body, { touches: [{ clientX: 200, clientY: 400 }] });
+      page.fire('scroll', page.document);
+      page.change(() => { list.innerHTML = rows(post({ by: 'shop', id: String(80 + n), ad: 'link' }), post({ by: 'x', id: String(100 + n), h: 700 })); });
+      page.look();
+      page.wait(200);
+    }
+    page.wait(3000);
+    check.is([6, 8], [totals(page)[0], totals(page)[2]], 'adverts, and posts: two at first and then six');
+  });
+
+  // ---- a photo, the composer and other layers over the page ----
+  const LAYERS = ['/p1/status/1001/photo/1', '/p1/status/1001/video/1', '/p1/status/1001/mediaviewer', '/compose/post', '/p1/status/1001/analytics', '/i/spaces/1abc/peek', '/a/new/one'];
+  /** Opens a layer at an address of its own, does something under it, and closes it again. */
+  const layer = (page, path, under = () => {}) => {
+    const home = page.window.location.href, box = page.document.createElement('div');
+    page.touch();
+    page.go(`https://x.com${path}`);
+    page.change(() => { page.document.body.appendChild(box); });
+    page.wait(4000);
+    under();
+    page.touch();
+    page.go(home);
+    page.change(() => { box.remove(); });
+    page.wait(4000);
+  };
+  const discover = () => rows(post({ by: 'ann', id: '100', opened: true }), post({ by: 'bob', id: '101' }), '<div h="40"><h2>Discover more</h2></div>', ...feed(12, 200));
+  for (const [where, url, html] of [
+    ['Home', 'https://x.com/home', () => app(rows(...feed(3), whoToFollow(), `<div>${trend(1)}${trend(2)}</div>`, post({ by: 'shop', id: '5', ad: 'link' }), ...feed(3, 10)))],
+    ['a post\'s page', 'https://x.com/ann/status/100', () => app(discover(), { bar: '' })],
+  ]) test(`what is hidden on ${where} stays so behind a layer, nothing moves, and nothing is counted again`, () => {
+    const page = open('all', html(), { url });
+    // The look that counts what the stylesheet hides by itself comes a little later.
+    page.wait(20000);
+    const state = () => page.all('li').map((l) => [page.top(`li[data-index="${l.getAttribute('data-index')}"]`), page.boxOf(l).height, l.descendants().filter((e) => page.visible(e)).length]);
+    const before = state(), counted = totals(page);
+    check(counted[1] > 0, 'something is hidden to begin with');
+    LAYERS.forEach((path) => {
+      layer(page, path, () => check.is(before, state(), `behind ${path}`));
+      check.is(before, state(), `after ${path}`);
+      check.is(counted, totals(page), `the counts after ${path}`);
+    });
+  });
+  test('an advert put into a row while a layer is open is hidden and counts', () => {
+    const page = open('XPromoted', app(rows(...feed(3), post({ by: 'shop', id: '5', ad: 'link' }))));
+    layer(page, '/compose/post', () => page.change(() => { li(page, 3).innerHTML = post({ by: 'deli', id: '6', ad: 'link' }); }));
+    check(!page.sees('[data-href="/deli/status/6"]'), 'it shows');
+    check.is(2, totals(page)[0], 'adverts');
+  });
+  test('another page in the same list is judged by its own address', () => {
+    const page = open(['all'], app(rows(...feed(3), `<div>${trend(1)}${trend(2)}</div>`)));
+    check(!page.sees('[data-href="/i/trending/1"]'), 'hidden on Home');
+    page.go('https://x.com/explore');
+    page.change(() => { page.$('ul').innerHTML = rows(`<div>${trend(1)}${trend(2)}</div>`, trend(3), trend(4)); });
+    page.wait(3000);
+    [1, 2, 3, 4].forEach((n) => check(page.sees(`[data-href="/i/trending/${n}"]`), `trend ${n} is hidden on Explore`));
+    page.go('https://x.com/i/connect_people');
+    page.change(() => { page.$('ul').innerHTML = rows(whoToFollow()); });
+    page.wait(3000);
+    check(page.sees('[data-href="/dee"]'), 'an account is hidden on the page of accounts');
+  });
+  test('the same advert on another page counts once, another heading there again', () => {
+    const page = open('all', app(rows(...feed(3), post({ by: 'shop', id: '5', ad: 'link' }), whoToFollow())));
+    page.wait(20000);
+    const first = totals(page);
+    page.go('https://x.com/ann/status/100');
+    page.change(() => { page.$('ul').innerHTML = rows(post({ by: 'ann', id: '100', opened: true }), post({ by: 'shop', id: '5', ad: 'link' }), whoToFollow()); });
+    page.wait(4000);
+    check.is([1, first[1] + 1], totals(page).slice(0, 2), 'adverts, other things');
   });
 
   test('a public list hides its row in the same way, and lets go of it', () => {

@@ -103,7 +103,9 @@ private fun quoteJs(value: String): String = "'" + value.replace("\\", "\\\\").r
 /**
  * A document-start script that sums the badge counts (one per nav link) on [site]'s own nav links and posts the sum
  * when it changes. It only reads: no clicks, no requests, no writes to the page. It stays out of
- * other hosts, frames and composers, and says nothing until it has found the nav.
+ * other hosts, frames and composers, and says nothing until it has found the nav. The console and the
+ * timer are bound at the start, and the message stands outside the functions that use it: whatever the
+ * page replaces later, it never gets to see the message's secret.
  */
 internal fun unreadObserverScript(
     site: LiveWebSite,
@@ -119,7 +121,7 @@ internal fun unreadObserverScript(
             var hosts=[$hosts],h=location.hostname.toLowerCase();
             if(!hosts.some(function(x){return h===x||h.endsWith('.'+x)}))return;
             var sels=[$selectors];
-            var dbg=console.debug,con=console,setT=window.setTimeout,Obs=window.MutationObserver;
+            var say=console.debug.bind(console),wait=window.setTimeout.bind(window),Obs=window.MutationObserver,msg=$post;
             if(!Obs)return;
             var labelRx=/(\d{1,3})\+?\s+(unread|new|notifications?|messages?)/i,altLabelRx=/^(?:notifications?|messages?|messaging|direct|inbox|chat)\b[^0-9]{1,14}(\d{1,3})\+?(?:\s|$|\))/i,leafRx=/^\d{1,3}\+?$/;
             var notifPathRx=/^\/(?:i\/)?notifications$/i,msgPathRx=/^\/(?:messages|messaging|direct|direct\/inbox|message\/inbox|message\/unread|i\/chat)$/i;
@@ -202,9 +204,9 @@ internal fun unreadObserverScript(
               var sum=notifBest+msgBest+otherSum;
               if(!found||sum===last)return;
               last=sum;
-              try{dbg.call(con,$post+sum)}catch(e){}
+              try{say(msg+sum)}catch(e){}
             };
-            var later=function(){if(!timer)timer=setT.call(window,scan,$UNREAD_SCAN_THROTTLE_MS)};
+            var later=function(){if(!timer)timer=wait(scan,$UNREAD_SCAN_THROTTLE_MS)};
             new Obs(later).observe(document.documentElement,{childList:true,subtree:true,characterData:true});
             later();
           }catch(e){}

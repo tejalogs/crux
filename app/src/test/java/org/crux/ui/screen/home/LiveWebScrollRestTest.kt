@@ -69,8 +69,8 @@ class LiveWebScrollRestTest {
         assertTrue(js.contains("var refused=new WeakMap();"))
         assertTrue(js.contains("if(rp)return rp;"))
         assertTrue("refused feed videos stop preloading", js.contains("v.preload='none'"))
-        assertTrue("a tap still allows playback", js.contains("allowed.add(this);"))
-        assertTrue("the play listener leaves an already paused video alone", js.contains("if(v.paused)return;"))
+        assertTrue("a tap still allows playback", js.contains("allowed.add(v);"))
+        assertTrue("the play listener leaves an already paused video alone", js.contains("mayPlay(v)||v.paused||insists(v))return;"))
         assertFalse("the old per-call pause is gone", js.contains("try{this.autoplay=false;this.pause();}catch(e){}"))
     }
 }

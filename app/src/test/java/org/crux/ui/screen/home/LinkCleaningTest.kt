@@ -6,6 +6,9 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import java.io.File
 import java.net.URI
 
@@ -19,6 +22,8 @@ private data class Row(
 private fun unchanged(link: String) = Row(link, link)
 
 /** Link cleaning with the rules the app ships. The links are made up, in the shape the sites really use. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], manifest = Config.NONE)
 class LinkCleaningTest {
     private val rules = LinkCleaningRules.parse(File("src/main/assets/${LinkCleaningStore.ASSET}").readText())
 
@@ -30,6 +35,16 @@ class LinkCleaningTest {
                 assertEquals("$use twice ${row.link}", cleaned, cleanLink(cleaned, use, rules))
             }
         }
+
+    /** `java.net.URI` knows no host for these, but every browser does. */
+    @Test
+    fun hostsOfOtherScriptsAndWithAnUnderscoreAreCleanedToo() =
+        check(
+            Row("https://faß.de/a?utm_source=feed&b=1", "https://faß.de/a?b=1"),
+            Row("https://my_blog.example.com/1?fbclid=x", "https://my_blog.example.com/1"),
+            Row("https://l.instagram.com/?u=https%3A%2F%2Fmy_blog.example.com%2Fpost&e=x", "https://my_blog.example.com/post"),
+            Row("https://l.facebook.com/l.php?u=https%3A%2F%2Ffa%C3%9F.de%2Fa%3Futm_source%3Dfeed", "https://faß.de/a"),
+        )
 
     @Test
     fun x() =
@@ -49,6 +64,10 @@ class LinkCleaningTest {
             unchanged("https://x.com/i/flow/login?redirect_after_login=%2Fhome&t=1"),
             unchanged("https://x.com/i/oauth2/authorize?client_id=1&state=2&s=3"),
             unchanged("https://x.com/account/begin_password_reset?t=1"),
+            unchanged("https://twitter.com/i/u?t=1&cn=ZmxleGli&sig=0a1b&iid=2c&uid=3"),
+            unchanged("https://x.com/i/o?t=1&sig=0a1b&s=5"),
+            // Not one of them: a member's page and a list whose addresses begin alike.
+            Row("https://x.com/i/user/12?s=21", "https://x.com/i/user/12"),
         )
 
     @Test
@@ -105,6 +124,16 @@ class LinkCleaningTest {
         )
 
     @Test
+    fun linkedInsMailSettingsAreLeftWholeAndItsWarningsAreNotSkipped() =
+        check(
+            unchanged("https://www.linkedin.com/comm/psettings/email-unsubscribe?midToken=AQ&midSig=1&eid=3&trk=eml"),
+            unchanged("https://www.linkedin.com/redir/suspicious-page?url=https%3A%2F%2Fbad.example%2Fa"),
+            unchanged("https://www.linkedin.com/redir/general-malware-page?url=https%3A%2F%2Fbad.example%2Fa"),
+            Row("https://www.linkedin.com/redir/redirect?url=https%3A%2F%2Fnews.example%2Fa&urlhash=x&trk=y", "https://news.example/a"),
+            Row("https://www.linkedin.com/redir/redirect/?url=https%3A%2F%2Fnews.example%2Fa", "https://news.example/a"),
+        )
+
+    @Test
     fun linkedInsJobSearchKeepsEverything() =
         check(
             unchanged("https://www.linkedin.com/jobs/search/?currentJobId=3712&keywords=kotlin&origin=JOBS_HOME&refId=a&trackingId=b&trk=c"),
@@ -153,6 +182,39 @@ class LinkCleaningTest {
                 "https://www.google.com/search?q=kotlin&sca_esv=1&ei=2&ved=3",
                 "https://www.google.com/search?q=kotlin",
             ),
+        )
+
+    @Test
+    fun whatALinkLeadsToIsKeptWhenSharedToo() =
+        check(
+            unchanged("https://www.facebook.com/media/set/?set=a.123&type=3"),
+            Row("https://www.facebook.com/asha/posts/1?__tn__=R&ref=b", "https://www.facebook.com/asha/posts/1?__tn__=R&ref=b", "https://www.facebook.com/asha/posts/1"),
+            Row(
+                "https://www.wsj.com/a/b?st=AbC&reflink=desktopwebshare_permalink",
+                "https://www.wsj.com/a/b?st=AbC&reflink=desktopwebshare_permalink",
+                "https://www.wsj.com/a/b?st=AbC",
+            ),
+            unchanged("https://www.amazon.com/s?keywords=usb+cable"),
+            unchanged("https://www.amazon.co.uk/gp/search?keywords=usb+cable&refinements=p_36%3A1"),
+            Row(
+                "https://www.amazon.in/s/ref=nb?k=usb&refinements=p_36&qid=1&crid=2",
+                "https://www.amazon.in/s/ref=nb?k=usb&refinements=p_36&qid=1&crid=2",
+                "https://www.amazon.in/s/ref=nb?k=usb&refinements=p_36",
+            ),
+            // On a product's page the search it was found with is only a trace.
+            Row(
+                "https://www.amazon.com/dp/B0ABC?keywords=usb&psc=1",
+                "https://www.amazon.com/dp/B0ABC?keywords=usb&psc=1",
+                "https://www.amazon.com/dp/B0ABC?psc=1",
+            ),
+        )
+
+    @Test
+    fun everyCampaignMarkGoesInSmallLettersAndCapitals() =
+        check(
+            Row("https://shop.example/a?utm_klaviyo_id=1&UTM_SOURCE=x&utm_nooverride=1&utm_hp_ref=2&id=3", "https://shop.example/a?id=3"),
+            Row("https://shop.example/a?utm_sq=1&utm_feed=2&utm_expid=3&utm_pageloadtype=4&utm_cta=5&FBCLID=6&Gclid=7", "https://shop.example/a"),
+            unchanged("https://shop.example/a?utm=1&my_utm_source=2&S=3"),
         )
 
     /** The old cleaner took these names off every site, and broke the links. */

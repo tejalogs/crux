@@ -7,6 +7,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Looper
 import android.os.TransactionTooLargeException
+import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import android.webkit.WebChromeClient
@@ -88,6 +89,10 @@ class BrowserPageTest {
 
     private val BrowserPage.pane get() = state.value.pane
     private val BrowserPage.asked get() = shadowOf(view.value!!).lastLoadedUrl
+
+    /** A finger on the page: what it does, and how far down it is then. */
+    private fun WebView.finger(vararg steps: Pair<Int, Float>) =
+        steps.forEach { (action, y) -> dispatchTouchEvent(MotionEvent.obtain(0, 0, action, 5f, y, 0)) }
 
     private fun nextStarted(): Intent? = shadowOf(app).nextStartedActivity
 
@@ -173,6 +178,38 @@ class BrowserPageTest {
         page.reload()
         settle()
         assertEquals("the person may try again", BrowserPane.Page, page.pane)
+    }
+
+    /** A hotel's network answers with its own certificate, and the page was there before. */
+    @Test
+    fun aCertificateIsNamedAfterReloadToo() {
+        val page = shownPage(story)
+        page.started(story)
+        page.reload()
+        page.certificateRefused(story)
+        assertEquals(BrowserPane.BadCertificate, page.pane)
+    }
+
+    /** WebView announces neither: it only asks for the page. */
+    @Test
+    fun aCertificateIsNamedOnTheWayBackAndAfterAForm() {
+        val other = "https://shop.example.org/order"
+        val page = shownPage(story)
+        page.started(story)
+        page.answer(Request(other, mainFrame = true))
+        page.certificateRefused("https://pictures.example.net/a.png")
+        assertEquals("a part of the page is only left out", BrowserPane.Page, page.pane)
+        page.certificateRefused(other)
+        assertEquals(BrowserPane.BadCertificate, page.pane)
+        // WebView's own error page is not that page.
+        page.started(other)
+        assertEquals(BrowserPane.BadCertificate, page.pane)
+
+        page.answer(Request(other, mainFrame = true))
+        page.started(other)
+        assertEquals("asked for again, and this time it is who it says", BrowserPane.Page, page.pane)
+        page.certificateRefused(other)
+        assertEquals("that request is over", BrowserPane.Page, page.pane)
     }
 
     @Test
@@ -293,7 +330,7 @@ class BrowserPageTest {
         assertTrue(client.onJsConfirm(web, story, "Really?", null))
         assertTrue(client.onJsPrompt(web, story, "Name?", "", null))
 
-        web.dispatchTouchEvent(MotionEvent.obtain(0, 0, MotionEvent.ACTION_UP, 5f, 5f, 0))
+        web.finger(MotionEvent.ACTION_DOWN to 5f, MotionEvent.ACTION_UP to 5f)
         assertFalse("somebody tapped something, so the page may ask", client.onJsConfirm(web, story, "Really?", null))
     }
 
@@ -408,6 +445,69 @@ class BrowserPageTest {
         page.goesTo("https://news.example.com/files", tapped = true, redirect = false, mainFrame = true)
         page.download("https://files.example.com/b.pdf")
         assertEquals("https://files.example.com/b.pdf", nextStarted()!!.dataString)
+    }
+
+    /** A download button a script made is no link, so WebView names no tap: the key itself has to count. */
+    @Test
+    fun aKeyThatPressesAButtonIsATap() {
+        // Robolectric's WebView takes no keys; the real one shows each to this listener first.
+        var keys: View.OnKeyListener? = null
+        val page =
+            page(story) { context, _ ->
+                object : WebView(context) {
+                    override fun setOnKeyListener(listener: OnKeyListener?) {
+                        keys = listener
+                    }
+                }
+            }
+        page.appear(app)
+        settle()
+        page.started(story)
+        fun press(key: Int) = keys!!.onKey(page.view.value, key, KeyEvent(KeyEvent.ACTION_DOWN, key))
+        press(KeyEvent.KEYCODE_DPAD_DOWN)
+        press(KeyEvent.KEYCODE_A)
+        page.download("https://files.example.com/app.apk")
+        assertNull("moving about and writing are no taps", nextStarted())
+        assertFalse("the key stays the page's own", press(KeyEvent.KEYCODE_ENTER))
+        page.download("https://files.example.com/app.apk")
+        assertEquals("https://files.example.com/app.apk", nextStarted()!!.dataString)
+    }
+
+    /** The server answered with nothing (204), or a short link led into another app: the page in sight is still the one that asks. */
+    @Test
+    fun aRequestThatBringsNoPageGivesTheOldOneItsPlaceBack() {
+        val page = shownPage(story)
+        page.started(story)
+        page.answer(Request("https://ads.example/a.js"))
+        val web = page.view.value!!
+        page.answer(Request("https://other.org/ping", mainFrame = true))
+        assertEquals(0, page.stopped.value.count)
+        shadowOf(web).webViewClient.onPageFinished(web, "https://other.org/ping")
+        assertEquals(1, page.stopped.value.count)
+
+        page.answer(Request("https://short.example.com/x", mainFrame = true))
+        assertTrue(page.goesTo("mailto:someone@example.com", tapped = true, redirect = true, mainFrame = true))
+        assertEquals(1, page.stopped.value.count)
+        page.answer(Request("https://other.org/", mainFrame = true))
+        assertTrue(page.goesTo("mailto:someone@example.com", tapped = true, redirect = false, mainFrame = false))
+        assertEquals("a frame decides nothing", 0, page.stopped.value.count)
+    }
+
+    @Test
+    fun aScrollIsNoTapThatLetsAFileLeave() {
+        val page = shownPage(story)
+        page.started(story)
+        val web = page.view.value!!
+        web.finger(MotionEvent.ACTION_DOWN to 400f, MotionEvent.ACTION_MOVE to 100f, MotionEvent.ACTION_UP to 100f)
+        page.download("https://files.example.com/app.apk")
+        assertNull("reading on is not asking for a file", nextStarted())
+        web.finger(MotionEvent.ACTION_DOWN to 400f, MotionEvent.ACTION_MOVE to 100f, MotionEvent.ACTION_MOVE to 400f, MotionEvent.ACTION_UP to 400f)
+        page.download("https://files.example.com/app.apk")
+        assertNull("nor is going down and back again", nextStarted())
+
+        web.finger(MotionEvent.ACTION_DOWN to 400f, MotionEvent.ACTION_MOVE to 402f, MotionEvent.ACTION_UP to 402f)
+        page.download("https://files.example.com/app.apk")
+        assertEquals("no finger is quite still", "https://files.example.com/app.apk", nextStarted()!!.dataString)
     }
 
     @Test

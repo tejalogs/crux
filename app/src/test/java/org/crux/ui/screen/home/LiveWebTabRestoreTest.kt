@@ -64,8 +64,31 @@ class LiveWebTabRestoreTest {
             assertFalse("$url is not opened again on another day", LiveWebSessionState.isRestorableUrl(ig, url))
         }
         assertTrue(LiveWebSessionState.isLeftoverSignInUrl("https://www.instagram.com/accounts/login/"))
-        assertTrue(LiveWebSessionState.isLeftoverSignInUrl("https://www.linkedin.com/checkpoint/challenge/abc"))
+        assertTrue(LiveWebSessionState.isLeftoverSignInUrl("https://www.linkedin.com/uas/login"))
         assertFalse(LiveWebSessionState.isLeftoverSignInUrl("https://www.instagram.com/"))
+    }
+
+    @Test
+    fun nobodySignedInIsTakenAwayFromAnAccountCheckOnAnySite() {
+        listOf(
+            "https://www.instagram.com/accounts/password/reset/",
+            "https://www.instagram.com/accounts/password/change/",
+            "https://www.linkedin.com/checkpoint/challenge/abc",
+            "https://www.linkedin.com/checkpoint/challengesV2/abc",
+            "https://www.linkedin.com/checkpoint/rp/request-password-reset",
+            "https://x.com/account/access",
+            "https://twitter.com/account/login_verification",
+            "https://x.com/i/flow/add_phone",
+            "https://www.reddit.com/challenge/abc",
+        ).forEach { assertFalse(it, LiveWebSessionState.isLeftoverSignInUrl(it)) }
+        listOf(
+            "https://www.linkedin.com/login",
+            "https://www.linkedin.com/checkpoint/lg/login-submit",
+            "https://x.com/i/flow/login",
+            "https://x.com/i/flow/signup",
+            "https://x.com/login",
+            "https://www.reddit.com/login/",
+        ).forEach { assertTrue(it, LiveWebSessionState.isLeftoverSignInUrl(it)) }
     }
 
     @Test

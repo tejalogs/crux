@@ -40,7 +40,7 @@ internal val X_NEXT_ROW_RULE: Regex = Regex("""(?:^|[\s>])li(?:\[[^\]]*]|:(?:has
 /** What the author wrote, and the card, pictures and author line under and above it. */
 internal const val X_NEXT_TEXT: String =
     "[data-navigation-stop] [id\$=\"-text\"],[data-navigation-stop] [id\$=\"-attachments\"]," +
-        "[data-navigation-stop] [id\$=\"-author\"],[data-navigation-stop] [dir=\"auto\"],[data-slot=\"embedded-tweet-frame\"]"
+        "[data-navigation-stop] [id\$=\"-author\"],[data-navigation-stop] [dir=\"auto\"],[data-immersive-viewer] [dir=\"auto\"],[data-slot=\"embedded-tweet-frame\"]"
 
 /** A post's Save button while the post is not saved yet. */
 internal const val X_NEXT_BOOKMARK_BUTTON: String =
@@ -67,15 +67,27 @@ internal fun xNextIcon(name: String): String = "[href=\"#$name\"],[data-icon=\"$
  */
 internal val X_NEXT_SHARED_JS: String =
     """
-    var xPath=function(){return location.pathname||''};
     var xAll=function(e,sel){return [].slice.call(e.querySelectorAll(sel))};
     var xText=function(e){return e?clean(e.textContent):''};
     var xHolds=function(r,sel){return !!r.querySelector(sel)};
     var xIsForm=function(r){return xHolds(r,'input,textarea,form,[contenteditable]')};
     // Home and a post's page, the two places where a box of X's own is never what the person came for.
-    var xOnFeed=function(){return /^\/home\/?$|^\/(?:i\/web|[^\/]+)\/status\/[0-9]+\/?$/.test(xPath())};
+    var xFeedRx=/^\/home\/?$|^\/(?:i\/web|[^\/]+)\/status\/[0-9]+\/?$/;
+    // The address of the page a row belongs to. X lays photos, videos, the composer and more over a page
+    // and gives each an address of its own, while the list behind it stays as it is. So a list first seen
+    // on Home or a post's page still counts as that page for as long as one of its rows holds what it held.
+    var xLists=new WeakMap(),xHeld=new WeakMap();
+    var xPath=function(r){
+      var now=location.pathname||'',list=r.parentElement,was=list&&xLists.get(list);
+      if(xFeedRx.test(now)){if(list)xLists.set(list,now);xHeld.set(r,rowKeyOf(r));return now;}
+      if(!was)return now;
+      if([].some.call(list.children,function(l){return xHeld.has(l)&&xHeld.get(l)===rowKeyOf(l)})){xHeld.set(r,rowKeyOf(r));return was;}
+      xLists.delete(list);
+      return now;
+    };
+    var xOnFeed=function(r){return xFeedRx.test(xPath(r))};
     // Messages, notices, settings and what a person pays for: a link there is part of what they came to read.
-    var xIsPersonal=function(){return /^\/(settings|notifications|messages|i\/(premium|verified|monetization|chat|messages))(\/|_|$)/i.test(xPath())};
+    var xIsPersonal=function(){return /^\/(settings|notifications|messages|i\/(premium|verified|monetization|chat|messages))(\/|_|$)/i.test(location.pathname||'')};
     var xLinkPath=function(a){return (a.getAttribute('href')||'').replace(/^https?:\/\/[^\/]+/i,'').replace(/[?#].*$/,'')};
     var xOwns=function(p,e){
       var q=e.closest('$X_NEXT_QUOTE'),a=e.closest('article');
@@ -99,12 +111,13 @@ internal val X_NEXT_SHARED_JS: String =
     // The heading of a row that is not one post: the first one outside every post.
     var xHead=function(r){return xText(xAll(r,'h1,h2,[role="heading"]').filter(function(h){return !h.closest('article')})[0])};
     // The signed-in person's own handle: from the profile link of the older client's menu, or their
-    // picture on the account button in the newer one's top bar.
+    // picture on the account button in either one's top bar. Empty until a page with one of them was open.
     var xMe=function(){
       if(!keep.xMe){
         var a=document.querySelector('a[data-testid="AppTabBar_Profile_Link"]');
         var i=document.querySelector('button[aria-label="Account menu"] img[alt^="@"],header button img[alt^="@"]');
-        var name=a?xLinkPath(a):i?i.getAttribute('alt'):'';
+        var o=document.querySelector('[data-testid="DashButton_ProfileIcon_Link"] [data-testid^="UserAvatar-Container-"]');
+        var name=a?xLinkPath(a):i?i.getAttribute('alt'):o?o.getAttribute('data-testid').slice(21):'';
         keep.xMe=(name||'').replace(/^[\/@]|\/$/g,'').toLowerCase();
       }
       return keep.xMe;

@@ -273,6 +273,37 @@ class EngineKeeperTest {
     }
 
     @Test
+    fun `a list that failed on Wi-Fi waits for its two weeks on mobile data`() {
+        val keeper = start()
+        runBlocking { keeper.refresh(byHand = false) }
+        val answer = server.answer
+        server.answer = { Answer(500) }
+        now += 3 * DAY
+        runBlocking { keeper.refresh(byHand = false) }
+        server.answer = answer
+        server.asked.clear()
+
+        now += 2 * HOUR
+        network = NetworkCost.Metered
+        runBlocking { keeper.refresh(byHand = false) }
+        assertTrue("three days old is not two weeks old", server.asked.isEmpty())
+        network = NetworkCost.Free
+        runBlocking { assertTrue(keeper.refresh(byHand = false)) }
+        assertEquals("on Wi-Fi it is tried again", common.size, server.asked.size)
+    }
+
+    @Test
+    fun `when a list is due`() {
+        fun due(confirmedAgo: Long?, failedAgo: Long?, after: Long) =
+            isListDue(confirmedAgo?.let { now - it } ?: 0L, failedAgo?.let { now - it } ?: 0L, now, after)
+        assertFalse(due(3 * DAY, 2 * HOUR, 14 * DAY))
+        assertTrue(due(3 * DAY, 2 * HOUR, 3 * DAY))
+        assertFalse("not before an hour has passed", due(3 * DAY, HOUR / 2, 3 * DAY))
+        assertTrue("without it there is no engine", due(null, 2 * HOUR, 14 * DAY))
+        assertTrue(due(null, null, 14 * DAY))
+    }
+
+    @Test
     fun `an app update builds again from the saved lists without the network`() {
         runBlocking { start().refresh(byHand = false) }
         server.asked.clear()

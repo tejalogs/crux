@@ -19,8 +19,13 @@ internal object LiveWebInstagramPageCases {
     private val folder = File("build/page-scripts/instagram")
     private val cases = File("src/test/resources/live-web-instagram")
 
-    private fun script(tweaks: Set<SiteTweak>): String =
-        requireNotNull(buildSiteScript(LiveWebSite.Instagram, tweaks, bridgeToken = TOKEN))
+    /** A public list's rule that goes by the words of a post. */
+    private val listRules = sequenceOf("www.instagram.com##article:has-text(win a prize)")
+
+    private fun script(
+        tweaks: Set<SiteTweak>,
+        community: CommunityRules = CommunityRules.Empty,
+    ): String = requireNotNull(buildSiteScript(LiveWebSite.Instagram, tweaks, bridgeToken = TOKEN, community = community))
 
     private val written: File by lazy {
         val usual = LiveWebConfig.defaultsFor(LiveWebSite.Instagram).tweaks
@@ -35,6 +40,7 @@ internal object LiveWebInstagramPageCases {
                 "reels" to script(setOf(SiteTweak.InstagramReels)),
                 "noreels" to script(usual - SiteTweak.InstagramReels),
                 "tap" to tapToPlayScript(),
+                "lists" to script(usual, community = parseCommunityRules(listRules, LiveWebSite.Instagram)),
             )
         folder.mkdirs()
         scripts.forEach { (name, text) -> File(folder, "$name.js").writeText(text) }

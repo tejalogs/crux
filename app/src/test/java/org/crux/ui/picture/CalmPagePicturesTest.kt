@@ -49,7 +49,10 @@ class CalmPagePicturesTest : ScreenPictureTest() {
         name: String,
         dark: Boolean = false,
         appearance: GlobalAppearance = GlobalAppearance(),
-    ) = picture(name, dark, appearance) { CalmSettingsScreen(onBack = {}) }
+    ) {
+        picture(name, dark, appearance) { CalmSettingsScreen(onBack = {}) }
+        assertSays(R.string.calm_page_intro)
+    }
 
     private fun aDay() {
         val log = DayLog.get(context)
@@ -75,6 +78,7 @@ class CalmPagePicturesTest : ScreenPictureTest() {
     fun theWholePage() {
         aDay()
         page("calm-page-whole")
+        assertSays(R.string.calm_page_off)
     }
 
     @Test
@@ -86,6 +90,7 @@ class CalmPagePicturesTest : ScreenPictureTest() {
         why(R.string.calm_rule_reels)
         why(R.string.calm_rule_pause)
         why(R.string.calm_rule_trends)
+        assertSays(R.string.calm_nights_from)
         rule.savePicture("calm-page-whole-dark")
     }
 
@@ -115,6 +120,7 @@ class CalmPagePicturesTest : ScreenPictureTest() {
         web.update { off.applyTo(it) }
         calm.update { off.applyTo(it) }
         page("calm-page-all-off")
+        assertSays(R.string.calm_page_off_now)
     }
 
     /** One site turned off, one shown for a few minutes, one switch resting, and a mixed rule. */
@@ -131,6 +137,7 @@ class CalmPagePicturesTest : ScreenPictureTest() {
         ShowForNow.start(LiveWebSite.Instagram, SystemClock.elapsedRealtime(), setOf(SiteTweak.InstagramReels))
         SiteRuleHealth.reportPaused(SiteTweak.LinkedInNews)
         page("calm-page-sites-off")
+        assertSays(R.string.site_sheet_off, "Reddit")
     }
 
     private fun askForTheNight(name: String) {
@@ -140,6 +147,7 @@ class CalmPagePicturesTest : ScreenPictureTest() {
             .onNode(hasContentDescription(context.getString(R.string.calm_nights_from_title), substring = true) and hasClickAction())
             .performScrollTo()
             .performClick()
+        assertSays(R.string.calm_nights_from_title)
         rule.savePicture(name)
     }
 
@@ -169,6 +177,7 @@ class CalmPagePicturesTest : ScreenPictureTest() {
             .onNode(hasText(context.getString(R.string.calm_clear_counts), substring = true) and hasClickAction())
             .performScrollTo()
             .performClick()
+        assertSays(R.string.calm_clear_counts_ask_text)
         rule.savePicture("calm-page-clear")
     }
 
@@ -180,6 +189,7 @@ class CalmPagePicturesTest : ScreenPictureTest() {
             .performScrollTo()
             .performSemanticsAction(SemanticsActions.OnClick)
         rule.waitForIdle()
+        assertSays(R.string.calm_page_off_now)
         rule.onNode(hasText(context.getString(R.string.calm_page_sources), substring = true) and hasClickAction()).performScrollTo()
         rule.savePicture("calm-page-end")
     }

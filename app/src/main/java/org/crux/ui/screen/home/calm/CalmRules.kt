@@ -28,12 +28,14 @@ internal data class SiteVisit(
     val admitted: Boolean = false,
     /** They said "Not now" or "Stop here". */
     val resting: Boolean = false,
+    /** They did so with every rule off already, so the site stays closed without one. */
+    val restsWithoutRules: Boolean = false,
     /** How long the pause before it has been on the screen. */
     val pausedMs: Long = 0,
     val lastSeenMs: Long = 0,
     /** Posts seen in feeds since the last stop. */
     val posts: Int = 0,
-    /** The end of what the person follows was said for this load of the page. */
+    /** The person answered the card where only hidden posts are left, and the page still says that it ends there. */
     val caughtUpAnswered: Boolean = false,
 )
 
@@ -95,10 +97,23 @@ internal class CalmRules(
     ): CalmCounts {
         val before = counts.visit(site)
         // The pause keeps a closed site closed on a new visit. Without it, the closed page has to stay.
-        val fresh = SiteVisit(resting = before.resting && settings.pauseSeconds == 0)
+        val staysClosed = before.resting && settings.pauseSeconds == 0
+        val fresh = SiteVisit(resting = staysClosed, restsWithoutRules = staysClosed && before.restsWithoutRules)
         val visit = if (isWithin(before.lastSeenMs, AWAY_MINUTES)) before else fresh
         val run = if (isWithin(counts.run.lastMs, BREAK_MINUTES)) counts.run else FeedRun(lastMs = moment.nowMs)
         return counts.with(site, visit.copy(lastSeenMs = moment.nowMs)).copy(run = run)
+    }
+
+    /**
+     * The page tells whether only hidden posts are left. Once it says no, the answer to that is used
+     * up: a new page, the feed at another address, or its next end needs its own way on.
+     */
+    fun toldByPage(
+        counts: CalmCounts,
+        scene: CalmScene,
+    ): CalmCounts {
+        val visit = counts.visit(scene.site)
+        return if (scene.caughtUp || !visit.caughtUpAnswered) counts else counts.with(scene.site, visit.copy(caughtUpAnswered = false))
     }
 
     /** The first stop due on this page, or null. */
@@ -106,11 +121,11 @@ internal class CalmRules(
         counts: CalmCounts,
         scene: CalmScene,
     ): CalmStop? {
-        if (settings.allOff || !scene.kind.isFeedLike) return null
+        if (!scene.kind.isFeedLike) return null
         val visit = counts.visit(scene.site)
         return when {
             scene.fromLink -> checkWhenDue(counts) ?: endOfFeed(counts, scene)
-            visit.resting -> CalmStop.Rest
+            isClosed(visit) -> CalmStop.Rest
             !visit.admitted -> night(counts) ?: dailyLimit(counts) ?: pause()
             else -> limitsWhileOpen(counts) ?: endOfFeed(counts, scene)
         }
@@ -125,16 +140,17 @@ internal class CalmRules(
         scene: CalmScene,
         stop: CalmStop,
     ): CalmStop? {
-        if (settings.allOff || !scene.kind.isFeedLike) return null
+        if (!scene.kind.isFeedLike) return null
         val visit = counts.visit(scene.site)
         val atDoor = isAtDoor(counts, scene)
         return when (stop) {
             is CalmStop.Pause -> pause().takeIf { atDoor && !visit.resting }
-            is CalmStop.Rest -> stop.takeIf { atDoor && visit.resting }
+            is CalmStop.Rest -> stop.takeIf { atDoor && isClosed(visit) }
             is CalmStop.Night -> stop.takeIf { night(counts) != null }
             is CalmStop.DailyLimit -> stop.takeIf { dailyLimit(counts) != null }
             is CalmStop.CheckIn -> stop.takeIf { isCheckNear(counts) }
-            is CalmStop.CaughtUp -> stop.takeIf { settings.feedEndPosts > 0 && !visit.caughtUpAnswered }
+            // The page may bring more posts by itself, and then this is not its end any more.
+            is CalmStop.CaughtUp -> stop.takeIf { scene.caughtUp && !visit.caughtUpAnswered && !atDoor }
             is CalmStop.FeedEnd -> stop.takeIf { isFeedOver(counts, scene) }
         }
     }
@@ -185,8 +201,8 @@ internal class CalmRules(
             visit.copy(
                 admitted = false,
                 resting = true,
+                restsWithoutRules = settings.allOff,
                 pausedMs = 0,
-                caughtUpAnswered = visit.caughtUpAnswered || stop is CalmStop.CaughtUp,
             ),
         )
     }
@@ -213,6 +229,9 @@ internal class CalmRules(
 
     /** A check on the screen is not a break, however long nobody answers it. */
     fun stillAsking(counts: CalmCounts): CalmCounts = counts.copy(run = counts.run.copy(lastMs = moment.nowMs))
+
+    /** Turning every rule off opens a site that one of them closed. */
+    private fun isClosed(visit: SiteVisit): Boolean = visit.resting && (!settings.allOff || visit.restsWithoutRules)
 
     private fun pause(): CalmStop.Pause? = settings.pauseSeconds.takeIf { it > 0 }?.let { CalmStop.Pause(it) }
 
@@ -245,14 +264,17 @@ internal class CalmRules(
         return CalmStop.CheckIn(minutes = (counts.run.ms / MINUTE_MS).toInt(), sites = named.map { it.key })
     }
 
+    /**
+     * Where only hidden posts are left, Crux itself ended the feed. So the way on from there comes with
+     * every rule off too: without it the page would just stop, or be empty for someone who follows nobody.
+     */
     private fun endOfFeed(
         counts: CalmCounts,
         scene: CalmScene,
     ): CalmStop? {
-        val saysUpToDate = scene.caughtUp && scene.kind == PageKind.Feed && !counts.visit(scene.site).caughtUpAnswered
+        val hasOnlyHiddenLeft = scene.caughtUp && scene.kind == PageKind.Feed && !counts.visit(scene.site).caughtUpAnswered
         return when {
-            settings.feedEndPosts <= 0 -> null
-            saysUpToDate -> CalmStop.CaughtUp
+            hasOnlyHiddenLeft -> CalmStop.CaughtUp
             !isFeedOver(counts, scene) -> null
             isCheckNear(counts) && !isQuiet(counts) -> check(counts)
             else -> CalmStop.FeedEnd(counts.visit(scene.site).posts)

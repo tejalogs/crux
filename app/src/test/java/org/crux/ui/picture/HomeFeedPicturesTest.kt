@@ -12,6 +12,7 @@ import androidx.compose.ui.unit.dp
 import compose.icons.FontAwesomeIcons
 import compose.icons.fontawesomeicons.Solid
 import compose.icons.fontawesomeicons.solid.MagnifyingGlass
+import org.crux.R
 import org.crux.data.model.appearance.GlobalAppearance
 import org.crux.rss.RssArticle
 import org.crux.rss.RssFeed
@@ -53,16 +54,20 @@ class HomeFeedPicturesTest : ScreenPictureTest() {
     @Config(qualifiers = PICTURE_SMALL_PHONE, fontScale = 1.5f)
     fun smallLargeText() = feed("feed-digest-small-large")
 
-    @Test fun list() = picture("feed-list") { Page { ListStories() } }.done()
+    @Test fun list() = stories("feed-list")
 
     @Test
     @Config(qualifiers = PICTURE_SMALL_PHONE, fontScale = 1.5f)
-    fun listSmallLargeText() = picture("feed-list-small-large") { Page { ListStories() } }.done()
-
-    @Test fun picker() = picture("feed-picker") { Surface { FeedPickerList(FEEDS, chosenId = 2, onChoose = {}) } }.done()
+    fun listSmallLargeText() = stories("feed-list-small-large")
 
     @Test
-    fun nothingFound() =
+    fun picker() {
+        picture("feed-picker") { Surface { FeedPickerList(FEEDS, chosenId = 2, onChoose = {}) } }
+        FEEDS.forEach { assertSays(it.title) }
+    }
+
+    @Test
+    fun nothingFound() {
         picture("feed-nothing-found") {
             Page {
                 RssEmptyNote(
@@ -72,20 +77,31 @@ class HomeFeedPicturesTest : ScreenPictureTest() {
                     actionLabel = "Clear search",
                 )
             }
-        }.done()
+        }
+        assertSays("No story here has \u201cvolcano\u201d in it.")
+    }
 
     private fun feed(
         name: String,
         dark: Boolean = false,
         appearance: GlobalAppearance = GlobalAppearance(),
-    ) = picture(name, dark, appearance) {
-        Page {
-            RssDigestBanner(storyCount = 3, readCount = 1, explainsThumbs = false, onPickOthers = {}, modifier = SIDES)
-            Story(NEW, isPick = true, reason = "Matches your interest in maps, rivers", reaction = RssSignalType.MORE_LIKE_THIS)
-            Story(OLD, isPick = true, reason = "Long read", isSaved = true)
-            RssFeedEndNote(FeedEnd.SomeRead(read = 1, shown = 3), isDigest = true, onShowAll = {})
+    ) {
+        picture(name, dark, appearance) {
+            Page {
+                RssDigestBanner(storyCount = 3, readCount = 1, explainsThumbs = false, onPickOthers = {}, modifier = SIDES)
+                Story(NEW, isPick = true, reason = "Matches your interest in maps, rivers", reaction = RssSignalType.MORE_LIKE_THIS)
+                Story(OLD, isPick = true, reason = "Long read", isSaved = true)
+                RssFeedEndNote(FeedEnd.SomeRead(read = 1, shown = 3), isDigest = true, onShowAll = {})
+            }
         }
-    }.done()
+        assertSays(R.string.feed_digest_title)
+        assertSays("Matches your interest in maps, rivers")
+    }
+
+    private fun stories(name: String) {
+        picture(name) { Page { ListStories() } }
+        listOf(NEW, OLD, LONG).forEach { assertSays(it.title) }
+    }
 
     @Composable
     private fun ListStories() {
@@ -127,8 +143,6 @@ class HomeFeedPicturesTest : ScreenPictureTest() {
         actions = StoryCardActions({}, {}, {}, {}, {}),
         modifier = SIDES,
     )
-
-    private fun Any.done() = Unit
 
     private companion object {
         val SIDES = Modifier.padding(horizontal = 16.dp)

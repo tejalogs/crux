@@ -22,6 +22,8 @@ import org.crux.data.network.PublicUrlValidator
 import org.crux.ui.route.Route
 import org.crux.ui.screen.browser.LinkChoices
 import org.crux.ui.screen.browser.PhoneSites
+import org.crux.ui.screen.browser.hostOf
+import org.crux.ui.screen.browser.isTooLongToOpen
 import org.crux.ui.screen.browser.linkWays
 import org.crux.ui.screen.browser.openFirstWay
 import java.net.URI
@@ -561,7 +563,8 @@ private fun openLinkNow(
     countedFrom: String = url,
 ) {
     val ways = linkWays(url, choices, tapped)
-    if (ways.isEmpty()) return
+    // What no page or app could mean is dropped without a word; a real link that is far too long is not.
+    if (ways.isEmpty() && !isTooLongToOpen(url)) return
     if (!openFirstWay(context, ways)) {
         Toast.makeText(context, R.string.unable_to_open_link, Toast.LENGTH_SHORT).show()
         return
@@ -615,9 +618,7 @@ internal fun openInSystemBrowser(
     url: String,
 ): Boolean {
     val link = cleanOutgoingLink(url.trim())
-    val parsed = runCatching { URI(link) }.getOrNull()
-    val scheme = parsed?.scheme?.lowercase()
-    if ((scheme != "https" && scheme != "http") || parsed.host.isNullOrBlank()) {
+    if (hostOf(link) == null) {
         Toast.makeText(context, R.string.unable_to_open_link, Toast.LENGTH_SHORT).show()
         return false
     }

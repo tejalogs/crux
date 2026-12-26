@@ -45,6 +45,14 @@ internal data class LinkChoices(
     val phoneSites: Set<String> = emptySet(),
 )
 
+/**
+ * Longer than any link that is meant to be opened. Every open screen keeps its link while the app is in
+ * the background, and Android ends an app that has too much to keep.
+ */
+private const val LONGEST_LINK = 32_000
+
+internal fun isTooLongToOpen(link: String): Boolean = link.length > LONGEST_LINK
+
 /** Files no web page can show. In Crux's browser they would leave an empty page behind. */
 private val FILE_PATH =
     Regex("\\.(?:pdf|apks?|xapk|zip|rar|7z|t?gz|tar|epub|mobi|docx?|xlsx?|pptx?|exe|msi|dmg|iso)$", RegexOption.IGNORE_CASE)

@@ -53,7 +53,7 @@ internal fun shieldState(
 ): ShieldState =
     when (val hiding = siteHiding(settings, shown, paused = emptySet(), nowMs = 0L, steppedBack, listsHide)) {
         SiteHiding.Off -> ShieldState.Off
-        is SiteHiding.AllShown -> ShieldState.ShownForNow
+        is SiteHiding.AllShown -> if (hiding.waits) ShieldState.Hides else ShieldState.ShownForNow
         is SiteHiding.SteppedBack -> ShieldState.SteppedBack
         // With every switch off nothing is hidden either, whatever the big switch says.
         is SiteHiding.On -> if (hiding.isOff) ShieldState.Off else ShieldState.Hides

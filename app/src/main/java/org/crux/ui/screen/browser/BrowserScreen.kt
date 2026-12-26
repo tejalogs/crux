@@ -288,7 +288,8 @@ private fun openOutside(
     if (address != null && openInSystemBrowser(context, address)) onClose()
 }
 
-private fun linkToShare(
+/** [address] as it is shared or copied: without its tracking, unless the person turned link cleaning off. */
+internal fun linkToShare(
     context: Context,
     address: String?,
 ): String {

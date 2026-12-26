@@ -1,4 +1,4 @@
-Crux puts Instagram, X, LinkedIn, Reddit and mastodon.social in one calm app, without the ads it recognises, without Reels and with feeds that end. Each site has its own private browser tab, and there is an RSS reader with a paged, distraction-free article view.
+Crux puts Instagram, X, LinkedIn, Reddit and mastodon.social in one calm app, without the ads it recognises, without the Reels tab and with feeds that end. Each site has its own private browser tab, and there is an RSS reader with a paged, distraction-free article view.
 
 <b>How it works</b>
 
@@ -8,11 +8,11 @@ Crux does not reimplement these services. Each site runs in its own isolated Web
 * On by default: Crux hides the ads and promoted posts it recognises (not every ad is caught), with uBlock Origin's scriptlets and the public lists of uBlock Origin, EasyList, AdGuard and Brave.
 * A shield in the dock shows what was hidden on the page, with every switch of that site behind it.
 * Links open in Crux's own browser, which runs Brave's open-source ad blocker and forgets everything when you close it. Or choose your phone's browser.
-* Sponsored posts in your RSS feeds are left out.
+* Posts your RSS feeds clearly mark as sponsored are left out.
 
 <b>Calm from the start</b>
-* No Reels and no swiping from video to video. A Reel someone sends you opens on its own.
-* Instagram and X open on the people you follow. Suggested posts are hidden.
+* No Reels tab, and no swiping from one Reel or X video to the next. A Reel someone sends you opens on its own. Reels by people you follow still show; one switch hides them too.
+* Instagram and X open on the people you follow, though some accounts still get the usual feed. Suggested posts Crux recognises are hidden.
 * A short pause before a feed, a stopping point after 30 posts, a check after 15 minutes. Videos wait for a tap.
 * A daily limit and quiet nights if you want them. Every rule can be changed or turned off.
 

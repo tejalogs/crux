@@ -36,7 +36,7 @@ import org.robolectric.annotation.Config
 class LinkSettingsScreenTest : ScreenPictureTest() {
     private val web get() = LiveWebPrivacyStore.get(ApplicationProvider.getApplicationContext<Context>()).settings.value
 
-    private val crux get() = rule.onNodeWithText("Crux, without ads")
+    private val crux get() = rule.onNodeWithText("Crux, with ads blocked")
     private val phone get() = rule.onNodeWithText("Your browser")
     private val reader get() = rule.onNodeWithText("Reader view when possible")
 
@@ -59,11 +59,14 @@ class LinkSettingsScreenTest : ScreenPictureTest() {
         reader.assertIsNotSelected()
         assertTrue(web.openLinksInCrux)
         assertFalse(web.openLinksInReader)
-        rule.onNodeWithText("Articles open as plain text, other links in Crux without ads.").assertIsDisplayed()
+        rule.onNodeWithText("Articles open as plain text, other links in Crux with ads blocked, or in the app they belong to.").assertIsDisplayed()
     }
 
     @Test
-    fun dark() = picture("browser-settings-dark", dark = true) { Browsing() }.let {}
+    fun dark() {
+        picture("browser-settings-dark", dark = true) { Browsing() }
+        crux.assertIsSelected()
+    }
 
     @Test
     fun aPhoneThatCannotSaysWhy() {

@@ -84,10 +84,7 @@ class CalmWordsTest {
     }
 
     @Test
-    fun upToDateOffersSuggestionsOnlyWhereThereAreAny() {
-        LiveWebSite.entries.filter { it != LiveWebSite.Instagram }.forEach { site ->
-            assertEquals("You're up to date with the people you follow.", words(CalmStop.CaughtUp, site).title)
-        }
+    fun theEndOfWhatIsNotHiddenOffersTheRest() {
         assertEquals("Show suggested posts", words(CalmStop.CaughtUp, hasSuggestions = true).goOn)
         assertEquals("there is always a way on", "Back to the posts", words(CalmStop.CaughtUp).goOn)
     }
@@ -98,7 +95,7 @@ class CalmWordsTest {
         val left = "Only suggested posts are left here."
         assertEquals(left, words(CalmStop.CaughtUp, LiveWebSite.Instagram, hasSuggestions = true).title)
         assertEquals("also when they show by now", left, words(CalmStop.CaughtUp, LiveWebSite.Instagram).title)
-        assertEquals("on any site that hides some", left, words(CalmStop.CaughtUp, hasSuggestions = true).title)
+        LiveWebSite.entries.forEach { assertEquals("on any site that hides some", left, words(CalmStop.CaughtUp, it).title) }
     }
 
     @Test

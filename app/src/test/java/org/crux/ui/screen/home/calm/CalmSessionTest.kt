@@ -364,16 +364,39 @@ class CalmSessionTest {
         phone.goIn(Instagram)
         phone.caughtUp = true
         assertEquals(CalmStop.CaughtUp, phone.show(Instagram))
-        phone.caughtUp = false
-        assertEquals("the card does not flicker with the page", CalmStop.CaughtUp, phone.show(Instagram))
         phone.session.goOn(Instagram)
-        phone.caughtUp = true
         assertNull(phone.show(Instagram))
         phone.caughtUp = false
         phone.session.postsSeen(Instagram, fresh = 0, reloaded = true)
         assertNull(phone.show(Instagram))
         phone.caughtUp = true
         assertEquals(CalmStop.CaughtUp, phone.show(Instagram))
+    }
+
+    /** A page can bring posts by people the person follows after it had reached its end. "Only suggested posts are left" is untrue then. */
+    @Test
+    fun theCardGoesWhenThePageGoesOnByItself() {
+        phone.goIn(Instagram)
+        phone.caughtUp = true
+        assertEquals(CalmStop.CaughtUp, phone.show(Instagram))
+        phone.caughtUp = false
+        assertNull(phone.show(Instagram))
+        phone.caughtUp = true
+        assertEquals("nobody has answered it", CalmStop.CaughtUp, phone.show(Instagram))
+    }
+
+    @Test
+    fun afterTheWayBackTheCardWaitsUntilThePageHasBroughtMorePosts() {
+        phone.goIn(Instagram)
+        phone.caughtUp = true
+        phone.show(Instagram)
+        phone.session.goOn(Instagram)
+        assertNull("the end is still in view", phone.look(Instagram, times = 30))
+        phone.caughtUp = false
+        phone.seePosts(Instagram, 2)
+        assertNull(phone.show(Instagram))
+        phone.caughtUp = true
+        assertEquals("a new end", CalmStop.CaughtUp, phone.show(Instagram))
     }
 
     @Test
@@ -387,24 +410,72 @@ class CalmSessionTest {
     }
 
     @Test
-    fun stoppingWhenUpToDateDoesNotAskTheSameAgainAfterThePause() {
+    fun theWayOnFromWhatIsHiddenIsThereAgainWhenTheSiteIsOpenedAgain() {
         phone.goIn(Instagram)
         phone.caughtUp = true
         phone.show(Instagram)
         phone.session.leave(Instagram)
+        assertEquals(CalmStop.Rest, phone.show(Instagram))
         phone.session.openAgain(Instagram)
         assertEquals(CalmStop.Pause(6), phone.show(Instagram))
+        phone.session.goOn(Instagram)
+        assertEquals("nothing was shown yet, so the page is as empty as before", CalmStop.CaughtUp, phone.show(Instagram))
+    }
+
+    /** Somebody who follows nobody has seen no post, so no smaller number tells that the page is a new one. */
+    @Test
+    fun aNewPageWithoutAPostHasItsWayOnToo() {
+        phone.goIn(Instagram)
+        phone.caughtUp = true
+        phone.show(Instagram)
+        phone.session.goOn(Instagram)
+        assertNull("until the page has shown them", phone.show(Instagram))
+        phone.restart()
+        phone.caughtUp = false
+        assertNull("loading", phone.show(Instagram))
+        phone.caughtUp = true
+        assertEquals(CalmStop.CaughtUp, phone.show(Instagram))
+    }
+
+    @Test
+    fun withTheFeedEndOffOnlyWhatCruxHidesEndsAFeed() {
+        phone.settings = phone.settings.copy(feedEndPosts = 0)
+        phone.goIn(Instagram)
+        phone.seePosts(Instagram, 200)
+        assertNull(phone.show(Instagram))
+        phone.caughtUp = true
+        assertEquals(CalmStop.CaughtUp, phone.show(Instagram))
         phone.session.goOn(Instagram)
         assertNull(phone.show(Instagram))
     }
 
     @Test
-    fun withTheFeedEndOffNothingEnds() {
-        phone.settings = phone.settings.copy(feedEndPosts = 0)
-        phone.goIn(X)
-        phone.seePosts(X, 200)
+    fun withEveryRuleOffWhatCruxHidesStillHasAWayOn() {
+        phone.settings = phone.settings.off()
+        assertNull(phone.show(Instagram))
         phone.caughtUp = true
-        assertNull(phone.show(X))
+        assertEquals(CalmStop.CaughtUp, phone.show(Instagram))
+        assertEquals("on a page from a link too", CalmStop.CaughtUp, phone.show(Instagram, fromLink = true))
+        phone.session.leave(Instagram)
+        assertEquals("Stop here closes the site, as always", CalmStop.Rest, phone.show(Instagram))
+        phone.restart()
+        phone.leaveScreen(Instagram, minutes = 90)
+        assertEquals("it said: it stays closed until you open it", CalmStop.Rest, phone.show(Instagram))
+        phone.session.openAgain(Instagram)
+        assertEquals("no pause, but never an empty page", CalmStop.CaughtUp, phone.show(Instagram))
+        phone.session.goOn(Instagram)
+        assertNull(phone.show(Instagram))
+    }
+
+    @Test
+    fun turningTheRulesOffKeepsTheWayOnFromWhatIsHidden() {
+        phone.goIn(Instagram)
+        phone.caughtUp = true
+        phone.show(Instagram)
+        phone.settings = phone.settings.copy(feedEndPosts = 0)
+        assertEquals(CalmStop.CaughtUp, phone.show(Instagram))
+        phone.settings = phone.settings.off()
+        assertEquals(CalmStop.CaughtUp, phone.show(Instagram))
     }
 
     // The daily limit
@@ -601,7 +672,6 @@ class CalmSessionTest {
         phone.settings = phone.settings.off()
         assertNull(phone.show(X))
         phone.seePosts(X, 500)
-        phone.caughtUp = true
         phone.scroll(X, minutes = 90)
         assertNull(phone.show(X))
         phone.session.away(X)

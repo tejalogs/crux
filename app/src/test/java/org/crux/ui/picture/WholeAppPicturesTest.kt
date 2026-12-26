@@ -20,15 +20,18 @@ import kotlin.test.assertTrue
 import kotlinx.coroutines.runBlocking
 import org.crux.R
 import org.crux.common.ProvideAndroidMediaSavePicker
+import org.crux.data.model.appearance.AppearanceKeys
 import org.crux.data.repository.SettingsRepository
 import org.crux.rss.ParsedArticle
 import org.crux.rss.RssDatabase
 import org.crux.rss.RssRepository
 import org.crux.ui.AppContainer
+import org.crux.ui.lock.AppLock
 import org.crux.ui.screen.crux.CruxPlatform
 import org.crux.ui.theme.LocalSystemDarkTheme
 import org.junit.Test
 import org.koin.core.context.GlobalContext
+import org.robolectric.annotation.Config
 
 /**
  * The app from its root screen, with its real settings and modules. MainActivity itself is left out:
@@ -99,6 +102,18 @@ class WholeAppPicturesTest : ScreenPictureTest() {
         }
         end.assertIsDisplayed()
         save("app-home-end")
+    }
+
+    /** Columns side by side have a page of their own, and people who use them were told nothing. */
+    @Test
+    @Config(qualifiers = "w1000dp-h800dp-xhdpi")
+    fun whatChangedIsToldInDeckModeToo() {
+        finishOnboarding()
+        runBlocking { fromApp(SettingsRepository::class).updateAppearance(AppearanceKeys.DeckMode, true) }
+        AppLock.markUnlockedWithoutPrompt()
+        startApp()
+        waitFor(R.string.what_changed_title)
+        save("app-deck-what-changed")
     }
 
     private fun save(name: String) = assertTrue(rule.savePicture(name).length() > 0, name)

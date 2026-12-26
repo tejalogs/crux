@@ -162,6 +162,10 @@ class SiteSheetStateTest {
         assertEquals("the time is up, and everything still shows", SiteHiding.AllShown(0), shownFor(0))
         assertEquals(SiteHiding.AllShown(0), shownFor(-5 * MINUTE))
         assertFalse(state(LiveWebSite.Instagram, shown = ShownForNow(NOW + MINUTE)).hiding.hides)
+        val asked = state(LiveWebSite.Instagram, shown = ShownForNow(NOW + MINUTE, waits = true))
+        assertTrue("the page still hides", asked.hiding.hides)
+        assertTrue("so an ad on it can be told about", asked.canReport)
+        assertFalse("asking once is enough", asked.canShowEverything)
     }
 
     @Test

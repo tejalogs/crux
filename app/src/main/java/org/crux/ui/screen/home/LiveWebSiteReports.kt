@@ -92,8 +92,8 @@ private val X_NEXT_LEAKS_JS: String =
     """.trimIndent()
 
 /**
- * What a site report says about this install and, when it is sent from a site's sheet, about the kind
- * of page it was sent from. Never an address, a name or a word from the page, the account or the feed.
+ * What a site report says about this install and, when it is made in a site's sheet, about the kind
+ * of page that was open. Never an address, a name or a word from the page, the account or the feed.
  */
 internal data class SiteReportInfo(
     val site: LiveWebSite,
@@ -105,9 +105,9 @@ internal data class SiteReportInfo(
     val siteFixesOn: Boolean,
     val siteFixesVersion: String,
     val leaksThisSession: Int,
-    /** Where on the page the ad was, when the person was asked. */
-    val spot: AdSpot? = null,
-    /** The kind of page it was seen on. */
+    /** Where on the page the ad was, as the person said. */
+    val spot: AdSpot,
+    /** The kind of page it was seen on; null when the report is made in Settings. */
     val place: SitePlace? = null,
     /** What was hidden on that page so far. */
     val counts: PageReport? = null,
@@ -131,14 +131,8 @@ internal fun siteReportText(info: SiteReportInfo): SiteReportText {
     val what = if (info.spot == AdSpot.Prompt || info.spot == AdSpot.Other) "something still shows" else "I still see ads"
     val body =
         buildString {
-            if (info.spot == null) {
-                appendLine("**What I saw** (please don't paste names or private posts):")
-                appendLine()
-                appendLine()
-            } else {
-                appendLine("What I saw: ${info.spot.reportName}")
-                appendLine()
-            }
+            appendLine("What I saw: ${info.spot.reportName}")
+            appendLine()
             appendLine("---")
             appendLine("- App: ${info.appVersion} (${info.appVersionCode}), Android API ${info.androidSdk}")
             appendLine("- Site: ${info.site.reportName}, protection ${info.protection.name}")
@@ -154,7 +148,7 @@ internal fun siteReportText(info: SiteReportInfo): SiteReportText {
     return SiteReportText(title = "${info.site.reportName}: $what (Crux ${info.appVersion})", body = body.trimEnd())
 }
 
-/** A GitHub "new issue" address with the title and body filled in; the person reviews and sends it. */
+/** A GitHub "new issue" address with the title and body in it: opening it hands both to GitHub, submitting makes them public. */
 internal fun siteReportUrl(info: SiteReportInfo): String {
     val text = siteReportText(info)
     return SITE_REPORT_ISSUE_URL + "?title=" + encode(text.title) + "&body=" + encode(text.body)

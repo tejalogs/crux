@@ -51,6 +51,7 @@ internal fun SheetRulesLine(
     onCheck: () -> Unit,
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
+    pageStays: Boolean = false,
 ) {
     Surface(shape = SHEET_CARD_SHAPE, color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp)) {
@@ -62,7 +63,7 @@ internal fun SheetRulesLine(
                 )
             }
             RulesCheckRow(
-                text = rulesText(rules, check, inUse = state.hiding.usesRules),
+                text = rulesText(rules, check, inUse = state.hiding.usesRules, pageStays),
                 check = check,
                 fixesOff = rules is SheetRules.FixesOff,
                 onCheck = onCheck,
@@ -123,11 +124,17 @@ private fun rulesText(
     rules: SheetRules,
     check: RulesCheck,
     inUse: Boolean,
+    pageStays: Boolean,
 ): String =
     when (check) {
         RulesCheck.Checking -> stringResource(R.string.site_sheet_rules_checking)
         RulesCheck.Newest -> stringResource(R.string.site_sheet_rules_newest)
-        RulesCheck.NewOnes -> stringResource(if (inUse) R.string.site_sheet_rules_new else R.string.site_sheet_rules_new_unused)
+        RulesCheck.NewOnes ->
+            when {
+                !inUse -> stringResource(R.string.site_sheet_rules_new_unused)
+                pageStays -> stringResource(R.string.site_sheet_rules_new_later)
+                else -> stringResource(R.string.site_sheet_rules_new)
+            }
         RulesCheck.Failed -> stringResource(R.string.site_sheet_rules_failed)
         RulesCheck.Idle ->
             when (rules) {

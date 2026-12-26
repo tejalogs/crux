@@ -2,6 +2,7 @@ package org.crux.ui.screen.settings
 
 import android.content.Context
 import android.os.SystemClock
+import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -20,6 +21,7 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ApplicationProvider
@@ -34,6 +36,7 @@ import org.crux.ui.screen.home.ProtectionLevel
 import org.crux.ui.screen.home.ShowForNow
 import org.crux.ui.screen.home.SiteRuleHealth
 import org.crux.ui.screen.home.SiteRulesOverlay
+import org.crux.ui.screen.home.SiteRulesPrefs
 import org.crux.ui.screen.home.SiteRulesStore
 import org.crux.ui.screen.home.SiteTweak
 import org.crux.ui.screen.home.SiteWebSettings
@@ -48,16 +51,17 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import org.robolectric.Shadows.shadowOf
 
 /** What taps on "Ads and distractions" do, on the real page with the app's own stores. */
 class SiteSettingsScreenTest : ScreenPictureTest() {
     private val context: Context get() = ApplicationProvider.getApplicationContext()
     private val store get() = LiveWebPrivacyStore.get(context)
-    private val opened = mutableListOf<Pair<LiveWebSite, String>>()
     private val routes = mutableListOf<Route>()
 
     @Before
     fun freshSession() {
+        SiteRulesPrefs.get(context).setEnabled(true)
         ShowForNow.reset()
         SiteRuleHealth.reset()
         SiteRulesStore.publish(SiteRulesOverlay.Empty)
@@ -74,7 +78,6 @@ class SiteSettingsScreenTest : ScreenPictureTest() {
             CruxTheme(darkTheme = false, dynamicColor = false) {
                 PrivacyTweaksScreen(
                     onBack = {},
-                    onOpenSiteUrl = { where, url -> opened += where to url },
                     onOpenRoute = { routes += it },
                     site = site?.name,
                 )
@@ -171,6 +174,20 @@ class SiteSettingsScreenTest : ScreenPictureTest() {
         assertEquals(mine, settings(LiveWebSite.X))
     }
 
+    /** Two resets, one after the other: the card must not bring back what was there before the first. */
+    @Test
+    fun undoBelongsToTheLastResetOnly() {
+        store.update { all -> all.updateSite(LiveWebSite.X) { it.withTweak(SiteTweak.XTrends, false) } }
+        show(LiveWebSite.X)
+        button(R.string.site_sheet_reset).tap()
+        switchRow(R.string.web_tweak_x_spaces, LiveWebSite.X).tap()
+        val last = settings(LiveWebSite.X)
+        button(R.string.ads_reset_all).tap()
+        rule.onAllNodesWithText(text(R.string.site_sheet_undo)).assertCountEquals(1)
+        button(R.string.site_sheet_undo).tap()
+        assertEquals(last, settings(LiveWebSite.X))
+    }
+
     @Test
     fun resetAllKeepsWhatIsNotAboutTheSitesAndCanBeUndone() {
         store.update { all ->
@@ -204,13 +221,47 @@ class SiteSettingsScreenTest : ScreenPictureTest() {
         header(LiveWebSite.X).assert(hasText("128 ads hidden in 7 days"))
     }
 
+    /** "Show for 10 minutes" on the Reels page rests one switch; ads and suggestions stay hidden. */
+    @Test
+    fun oneSwitchThatRestsIsNotEverything() {
+        ShowForNow.start(LiveWebSite.Instagram, SystemClock.elapsedRealtime(), setOf(SiteTweak.InstagramReels))
+        ShowForNow.start(LiveWebSite.X, SystemClock.elapsedRealtime())
+        rule.setContent { Text(adsHomeText()) }
+        rule.onNodeWithText(text(R.string.ads_home_shown, LiveWebSite.X.label), substring = true).assertExists()
+        rule.onAllNodesWithText(LiveWebSite.Instagram.label, substring = true).assertCountEquals(0)
+    }
+
     @Test
     fun theLastCardsLeadOn() {
         show(LiveWebSite.LinkedIn)
         rule.onNode(hasText(text(R.string.ads_site_privacy, LiveWebSite.LinkedIn.label)) and hasClickAction()).tap()
-        assertEquals(listOf(LiveWebSite.LinkedIn to LiveWebSite.LinkedIn.aiPrivacyUrl), opened)
         button(R.string.site_sheet_calm).tap()
-        assertEquals(listOf<Route>(Route.Settings.Calm), routes)
+        assertEquals(listOf<Route>(Route.Settings.PrivacyCheckup, Route.Settings.Calm), routes)
+    }
+
+    /** Opening the address already gives GitHub the whole text, so the person sees it before. */
+    @Test
+    fun aReportIsReadBeforeGitHubGetsIt() {
+        show(LiveWebSite.X)
+        button(R.string.site_sheet_report).tap()
+        assertNull(shadowOf(rule.activity).nextStartedActivity)
+        rule.onNodeWithText("- Site: X, protection Standard", substring = true).assertExists()
+        rule.onNodeWithText(text(R.string.site_report_public)).assertExists()
+        rule.onAllNodesWithText("- Page:", substring = true).assertCountEquals(0)
+        rule.onAllNodesWithText("- On this page", substring = true).assertCountEquals(0)
+        button(R.string.site_report_github).tap()
+        val sent = shadowOf(rule.activity).nextStartedActivity
+        assertTrue(sent.dataString.orEmpty().startsWith("https://github.com/tejalogs/crux/issues/new?title="))
+    }
+
+    @Test
+    fun theReportLeadsToTheSwitchForNewRules() {
+        SiteRulesPrefs.get(context).setEnabled(false)
+        show(LiveWebSite.X)
+        button(R.string.site_sheet_report).tap()
+        button(R.string.site_sheet_rules_settings).tap()
+        rule.onAllNodesWithText(text(R.string.site_report_public)).assertCountEquals(0)
+        rule.onNode(hasContentDescription(text(R.string.settings_site_fixes), substring = true) and hasClickAction()).assertIsDisplayed()
     }
 
     @Test

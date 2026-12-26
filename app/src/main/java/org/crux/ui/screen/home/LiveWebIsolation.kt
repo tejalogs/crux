@@ -483,6 +483,18 @@ private val CONTENT_NAMESPACE_PATH =
 
 private val X_AUTH_HOSTS = setOf("x.com", "twitter.com")
 
+private val X_ACCOUNT_CHECK_PATH = Regex("^/account/|^/i/flow/(?!(?:login|signup|sso|single_sign_on)(?:/|$))", RegexOption.IGNORE_CASE)
+
+/** Per domain, where a site checks an account that is signed in. LinkedIn's /checkpoint/lg/ is its sign-in. */
+private val ACCOUNT_CHECK_PATHS: Map<String, Regex> =
+    mapOf(
+        "instagram.com" to Regex("^/accounts/password(?:/|$)", RegexOption.IGNORE_CASE),
+        "linkedin.com" to Regex("^/checkpoint(?!/lg(?:/|$))(?:/|$)", RegexOption.IGNORE_CASE),
+        "x.com" to X_ACCOUNT_CHECK_PATH,
+        "twitter.com" to X_ACCOUNT_CHECK_PATH,
+        "reddit.com" to Regex("^/(?:challenge|checkpoint|two_factor|two_step)(?:/|$)", RegexOption.IGNORE_CASE),
+    )
+
 /** X's own first path segments that lead to sign-in pages (i/flow/login, account/access, ...). */
 private val X_AUTH_FIRST_SEGMENTS = setOf("i", "account", "login", "logout", "signup", "oauth")
 
@@ -514,9 +526,20 @@ internal object LiveWebSessionState {
 
     /**
      * True for a sign-in page that is left over once the person is signed in; the app then opens the
-     * start page instead. Never one where Instagram waits for an answer: nobody is taken from there.
+     * start page instead. Never one where a site asks about the account: nobody is taken from there.
      */
-    fun isLeftoverSignInUrl(url: String?): Boolean = isAuthOrLoginUrl(url) && !instagramNeedsAnAnswer(url)
+    fun isLeftoverSignInUrl(url: String?): Boolean = isAuthOrLoginUrl(url) && !asksAboutTheAccount(url)
+
+    /**
+     * True where a site wants an answer from the person about the account they are signed in to, such as
+     * a code or a new password, rather than a sign-in that is over.
+     */
+    fun asksAboutTheAccount(url: String?): Boolean {
+        if (instagramNeedsAnAnswer(url)) return true
+        val uri = url?.trim()?.let { runCatching { URI(it) }.getOrNull() } ?: return false
+        val host = uri.host?.lowercase()?.trimEnd('.')
+        return ACCOUNT_CHECK_PATHS.any { (domain, path) -> hostMatchesAny(host, setOf(domain)) && path.containsMatchIn(uri.path.orEmpty()) }
+    }
 
     /**
      * The shared [AUTH_PATH_PATTERN], minus content pages that only look like sign-in pages: a

@@ -11,17 +11,17 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 import org.crux.R
 
-/** "Ads, Reels and suggestions are hidden." and its sisters: where [site] stands, in one sentence. */
+/** "Ads, the Reels tab and suggestions are hidden." and its sisters: where [site] stands, in one sentence. */
 @Composable
 internal fun SiteHiding.sentence(site: LiveWebSite): String =
     when (this) {
         is SiteHiding.On -> nothingBig?.let { stringResource(it.textRes) } ?: hiddenSentence(things)
         SiteHiding.Off -> stringResource(R.string.site_sheet_off, site.label)
         is SiteHiding.AllShown ->
-            if (minutesLeft > 0) {
-                pluralStringResource(R.plurals.site_sheet_all_shown, minutesLeft, minutesLeft)
-            } else {
-                stringResource(R.string.site_sheet_all_shown_over, site.label)
+            when {
+                waits -> stringResource(R.string.site_sheet_all_shown_later)
+                minutesLeft > 0 -> pluralStringResource(R.plurals.site_sheet_all_shown, minutesLeft, minutesLeft)
+                else -> stringResource(R.string.site_sheet_all_shown_over, site.label)
             }
         is SiteHiding.PartShown -> partShownSentence(this, site)
         is SiteHiding.SteppedBack ->
@@ -34,6 +34,7 @@ internal fun SiteHiding.sentence(site: LiveWebSite): String =
 
 @Composable
 private fun hiddenSentence(things: List<HiddenThing>): String {
+    if (things.singleOrNull() == HiddenThing.Reels) return stringResource(R.string.site_sheet_hides_reels_tab)
     val names = things.map { stringResource(it.nameRes) }
     return when (names.size) {
         0 -> stringResource(R.string.site_sheet_hides_nothing)
@@ -49,11 +50,11 @@ private fun partShownSentence(
     site: LiveWebSite,
 ): String {
     // One word is enough: the row of each resting switch says it again further down.
-    val name = stringResource(hiding.things.singleOrNull()?.nameRes ?: R.string.site_sheet_thing_some).asStart()
-    return if (hiding.minutesLeft > 0) {
-        pluralStringResource(R.plurals.site_sheet_part_shown, hiding.minutesLeft, name, hiding.minutesLeft)
-    } else {
-        stringResource(R.string.site_sheet_part_shown_over, name, site.label)
+    val name = stringResource(hiding.things.singleOrNull()?.shownNameRes ?: R.string.site_sheet_thing_some).asStart()
+    return when {
+        hiding.waits -> stringResource(R.string.site_sheet_part_shown_later, name)
+        hiding.minutesLeft > 0 -> pluralStringResource(R.plurals.site_sheet_part_shown, hiding.minutesLeft, name, hiding.minutesLeft)
+        else -> stringResource(R.string.site_sheet_part_shown_over, name, site.label)
     }
 }
 

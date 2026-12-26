@@ -35,6 +35,8 @@ internal class CalmActions(
     val onGoOn: () -> Unit,
     val onChangeRules: (() -> Unit)? = null,
     val onOpenMessages: (() -> Unit)? = null,
+    /** Lets go of the posts a card lies over and shows nothing that is hidden. */
+    val onBackToPosts: (() -> Unit)? = null,
 )
 
 /**
@@ -124,14 +126,15 @@ private fun EqualButtons(
     }
 }
 
-/** The quiet links under the buttons: to messages, which no rule holds up, and to the rule itself. */
+/** The quiet links under the buttons: back to the page, to messages, which no rule holds up, and to the rule itself. */
 @Composable
 internal fun CalmLinks(
     actions: CalmActions,
     modifier: Modifier = Modifier,
 ) {
-    if (actions.onOpenMessages == null && actions.onChangeRules == null) return
+    if (actions.onBackToPosts == null && actions.onOpenMessages == null && actions.onChangeRules == null) return
     FlowRow(modifier = modifier, horizontalArrangement = Arrangement.Center) {
+        actions.onBackToPosts?.let { CalmLink(text = stringResource(R.string.calm_back_to_posts), onClick = it) }
         actions.onOpenMessages?.let { CalmLink(text = stringResource(R.string.calm_open_messages), onClick = it) }
         actions.onChangeRules?.let { CalmLink(text = stringResource(R.string.calm_change), onClick = it) }
     }

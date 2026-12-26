@@ -11,15 +11,11 @@ import androidx.compose.ui.platform.LocalContext
  * anything shown for a few minutes. The home tab and the site's separate screen both ask here, so
  * they can never disagree about a page they share.
  *
- * A changed answer builds a fresh page. While [hold] is on the old answer stays, so a person can
- * change several switches in the site's sheet and the page reloads once, when the sheet closes, and a
- * page on which Instagram waits for an answer is never taken away.
+ * A changed answer needs a fresh page. A page that is there keeps the config it was built with until
+ * that can cost the person nothing: see [configFor] and [LetChangesIn].
  */
 @Composable
-internal fun rememberSiteConfig(
-    site: LiveWebSite,
-    hold: Boolean = false,
-): LiveWebConfig {
+internal fun rememberSiteConfig(site: LiveWebSite): LiveWebConfig {
     val context = LocalContext.current
     val store = remember(context) { LiveWebPrivacyStore.get(context) }
     val settings by store.settings.collectAsState()
@@ -27,15 +23,7 @@ internal fun rememberSiteConfig(
     val communityRules by CommunityRulesStore.rules.collectAsState()
     val shown by ShowForNow.state.collectAsState()
     val care by remember(context) { InstagramCareStore.get(context) }.state.collectAsState()
-    val latest =
-        remember(settings, rulesOverlay, communityRules, shown, care, site) {
-            settings.configFor(site, rulesOverlay, communityRules[site] ?: CommunityRules.Empty, shown[site], care)
-        }
-    val kept = remember(site) { KeptConfig(latest) }
-    if (!hold) kept.config = latest
-    return kept.config
+    return remember(settings, rulesOverlay, communityRules, shown, care, site) {
+        settings.configFor(site, rulesOverlay, communityRules[site] ?: CommunityRules.Empty, shown[site], care)
+    }
 }
-
-private class KeptConfig(
-    var config: LiveWebConfig,
-)

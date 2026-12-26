@@ -19,6 +19,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -334,6 +335,29 @@ class CalmGateTest {
     }
 
     @Test
+    fun postsBehindTheCoverWereNotSeen() {
+        start()
+        seen(posts = 5)
+        goIn()
+        seen(posts = 34)
+        pass(seconds = 1)
+        button("Show more").assertDoesNotExist()
+        seen(posts = 35)
+        button("You've seen 30 posts.").assertExists()
+        pass(seconds = 1)
+        press("Stop here")
+        seen(posts = 40)
+        pass(seconds = 1)
+        press("Open Instagram")
+        goIn()
+        seen(posts = 69)
+        pass(seconds = 1)
+        button("Show more").assertDoesNotExist()
+        seen(posts = 70)
+        button("You've seen 30 posts.").assertExists()
+    }
+
+    @Test
     fun aStopWaitsForTheFingerToLeave() {
         start()
         goIn()
@@ -542,6 +566,66 @@ class CalmGateTest {
         button("Not now").assertExists()
     }
 
+    /** Stops the site first, so that only a page that was sent can be open. */
+    private fun openAConversation(url: String) {
+        start()
+        press("Not now")
+        button("${site.name} is closed").assertExists()
+        this.url = url
+        pass(seconds = 1)
+        tapPage()
+    }
+
+    private fun goTo(url: String) {
+        this.url = url
+        frames()
+        rule.mainClock.advanceTimeBy(300)
+        frames()
+    }
+
+    @Test
+    fun aProfileOpenedFromAConversationOpensAtOnceAndTheNextPageWaits() {
+        openAConversation("https://www.instagram.com/direct/t/1789/")
+        goTo("https://www.instagram.com/some_potter/")
+        button("Instagram is closed").assertDoesNotExist()
+        pass(seconds = 2)
+        tapPage()
+        goTo("https://www.instagram.com/p/DAbc123/")
+        goTo("https://www.instagram.com/some_potter/")
+        button("Instagram is closed").assertDoesNotExist()
+        goTo("https://www.instagram.com/another_potter/")
+        button("Instagram is closed").assertExists()
+        goTo("https://www.instagram.com/some_potter/")
+        button("Instagram is closed").assertExists()
+    }
+
+    @Test
+    fun aReelFromAConversationOpensAndTheFeedDoesNot() {
+        openAConversation("https://www.instagram.com/direct/t/1789/")
+        goTo("https://www.instagram.com/reel/DAbc123/")
+        button("Instagram is closed").assertDoesNotExist()
+        tapPage()
+        goTo("https://www.instagram.com/direct/t/1789/")
+        listOf("", "?variant=following", "explore/", "reels/").forEach { feed ->
+            goTo("https://www.instagram.com/$feed")
+            button("Instagram is closed").assertExists()
+            goTo("https://www.instagram.com/direct/inbox/")
+            button("Instagram is closed").assertDoesNotExist()
+        }
+    }
+
+    @Test
+    fun aLinkInAConversationMayLeadOnToThePageItStandsFor() {
+        site = LiveWebSite.Reddit
+        url = "https://www.reddit.com/new/"
+        openAConversation("https://chat.reddit.com/room/abc")
+        goTo("https://www.reddit.com/r/pottery/s/aBcDeF1234")
+        goTo("https://www.reddit.com/r/pottery/")
+        button("Reddit is closed").assertDoesNotExist()
+        goTo("https://www.reddit.com/r/popular/")
+        button("Reddit is closed").assertExists()
+    }
+
     @Test
     fun aTabNextToTheOneInViewIsCoveredButDoesNotCount() {
         visible = false
@@ -700,6 +784,72 @@ class CalmGateTest {
         press("Show suggested posts")
         assertEquals(1, shown)
         button("Show suggested posts").assertDoesNotExist()
+    }
+
+    @Test
+    fun theWayOnFromWhatIsHiddenSaysNothingOfLimitsWhenThereAreNone() {
+        phone.settings = phone.settings.off()
+        onShowSuggestions = {}
+        start()
+        button("Not now").assertDoesNotExist()
+        report = PageReport(caughtUp = true)
+        pass(seconds = 1)
+        button("Only suggested posts are left here.").assertExists()
+        rule.onAllNodesWithText("limit", substring = true, ignoreCase = true).assertCountEquals(0)
+        rule.onAllNodesWithText("You've seen", substring = true).assertCountEquals(0)
+        press("Stop here")
+        assertEquals(1, left)
+        pass(seconds = 1)
+        press("Open Instagram")
+        pass(seconds = 1)
+        press("Show suggested posts")
+        button("Only suggested posts are left here.").assertDoesNotExist()
+    }
+
+    /** Hidden posts stay hidden, and the person can still read and open the last ones that are there. */
+    @Test
+    fun theWayBackToThePostsShowsNoSuggestions() {
+        phone.settings = phone.settings.off()
+        var shown = 0
+        onShowSuggestions = { shown++ }
+        start()
+        report = PageReport(postsSeen = 4, caughtUp = true)
+        pass(seconds = 1)
+        press("Back to the posts")
+        button("Only suggested posts are left here.").assertDoesNotExist()
+        assertEquals(0, shown)
+        assertEquals("the site stays open", 0, left)
+        assertEquals(CalmHold.None, holds.last())
+        tapPage()
+        assertEquals(listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP), touches)
+        pass(seconds = 20)
+        button("Only suggested posts are left here.").assertDoesNotExist()
+        report = PageReport(postsSeen = 6)
+        pass(seconds = 1)
+        report = PageReport(postsSeen = 6, caughtUp = true)
+        pass(seconds = 1)
+        button("Only suggested posts are left here.").assertExists()
+    }
+
+    @Test
+    fun thereIsNoWayBackToPostsThatNeverWere() {
+        phone.settings = phone.settings.off()
+        onShowSuggestions = {}
+        start()
+        report = PageReport(caughtUp = true)
+        pass(seconds = 1)
+        button("Show suggested posts").assertExists()
+        button("Back to the posts").assertDoesNotExist()
+    }
+
+    /** Without suggestions to show, the big button already says it. */
+    @Test
+    fun theWayBackIsOfferedOnce() {
+        start()
+        goIn()
+        report = PageReport(postsSeen = 4, caughtUp = true)
+        pass(seconds = 1)
+        rule.onAllNodesWithText("Back to the posts").assertCountEquals(1)
     }
 
     /** Showing the posts takes the choice away; the card must not say something else on its way out. */

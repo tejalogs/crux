@@ -24,6 +24,7 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import java.time.Duration
 
 private const val FEED = "https://www.instagram.com/"
 private const val SENT_REEL = "https://www.instagram.com/reel/ABC123/"
@@ -31,7 +32,7 @@ private const val WARNING = "https://www.instagram.com/accounts/scraping_warning
 
 /** What the app itself does when Instagram's page moves: turn back from Reels, step back after a warning. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], application = Application::class)
+@Config(sdk = [35], application = Application::class, shadows = [AnsweringWebView::class])
 class LiveWebPageNavigationTest {
     private val context: Context = ApplicationProvider.getApplicationContext()
     private val scope = CoroutineScope(Dispatchers.Unconfined)
@@ -41,15 +42,26 @@ class LiveWebPageNavigationTest {
     fun tidy() {
         scope.cancel()
         ShowForNow.reset()
-        InstagramCareStore.get(context).endNow()
+        forgetInstagramCare(context)
     }
 
     private fun instagram(
         tweaks: Set<SiteTweak> = setOf(SiteTweak.InstagramReels),
         startUrl: String = FEED,
+        steppedBack: Boolean = false,
+        initialScrollY: Int = 0,
     ): LiveWebPage {
-        val config = WebPrivacySettings.Default.configFor(LiveWebSite.Instagram, care = null).copy(tweaks = tweaks)
-        val page = LiveWebPage(LiveWebSite.Instagram, context, startUrl = startUrl, config = config)
+        val usual = WebPrivacySettings.Default.configFor(LiveWebSite.Instagram, care = null).copy(tweaks = tweaks)
+        val config = if (steppedBack) usual.steppedBack() else usual
+        val page =
+            LiveWebPage(
+                LiveWebSite.Instagram,
+                context,
+                startUrl = startUrl,
+                initialScrollY = initialScrollY,
+                persistSession = true,
+                config = config,
+            )
         // On a screen, because a view that is on none keeps what is posted to it until it is.
         Robolectric.buildActivity(Activity::class.java).setup().get().setContentView(page.webView)
         scope.launch { page.notes.collect { said += it } }
@@ -81,6 +93,18 @@ class LiveWebPageNavigationTest {
         shadowOf(webView).webViewClient.doUpdateVisitedHistory(webView, address, false)
         settle()
     }
+
+    /** The whole of a page's load, as WebView tells of it. */
+    private fun LiveWebPage.loads(address: String) {
+        shadowOf(webView).webViewClient.run {
+            onPageStarted(webView, address, null)
+            doUpdateVisitedHistory(webView, address, false)
+            onPageFinished(webView, address)
+        }
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1))
+    }
+
+    private val LiveWebPage.scripts: MutableList<String> get() = AnsweringWebView.of(webView).scripts
 
     private fun settle() = shadowOf(Looper.getMainLooper()).idle()
 
@@ -140,17 +164,78 @@ class LiveWebPageNavigationTest {
     }
 
     @Test
-    fun thePageStaysWhileTheSheetIsOpenOrInstagramWaitsForAnAnswer() {
+    fun aLinkToTheWarningIsNoWarning() {
+        val page = instagram(startUrl = WARNING)
+        page.loads(WARNING)
+        assertFalse("somebody sent the address; Instagram said nothing", page.hasSteppedBack)
+        assertNull(InstagramCareStore.get(context).state.value)
+
+        page.loads(FEED)
+        page.loads(WARNING)
+        assertTrue("now Instagram itself brings the person there", page.hasSteppedBack)
+    }
+
+    @Test
+    fun aLinkThatInstagramTurnsIntoAWarningCounts() {
+        val page = instagram(startUrl = SENT_REEL)
+        page.loads(WARNING)
+        assertTrue(page.hasSteppedBack)
+    }
+
+    @Test
+    fun nothingIsWrittenIntoAPageWhereInstagramWantsAnAnswer() {
+        val page = instagram(initialScrollY = 900)
+        page.applyDockLift(200)
+        assertEquals("the feed's own bar is lifted", listOf(dockLiftScript(200)), page.scripts)
+        page.loads("https://www.instagram.com/accounts/login/")
+        page.scripts.clear()
+        page.loads("https://www.instagram.com/accounts/password/reset/")
+        page.applyDockLift(180)
+        page.saveSessionState()
+        // This WebView runs the page rules after the load instead of before it. They step aside by themselves.
+        val rules = page.config.documentStartScripts(LiveWebSite.Instagram, "t").size
+        assertEquals("no lift, no scrolling and no reading of the place", rules, page.scripts.size)
+        assertEquals(0, page.webView.scrollY)
+        page.loads(FEED)
+        assertTrue("back on the feed the bar is lifted again", page.scripts.any { it == dockLiftScript(180) })
+    }
+
+    @Test
+    fun afterAWarningNoLaterDocumentIsTouchedThoughThePageIsStillTheOldOne() {
+        val page = instagram(tweaks = setOf(SiteTweak.InstagramReels, SiteTweak.InstagramAds))
+        page.applyDockLift(200)
+        shadowOf(page.webView).setCanGoBack(true)
+        page.movesTo(WARNING)
+        page.scripts.clear()
+        page.loads(FEED)
+        page.applyDockLift(180)
+        assertEquals(emptyList<String>(), page.scripts)
+        page.movesTo(INSTAGRAM_REELS_URL)
+        assertEquals("Reels show again, as the note says", 0, shadowOf(page.webView).goBackInvocations)
+        assertTrue("so a fresh page follows, whatever is set then", page.config != page.config.steppedBack())
+    }
+
+    @Test
+    fun nothingIsWrittenIntoInstagramWhileCruxStepsBack() {
+        val page = instagram(steppedBack = true, initialScrollY = 900)
+        page.applyDockLift(200)
+        page.loads(FEED)
+        page.applyDockLift(0)
+        page.saveSessionState()
+        assertEquals(emptyList<String>(), page.scripts)
+        assertEquals(0, page.webView.scrollY)
+    }
+
+    @Test
+    fun aPageKnowsWhatItHasJustBeenThrough() {
         val page = instagram()
-        val over = SiteOverPage()
-        assertFalse(over.keepsPage)
-        over.page = page
         page.movesTo("https://www.instagram.com/challenge/action/")
-        assertTrue(over.keepsPage)
+        page.movesTo("https://www.instagram.com/accounts/password/reset/")
+        assertEquals("the next step of the same check", PageAfter.Notice, page.changeWait.after)
         page.movesTo(FEED)
-        assertFalse(over.keepsPage)
-        over.isSheetOpen = true
-        assertTrue(over.keepsPage)
+        assertEquals("nothing was loaded, so the answer may still be on its way", PageAfter.Notice, page.changeWait.after)
+        page.loads(FEED)
+        assertEquals(PageAfter.Nothing, page.changeWait.after)
     }
 
     @Test

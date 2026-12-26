@@ -1,6 +1,6 @@
 package org.crux.ui.screen.browser
 
-import java.net.IDN
+import android.icu.text.IDNA
 import java.net.URLDecoder
 import java.util.Locale
 import org.crux.ui.screen.home.registrableDomain
@@ -43,10 +43,25 @@ private fun webAddress(address: String?): WebAddress? {
     return WebAddress(scheme.lowercase(Locale.ROOT), host, port, rest)
 }
 
+/**
+ * How names of other scripts become ASCII, by the rules every current browser follows (UTS 46). By the
+ * older ones of `java.net.IDN`, faß.de would be fass.de, which is somebody else's site.
+ */
+private val NAME_RULES: IDNA by lazy {
+    IDNA.getUTS46Instance(IDNA.NONTRANSITIONAL_TO_ASCII or IDNA.CHECK_BIDI or IDNA.CHECK_CONTEXTJ)
+}
+
+/** The host as the network knows it, or null when it is no name a site can have. */
 private fun asciiHost(raw: String): String? {
     if (raw.startsWith("[")) return raw.lowercase(Locale.ROOT)
-    val ascii = if (raw.all { it.code < 0x80 }) raw else runCatching { IDN.toASCII(raw, IDN.ALLOW_UNASSIGNED) }.getOrNull()
+    val ascii = if (raw.all { it.code < 0x80 }) raw else asciiName(raw)
     return ascii?.lowercase(Locale.ROOT)?.takeIf(HOST_NAME::matches)
+}
+
+private fun asciiName(raw: String): String? {
+    val problems = IDNA.Info()
+    val name = NAME_RULES.nameToASCII(raw, StringBuilder(), problems)
+    return name.toString().takeUnless { problems.hasErrors() }
 }
 
 /**

@@ -331,10 +331,20 @@ internal fun gpcScript(): String =
     })();
     """.trimIndent()
 
+/** This many times in a row a video nobody asked for is paused on Instagram; then it is left alone. */
+private const val PAUSES_IN_A_ROW = 3
+
+/** A start this soon after the last one is the page insisting, not the person scrolling back to it. */
+private const val PLAY_AGAIN_MS = 2_000
+
 /**
  * Blocks muted feed-video autoplay that Chromium still allows under mediaPlaybackRequiresUserGesture.
  * Allows playback as soon as the user performs a real tap (not a scroll fling) or keypress. What a
  * person opened on Instagram plays however long it takes to load, and stories run on by themselves.
+ *
+ * On Instagram none of the browser's functions is replaced, because the page could read that: a video
+ * nobody asked for is paused as soon as it starts. Elsewhere it is refused before it starts, which also
+ * saves loading it.
  */
 internal fun tapToPlayScript(): String =
     """
@@ -342,21 +352,24 @@ internal fun tapToPlayScript(): String =
       try{
         var proto=window.HTMLMediaElement&&window.HTMLMediaElement.prototype;
         if(!proto||typeof proto.play!=='function')return;
-        var origPlay=proto.play;
         var allowed=new WeakSet();
         var lastTap=0,tx=0,ty=0,moved=false;
         // Instagram: a story runs by itself once it was opened. A Reel, a post or a video in a chat
         // opens through a new page or layer that may take longer than three seconds to load, and one
         // opened from a link has no tap in this page at all, so there the large video may start.
         var onInstagram=/(^|\.)instagram\.com$/i.test(location.hostname||'');
-        var oneRx=/^\/(?:[^\/]+\/)?(?:p|reels?|tv)\/(?!audio(?:\/|$))[^\/]+/i;
-        var landed=onInstagram&&oneRx.test(location.pathname||'')?location.pathname:'';
+        // The code of what is open, which stays when Instagram turns /reel/ in the address into /reels/.
+        var openedCode=function(){
+          var m=/^\/(?:[^\/]+\/)?(?:p|reels?|tv)\/(?!audio(?:\/|$))([^\/]+)/i.exec(location.pathname||'');
+          return m?m[1]:'';
+        };
+        var landed=onInstagram?openedCode():'';
         var wasOpened=function(v){
           if(!onInstagram)return false;
-          var path=location.pathname||'';
+          var path=location.pathname||'',code=openedCode();
           if(/^\/stories\//i.test(path))return true;
-          if(!oneRx.test(path)&&!/^\/direct\//i.test(path))return false;
-          if(landed!==path&&Date.now()-lastTap>=20000)return false;
+          if(!code&&!/^\/direct\//i.test(path))return false;
+          if((!code||landed!==code)&&Date.now()-lastTap>=20000)return false;
           var r=v.getBoundingClientRect(),w=window.innerWidth||0,h=window.innerHeight||0;
           return r.width>=w*0.8&&Math.min(r.bottom,h)-Math.max(r.top,0)>=h*0.25;
         };
@@ -373,8 +386,27 @@ internal fun tapToPlayScript(): String =
         window.addEventListener('touchend',function(ev){if(!moved)markTap(ev);},{capture:true,passive:true});
         window.addEventListener('click',markTap,{capture:true,passive:true});
         window.addEventListener('keydown',markTap,{capture:true,passive:true});
+        var mayPlay=function(v){
+          if(!allowed.has(v)&&(Date.now()-lastTap<3000||wasOpened(v)))allowed.add(v);
+          return allowed.has(v);
+        };
+        // A page that starts a video again each time it is paused would go on for ever. After a few
+        // times in a row the video is left to it.
+        var starts=new WeakMap();
+        var insists=function(v){
+          var now=Date.now(),s=starts.get(v),n=s&&now-s.at<$PLAY_AGAIN_MS?s.n+1:1;
+          starts.set(v,{n:n,at:now});
+          return n>$PAUSES_IN_A_ROW;
+        };
+        document.addEventListener('play',function(ev){
+          var v=ev&&ev.target;
+          if(!v||v.tagName!=='VIDEO'||mayPlay(v)||v.paused||insists(v))return;
+          try{v.autoplay=false;v.pause();}catch(e){}
+        },true);
+        if(onInstagram)return;
         // Videos already refused once: a repeat play() from the page's own retry gets the same
         // rejected promise with no pause() or attribute write, so a stopped feed stays quiet.
+        var origPlay=proto.play;
         var refused=new WeakMap();
         var refuse=function(v){
           var rp=refused.get(v);
@@ -386,23 +418,12 @@ internal fun tapToPlayScript(): String =
           return rp;
         };
         proto.play=function(){
-          if(this&&this.tagName==='VIDEO'&&!allowed.has(this)){
-            if(Date.now()-lastTap<3000||wasOpened(this)){
-              allowed.add(this);
-              refused.delete(this);
-            }else{
-              return refuse(this);
-            }
+          if(this&&this.tagName==='VIDEO'){
+            if(!mayPlay(this))return refuse(this);
+            refused.delete(this);
           }
           return origPlay.apply(this,arguments);
         };
-        document.addEventListener('play',function(ev){
-          var v=ev&&ev.target;
-          if(!v||v.tagName!=='VIDEO'||allowed.has(v))return;
-          if(Date.now()-lastTap<3000||wasOpened(v)){allowed.add(v);refused.delete(v);return;}
-          if(v.paused)return;
-          try{v.autoplay=false;v.pause();}catch(e){}
-        },true);
       }catch(e){}
     })();
     """.trimIndent()

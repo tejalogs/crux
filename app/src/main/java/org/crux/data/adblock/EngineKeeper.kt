@@ -271,8 +271,8 @@ internal class EngineKeeper(
 }
 
 /**
- * Whether a list should be fetched: some days after it was last known to be current, or an hour
- * after a try that failed. The publishers ask for at most every five to seven days for the large
+ * Whether a list should be fetched: when the phone has none, or some days after it was last known to
+ * be current. A try that failed changes nothing about that, except that the next one waits an hour. The publishers ask for at most every five to seven days for the large
  * lists; fixes for broken pages should not wait that long.
  */
 internal fun isListDue(
@@ -282,7 +282,7 @@ internal fun isListDue(
     refreshAfterMs: Long = REFRESH_AFTER_MS,
 ): Boolean {
     if (failedAtMs > 0L && nowMs - failedAtMs in 0 until RETRY_AFTER_MS) return false
-    if (failedAtMs > 0L || confirmedAtMs <= 0L) return true
+    if (confirmedAtMs <= 0L) return true
     return nowMs - confirmedAtMs >= refreshAfterMs || isClockMovedBack(confirmedAtMs, nowMs, refreshAfterMs)
 }
 

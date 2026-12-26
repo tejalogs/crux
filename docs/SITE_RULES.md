@@ -82,7 +82,8 @@ Downloads made in the background apply at the next app start.
 
 `tools/list-mirror/build.py` keeps only the four lists' lines that name the five sites and writes them
 to `web/rules/list-lines.txt` (about 31 KB with AdGuard's lines), with a `! Generated-At:` stamp. The
-header says that the file is modified, on which day and from which lists, with the licence of each. The
+header says that the file is modified, on which day and how (AdGuard's script and HTML lines are left out
+too), and from which lists, with the licence of each. The
 Pages workflow runs it on every deploy and on a half-hourly schedule (GitHub runs it every 3 to 6 hours in practice), and redeploys only when the lines changed
 or the live copy is nearly a day old. Apps fetch it on any network with the fixes file. While its
 stamp is under two days old the app reads its rules instead of the full lists, and fetches the full
@@ -106,12 +107,14 @@ is on, and shown things stay shown (`SwitchedLists.kt`):
 | --- | --- | --- | --- | --- |
 | Mobile App Banners | app prompts | app prompts | app prompts | notices and prompts |
 | Mobile Ads | sponsored posts | promoted posts | promoted posts | promoted posts |
-| Other Annoyances: suggestions | suggested posts | not used | suggested posts | recommended posts |
+| Other Annoyances: suggestions | suggested posts | "Who to follow", "Discover more", nothing else | suggested posts | recommended posts |
 | Other Annoyances: "advertise here" | sponsored posts | promoted posts | promoted posts | promoted posts |
 | Other Annoyances: Premium, newsletters | not used | Premium and Grok | not used | notices and prompts |
 
 Anything else on Other Annoyances is left out. A rule about suggestions on one of the four main lists
-follows the same switch; on 25 December 2026 there was none. No scriptlet is ever read from a marked
+follows the same switch, also when only the text it looks for says so ("Suggested for you", "People you
+may know", "Who to follow", "Discover more"). Where the site has no switch for them, such a rule is not
+used. On 26 December 2026 the main lists held none. No scriptlet is ever read from a marked
 line, and an exception (`#@#`) on one only cancels AdGuard's own rules, never EasyList's or uBlock
 Origin's. In the fixes file, `listRules` can switch any of them off as usual.
 
@@ -126,9 +129,12 @@ message list (both hide far more than ads).
 
 On every site a rule is also refused (`CommunityRuleVetoes.kt`) when it:
 
-- names a sign-in form, a password or security check, consent or cookies, a warning, an age check, or
-  a field a person types in;
-- names messages, unless it looks for the advert's own label inside them;
+- names a sign-in form, a password or security check, consent or cookies, a warning, an age check, a
+  field a person types in or a button that posts it, or notifications;
+- names messages or chat, unless it looks for the advert's own label inside them;
+- hides a dialog or sheet, unless it names an advert or an app shop's link in it;
+- finds an app shop's address anywhere in a link (`href*="play.google.com"`): the sites put the address
+  people link to inside their own, so it would also find what somebody shared. `href^=` is fine;
 - hides the page, its main column, its feed, or the layer all dialogs are drawn in;
 - is one everyday class name, such as LinkedIn's `.overlay` and `.promo`;
 - names nothing a person could recognise: only class names the site's build makes up, or only a shape
@@ -137,7 +143,8 @@ On every site a rule is also refused (`CommunityRuleVetoes.kt`) when it:
 On Reddit every name of the app-prompt, age and community gates is refused except the "Get app" button
 in the top bar; Reddit builds them from the same parts, and Crux's own rules tell them apart. On X a
 post is never hidden for the ad icon alone. `CommunityRuleVetoesTest` shows each of these, and that no
-rule in use before them was lost.
+rule of the four main lists in use before them was lost. Of AdGuard's lines one was: an Instagram app
+prompt found by `href*="play.google.com"`.
 
 ### Scriptlets
 
@@ -172,19 +179,23 @@ them, so such a file must set `minAppVersionCode` to the first release that has 
 
 ## Link cleaning
 
-A link's tracking parameters are removed by exact name, from three sources:
+A link's tracking parameters are removed by name, from three sources:
 
 - `opened` in `app/src/main/assets/link-cleaning.json`: Brave's `query-filter.json`, what Brave removes
   by itself. Used for links that open.
 - `shared` in the same file: Brave's `clean-urls.json`, what its "Copy clean link" removes. Used as well
   when a link is shared or copied. It removes far more, so it is never used on a link that opens.
 - Crux's own names in `LinkCleaning.kt`. Everyday names such as `s`, `t`, `eid` and `trackingId` count
-  only on the site that uses them for tracking.
+  only on the site that uses them for tracking. Click numbers such as `fbclid`, and every name that
+  begins with `utm_`, go on all sites, in small letters or capitals.
 
 A parameter none of them names is never touched. Some addresses are left whole: X's e-mail links
-(`/i/redirect`, where `t` and `s` are the signature), X's sign-in and account pages, LinkedIn's job
-search, and `urldefense.com`. The click counters of Instagram, Facebook, Reddit and LinkedIn are
-skipped, and the address inside is opened; Reddit's e-mail links are read the same way.
+(`/i/redirect`, `/i/u` and `/i/o`, where `t` and `s` are the signature), X's sign-in and account pages,
+LinkedIn's job search and e-mail settings, and `urldefense.com`. Some names in Brave's `shared` list are
+kept because the link leads elsewhere without them: `set` on Facebook (the album), `st` on wsj.com (the
+key of a shared article), and `keywords` and `refinements` in an Amazon search. The click counters of
+Instagram, Facebook, Reddit and LinkedIn are skipped, and the address inside is opened; Reddit's e-mail
+links are read the same way. LinkedIn's pages that warn about an address are not skipped.
 
 To update Brave's two lists: set `COMMIT` and both sha256 values in `tools/link-cleaning/build.py`, run
 `python3 -I tools/link-cleaning/build.py` from the repository root, read the diff of the asset, put its

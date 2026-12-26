@@ -124,11 +124,11 @@ class RequestGuardTest {
     fun aNewPageStartsAtZeroAndADownloadLeavesTheOldNumber() {
         val guard = guard()
         guard.answer(SeenRequest("https://ads.example/a.js"))
-        guard.pageAskedFor()
+        guard.pageAskedFor("https://news.example.com/next")
         assertEquals(0, guard.stopped.value.count)
         guard.oldPageStays()
         assertEquals(1, guard.stopped.value.count)
-        guard.pageAskedFor()
+        guard.pageAskedFor("https://news.example.com/next")
         guard.pageIs("https://other.org/")
         guard.oldPageStays()
         assertEquals("the new page is there, so nothing comes back", 0, guard.stopped.value.count)
@@ -141,15 +141,82 @@ class RequestGuardTest {
         guard.answer(SeenRequest("https://ads.example/a.js"))
         guard.pageStarts("https://news.example.com/next")
         assertEquals(0, guard.stopped.value.count)
-        guard.pageAskedFor()
+        guard.pageAskedFor("https://news.example.com/next")
         guard.answer(SeenRequest("https://ads.example/b.js"))
         guard.pageIs("https://news.example.com/third")
         guard.pageStarts("https://news.example.com/third")
         assertEquals("what an ordinary page asked for before it began counts", 1, guard.stopped.value.count)
-        guard.pageAskedFor()
+        guard.pageAskedFor("https://news.example.com/next")
         guard.oldPageStays()
         guard.pageStarts("https://news.example.com/fourth")
         assertEquals("a file in between changes nothing", 0, guard.stopped.value.count)
+    }
+
+    /** The first requests of a page can come before WebView says that the page has begun. */
+    @Test
+    fun whatTheNextSiteAsksForEarlyIsNotLetThroughBecauseOfTheLastOne() {
+        val guard = guard()
+        guard.setBlocking(page, on = false)
+        guard.pageAskedFor("https://other.org/")
+        assertNotNull(guard.answer(SeenRequest("https://ads.example/a.js")))
+        val fromTheOldPage = mapOf("Referer" to page)
+        assertNull("the last page is still there until then", guard.answer(SeenRequest("https://ads.example/a.js", headers = fromTheOldPage)))
+        guard.oldPageStays()
+        assertNull("it was a file", guard.answer(SeenRequest("https://ads.example/a.js")))
+    }
+
+    /** An empty answer (204) or a stopped load: WebView says it is done with an address that never began. */
+    @Test
+    fun anAddressThatBringsNoPageLeavesTheOldOneInPlace() {
+        val guard = guard()
+        guard.answer(SeenRequest("https://ads.example/a.js"))
+        guard.setBlocking(page, on = false)
+        guard.pageAskedFor("https://other.org/ping")
+        guard.doneWith(page)
+        assertNotNull("the old page being done says nothing about the next", guard.answer(SeenRequest("https://ads.example/b.js")))
+        guard.doneWith("https://other.org/ping")
+        assertNull("the old page asks again", guard.answer(SeenRequest("https://ads.example/b.js")))
+        assertEquals(1, guard.stopped.value.count)
+        guard.pageAskedFor("https://other.org/")
+        guard.pageStarts("https://other.org/")
+        guard.answer(SeenRequest("https://ads.example/c.js"))
+        guard.doneWith("https://other.org/")
+        assertEquals("a page that did begin is not taken back", 1, guard.stopped.value.count)
+        assertNotNull(guard.answer(SeenRequest("https://ads.example/d.js")))
+    }
+
+    /** Two quick taps: the first address is given up for the second, and that one is a file. */
+    @Test
+    fun theOldNumberOutlastsAnAddressThatWasGivenUp() {
+        val guard = guard()
+        guard.answer(SeenRequest("https://ads.example/a.js"))
+        guard.pageAskedFor("https://news.example.com/one")
+        guard.pageAskedFor("https://news.example.com/two.pdf")
+        guard.oldPageStays()
+        assertEquals(1, guard.stopped.value.count)
+    }
+
+    @Test
+    fun aSiteTheAdsWereLetThroughOnGetsThemFromTheStart() {
+        val guard = guard()
+        guard.setBlocking("https://other.org/", on = false)
+        guard.pageAskedFor("https://short.example/x")
+        guard.pageGoesOnTo("https://www.other.org/")
+        assertNull(guard.answer(SeenRequest("https://ads.example/a.js")))
+        assertNotNull(guard.answer(SeenRequest("https://ads.example/a.js", headers = mapOf("Referer" to page))))
+    }
+
+    @Test
+    fun betweenTwoPagesASitePeopleSignInToIsNotTouchedEither() {
+        val help = "https://help.instagram.com/1"
+        val coming = guard()
+        coming.pageAskedFor(help)
+        assertNull(coming.answer(SeenRequest("https://ads.example/a.js")))
+        val leaving = guard().apply { pageIs(help) }
+        leaving.pageAskedFor(page)
+        assertNull("nobody says which of the two asks", leaving.answer(SeenRequest("https://ads.example/a.js")))
+        leaving.pageStarts(page)
+        assertNotNull(leaving.answer(SeenRequest("https://ads.example/a.js")))
     }
 
     @Test

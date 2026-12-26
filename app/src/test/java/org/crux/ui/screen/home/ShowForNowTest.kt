@@ -23,6 +23,26 @@ class ShowForNowTest {
     }
 
     @Test
+    fun theMinutesStartWhenThePageShowsIt() {
+        val site = LiveWebSite.X
+        ShowForNow.start(site, nowMs = 0, waits = true)
+        assertTrue(checkNotNull(ShowForNow.on(site)).waits)
+        ShowForNow.begin(site, nowMs = 7 * 60_000L)
+        assertEquals(ShownForNow((7 + SHOW_FOR_NOW_MINUTES) * 60_000L), ShowForNow.on(site))
+        ShowForNow.begin(site, nowMs = 9 * 60_000L)
+        assertEquals("once", ShownForNow((7 + SHOW_FOR_NOW_MINUTES) * 60_000L), ShowForNow.on(site))
+        ShowForNow.begin(LiveWebSite.Reddit, nowMs = 0)
+        assertNull("nobody asked", ShowForNow.on(LiveWebSite.Reddit))
+    }
+
+    @Test
+    fun aWishThatNeverCameTrueIsForgotten() {
+        ShowForNow.start(LiveWebSite.X, nowMs = 0, waits = true)
+        assertTrue(ShowForNow.endIfDue(LiveWebSite.X, SHOW_FOR_NOW_MINUTES * 60_000L))
+        assertNull(ShowForNow.on(LiveWebSite.X))
+    }
+
+    @Test
     fun askingForMoreKeepsWhatIsAlreadyShown() {
         val reels = setOf(SiteTweak.InstagramReels)
         val suggestions = setOf(SiteTweak.InstagramSuggested)

@@ -1,11 +1,19 @@
 package org.crux.ui.screen.browser
 
+import org.crux.ui.screen.home.LinkTarget
+import org.crux.ui.screen.home.resolveLinkTarget
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
+/** With Robolectric, because the names of other scripts are turned into ASCII by Android's own ICU. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], manifest = Config.NONE)
 class BrowserAddressTest {
     @Test
     fun onePageIsRecognisedHoweverItsAddressIsWritten() {
@@ -65,6 +73,23 @@ class BrowserAddressTest {
     @Test
     fun aHostInAnotherScriptIsWrittenTheWayTheNetworkKnowsIt() {
         assertEquals("https://xn--mnchen-3ya.example/a", secureAddress("https://münchen.example/a"))
+    }
+
+    /** The rules of 2003 turned these letters into others, and so into somebody else's site. */
+    @Test
+    fun lettersOnlyTheNewerRulesKeepNameTheSameSiteAsInEveryBrowser() {
+        assertEquals("https://xn--fa-hia.de/", secureAddress("https://faß.de/"))
+        assertEquals("https://xn--strae-oqa.de/", secureAddress("https://straße.de/"))
+        assertEquals("https://xn--nxasmm1c.gr/", secureAddress("https://βόλος.gr/"))
+        assertEquals("https://xn--fa-hia.de", typedAddress("faß.de"))
+        assertEquals("what a site is called on the list of exceptions", "xn--fa-hia.de", siteName(typedAddress("www.FAß.de")))
+        assertEquals("a full stop of another script", "https://example.com/", secureAddress("https://ｅxample。com/"))
+    }
+
+    @Test
+    fun aNameTheRulesForbidIsRefused() {
+        listOf("https://a\u200db.example/", "https://\u05d0a.example/", "https://bank.example\uff0f.evil.example/", "https://\u0301a.example/")
+            .forEach { assertNull(it, secureAddress(it)) }
     }
 
     @Test
@@ -142,5 +167,11 @@ class BrowserAddressTest {
         assertEquals("https://www.example.com", originOf("https://www.example.com/a?b=c"))
         assertEquals("https://example.com:8443", originOf("https://example.com:8443/"))
         assertNull(originOf("about:blank"))
+    }
+
+    @Test
+    fun aLinkToASiteInAnotherAlphabetIsNotRefused() {
+        val link = "https://münchen.example/plan"
+        assertEquals(LinkTarget.SystemBrowser(link), resolveLinkTarget(link))
     }
 }

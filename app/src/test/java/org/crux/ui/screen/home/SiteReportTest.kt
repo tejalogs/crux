@@ -9,7 +9,7 @@ import org.junit.Test
 class SiteReportTest {
     private fun info(
         site: LiveWebSite = LiveWebSite.Instagram,
-        spot: AdSpot? = AdSpot.Between,
+        spot: AdSpot = AdSpot.Between,
         place: SitePlace? = SitePlace.Stories,
         paused: Set<SiteTweak> = emptySet(),
     ) = SiteReportInfo(
@@ -148,9 +148,8 @@ class SiteReportTest {
     }
 
     @Test
-    fun aReportFromSettingsStaysTheOldOne() {
-        val text = siteReportText(info(spot = null, place = null).copy(counts = null, listRules = null))
-        assertTrue(text.body.startsWith("**What I saw** (please don't paste names or private posts):"))
+    fun aReportMadeInSettingsNamesNoPage() {
+        val text = siteReportText(info(place = null).copy(counts = null))
         assertFalse(text.body.contains("- Page:"))
         assertFalse(text.body.contains("On this page"))
     }

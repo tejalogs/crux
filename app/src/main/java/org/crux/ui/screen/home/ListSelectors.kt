@@ -6,6 +6,7 @@ package org.crux.ui.screen.home
  */
 
 private const val COMBINATORS = ">+~"
+private const val NEGATION = ":not("
 
 /** The parts of a selector list, split at the commas that stand outside brackets and quotes. */
 internal fun selectorParts(selector: String): List<String> {
@@ -53,7 +54,6 @@ private inline fun forEachTopLevelChar(
 
 private val ATTRIBUTE =
     Regex("\\[\\s*([\\w-]+)\\s*(?:[~|^$*]?=\\s*(\"(?:[^\"\\\\]|\\\\.)*\"|'(?:[^'\\\\]|\\\\.)*'|[^\\]\\s]+)\\s*[iIsS]?)?\\s*]")
-private val NOT_GROUP = Regex(":not\\([^()]*\\)")
 private val CLASS_OR_ID = Regex("[.#]((?:\\\\.|[^\\s.#:>+~,()\\[\\]\\\\])+)")
 private val CUSTOM_ELEMENT = Regex("(?<![\\w.#:-])[a-z][a-z0-9]*-[a-z0-9-]*")
 
@@ -61,6 +61,9 @@ private val CUSTOM_ELEMENT = Regex("(?<![\\w.#:-])[a-z][a-z0-9]*-[a-z0-9-]*")
 private val UNTELLING_ATTRIBUTES =
     setOf("style", "role", "tabindex", "dir", "type", "aria-live", "aria-labelledby", "aria-hidden", "aria-modal") +
         setOf("data-visualcompletion", "data-index", "data-display-contents")
+
+/** Attributes that sit on nearly everything a site draws, so only their value says anything. */
+private val UNTELLING_WITHOUT_VALUE = setOf("data-testid", "data-test-id", "data-view-name", "data-id", "data-urn")
 
 /** Ids of the element a site draws its whole page into, or all its dialogs. */
 private val PAGE_FRAME_IDS = setOf("react-root", "layers", "root", "app")
@@ -82,6 +85,13 @@ private fun saysSomething(
         (!GENERATED_NAME.matches(name) || PLAIN_WORD.matches(name)) &&
         !(site == LiveWebSite.Instagram && INSTAGRAM_ATOM.matches(name))
 
+/** [selector] without its `:not(...)` groups, whatever they hold: they say what an element is not. */
+private fun withoutNegations(selector: String): String {
+    val start = selector.indexOf(NEGATION).takeIf { it >= 0 } ?: return selector
+    val argument = argumentAt(selector, start + NEGATION.length) ?: return selector.substring(0, start)
+    return withoutNegations(selector.removeRange(start, start + NEGATION.length + argument.length + 1))
+}
+
 /**
  * True when [selector] names what it is after: a class, id, tag of the site's own, address, label or
  * test id a person can read. Without one it only describes a shape ("the div in the second div, 100%
@@ -91,8 +101,7 @@ internal fun namesWhatItHides(
     selector: String,
     site: LiveWebSite,
 ): Boolean {
-    var plain = selector
-    while (NOT_GROUP.containsMatchIn(plain)) plain = NOT_GROUP.replace(plain, "")
+    val plain = withoutNegations(selector)
     val byAttribute =
         ATTRIBUTE.findAll(plain).any { match ->
             val name = match.groupValues[1].lowercase()
@@ -100,7 +109,7 @@ internal fun namesWhatItHides(
             when (name) {
                 in UNTELLING_ATTRIBUTES -> false
                 "class", "id" -> value.split(' ').any { saysSomething(it, site) }
-                else -> value.isNotBlank() || name.startsWith("data-")
+                else -> value.isNotBlank() || (name.startsWith("data-") && name !in UNTELLING_WITHOUT_VALUE)
             }
         }
     if (byAttribute) return true

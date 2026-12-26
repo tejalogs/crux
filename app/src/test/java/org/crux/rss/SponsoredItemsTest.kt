@@ -1,6 +1,7 @@
 package org.crux.rss
 
 import org.junit.Assert.assertEquals
+import org.crux.ui.screen.home.readTestResource
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -21,16 +22,20 @@ class SponsoredItemsTest {
             "(Sponsor) A better window manager",
             "Tidy Mail: an inbox that ends [Sponsor]",
             "Learn Rust in a weekend (Sponsored)",
-            "Sponsored: five tools for your garden",
-            "SPONSORED | How Acme ships faster",
             "Sponsored post – Why teams pick Acme",
-            "Advertorial: The kitchen of tomorrow",
+            "SPONSORED CONTENT | How Acme ships faster",
+            "[Advertorial] The kitchen of tomorrow",
             "Partner content: Saving for school",
             "[Anzeige] Jetzt Ökostrom testen",
-            "Anzeige: Das neue Rad im Test",
+            "(Anzeige) Das neue Rad im Test",
+            "Gesponserter Beitrag: Das neue Rad im Test",
             "Contenu sponsorisé : un hiver au chaud",
             "【PR】新しいノートの紹介",
             "[Advertisement] Winter sale",
+            "【広告】冬のセール",
+            "[광고] 새 노트북",
+            "[赞助] 新手机",
+            "[Реклама] Новый телефон",
         ).forEach { assertEquals(it, true, sponsored(it)) }
     }
 
@@ -49,16 +54,34 @@ class SponsoredItemsTest {
             "Anzeigen: so finden Sie eine Wohnung",
             "Ad blockers in 2026",
             "[Sponsorship] is a hard word",
+            "[Werbung] im Radio: was erlaubt ist",
+            "【広告】の歴史",
+            "[광고]의 역사",
             "",
         ).forEach { assertEquals(it, false, sponsored(it)) }
+    }
+
+    /**
+     * One row each: whether the post is an advert, its title, address and categories. An article always
+     * stays. An advert whose label could as well begin a headline ([KEPT_ADVERT]) stays too.
+     */
+    @Test
+    fun noArticleIsTakenForAnAdvert() {
+        val rows = readTestResource("rss/sponsored-rows.tsv").lines().filter { it.isNotBlank() && !it.startsWith("#") }
+        assertEquals(76, rows.size)
+        rows.forEach { row ->
+            val (kind, title, link, categories) = row.split('\t')
+            assertEquals(row, kind == ADVERT, sponsored(title, link, categories.split(';').filter { it.isNotEmpty() }))
+        }
+        assertEquals(mapOf(ARTICLE to 46, ADVERT to 22, KEPT_ADVERT to 8), rows.groupingBy { it.substringBefore('\t') }.eachCount())
     }
 
     @Test
     fun aCategoryMarksAnAdvertOnlyWhenItSaysExactlyThat() {
         assertEquals(true, sponsored("Five tools", categories = listOf("Tools", " Sponsored ")))
         assertEquals(true, sponsored("Five tools", categories = listOf("sponsored-content")))
-        assertEquals(true, sponsored("Five tools", categories = listOf("Advertorials")))
-        assertEquals(false, sponsored("Five tools", categories = listOf("Advertising", "Marketing", "Sponsorship", "Werbung", "")))
+        assertEquals(true, sponsored("Five tools", categories = listOf("Sponsored posts")))
+        assertEquals(false, sponsored("Five tools", categories = listOf("Advertising", "Marketing", "Sponsorship", "Werbung", "Sponsor", "Anzeige", "Paid posts", "")))
     }
 
     @Test
@@ -98,7 +121,13 @@ class SponsoredItemsTest {
         listOf(rss, atom, json).forEach { body ->
             val articles = RssFeedParser.parse(body, "https://news.example/feed").articles
             assertEquals(listOf("Rain tomorrow", "Five tools"), articles.map { it.title })
-            assertEquals(listOf("Rain tomorrow"), SponsoredItems.withoutSponsored(articles).map { it.title })
+            assertEquals(listOf("Rain tomorrow"), articles.filterNot(SponsoredItems::isSponsored).map { it.title })
         }
+    }
+
+    private companion object {
+        const val ARTICLE = "ARTICLE"
+        const val ADVERT = "ADVERT"
+        const val KEPT_ADVERT = "KEPT"
     }
 }

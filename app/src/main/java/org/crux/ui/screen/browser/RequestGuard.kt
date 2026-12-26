@@ -71,29 +71,43 @@ internal class RequestGuard(
     @Volatile
     private var before: Stopped? = null
 
-    /** The request for the page that starts next was seen, so the count is already its own. */
+    /** The address asked for as the next page, until that page begins. The count is already its own. */
     @Volatile
-    private var askedFor = false
+    private var next: String? = null
 
-    /** An address was asked for that will probably be the next page. Any thread. */
-    fun pageAskedFor() {
-        before = state.value
-        askedFor = true
+    /** [url] was asked for and will probably be the next page. Any thread. */
+    fun pageAskedFor(url: String) {
+        // An address given up for this one has shown nothing: the number to go back to is still the old page's.
+        before = before ?: state.value
+        next = url
         state.value = Stopped()
     }
 
-    /** What was asked for was a file; the old page is still there. */
+    /** A server passed the request for the next page on to [url]. */
+    fun pageGoesOnTo(url: String) {
+        if (next != null) next = url
+    }
+
+    /** What was asked for was a file or went to another app; the old page is still there. */
     fun oldPageStays() {
         before?.let { state.value = it }
         before = null
-        askedFor = false
+        next = null
+    }
+
+    /**
+     * WebView is done with [url]. If that is the page asked for and it never began, none is coming: the
+     * server answered with nothing, or the load was stopped. The old page is then the one that asks.
+     */
+    fun doneWith(url: String?) {
+        if (samePage(next, url)) oldPageStays()
     }
 
     /** A page has begun. One that a service worker handed over was never asked for here: its count starts now. */
     fun pageStarts(url: String) {
-        if (!askedFor) state.value = Stopped()
-        askedFor = false
+        if (next == null) state.value = Stopped()
         pageIs(url)
+        next = null
     }
 
     fun pageIs(url: String?) {
@@ -120,8 +134,8 @@ internal class RequestGuard(
     /** The answer a stopped request gets, or null to let it through, as with every doubt or mistake. */
     fun answer(request: SeenRequest): WebResourceResponse? =
         try {
-            readRequest(request, page)
-                ?.takeIf { blockingOn(page) == Blocking.On && blocker.blocks(it) }
+            readRequest(request, next ?: page)
+                ?.takeIf { mayStop(it) && blocker.blocks(it) }
                 ?.let { stop(it, request.header("Origin")) }
         } catch (
             @Suppress("TooGenericExceptionCaught") e: Exception,
@@ -130,6 +144,20 @@ internal class RequestGuard(
             Log.w("RequestGuard", "a request was let through unread", e)
             null
         }
+
+    /**
+     * Whether ads are stopped where [request] comes from. A page can ask for its first things before
+     * WebView says that it has begun, while the one before is still at work as well. What does not
+     * belong to the old site counts as the new page's, but a site people sign in to is safe either way.
+     */
+    private fun mayStop(request: PageRequest): Boolean {
+        val coming = next
+        return if (coming == null || sameSite(request.pageUrl, page)) {
+            blockingOn(page) == Blocking.On
+        } else {
+            blockingOn(coming) == Blocking.On && blockingOn(page) != Blocking.LeftAlone
+        }
+    }
 
     private fun stop(
         request: PageRequest,

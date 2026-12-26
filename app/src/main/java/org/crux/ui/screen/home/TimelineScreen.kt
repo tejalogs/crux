@@ -91,7 +91,7 @@ internal fun DeckTimelineScreen(
                     isCurrentlyVisible = true,
                     contentPadding = contentPadding,
                     // The other sites are on the screen as well, so there is nowhere to go: this one rests.
-                    exits = remember(onNavigate, toTabSettings) { SiteExits(leave = { false }, onNavigate, toTabSettings) },
+                    exits = remember(onNavigate, toTabSettings) { SiteExits(leave = { false }, onNavigate, toTabSettings, takesBack = false) },
                     over = overPage,
                 )
             } else {

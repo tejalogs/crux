@@ -19,15 +19,19 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import org.crux.R
 import org.crux.ui.component.BackButton
 import org.crux.ui.component.CruxLargeFlexibleTopAppBar
@@ -46,7 +50,6 @@ import org.crux.ui.theme.single
 @Composable
 internal fun PrivacyTweaksScreen(
     onBack: () -> Unit,
-    onOpenSiteUrl: (LiveWebSite, String) -> Unit = { _, _ -> },
     onOpenRoute: (Route) -> Unit = {},
     /** The name of the [LiveWebSite] whose card opens at once, or null for none. */
     site: String? = null,
@@ -55,6 +58,8 @@ internal fun PrivacyTweaksScreen(
     val scroll = rememberScrollState()
     val target = remember(site) { site?.let(LiveWebSite::fromName) }
     var targetTop by remember { mutableIntStateOf(NOT_PLACED) }
+    var rulesTop by remember { mutableIntStateOf(0) }
+    val scope = rememberCoroutineScope()
     ScrollToCard(target, scroll) { targetTop }
     CruxScaffold(
         topBar = {
@@ -82,12 +87,17 @@ internal fun PrivacyTweaksScreen(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 4.dp),
             )
-            SiteCards(target = target, onOpenSiteUrl = onOpenSiteUrl, onTargetPlaced = { targetTop = it })
+            SiteCards(
+                target = target,
+                onOpenRoute = onOpenRoute,
+                onOpenRules = { scope.launch { scroll.animateScrollTo(rulesTop) } },
+                onTargetPlaced = { targetTop = it },
+            )
             Column {
                 SettingsSectionHeader(text = stringResource(R.string.ads_feeds))
                 SponsoredPostsRow(shapes = ListItemDefaults.single(), modifier = Modifier.settingsSearchTarget("hide_sponsored"))
             }
-            Column {
+            Column(modifier = Modifier.onGloballyPositioned { rulesTop = it.positionInParent().y.toInt() }) {
                 SettingsSectionHeader(text = stringResource(R.string.ads_rules))
                 SiteRulesSection()
             }

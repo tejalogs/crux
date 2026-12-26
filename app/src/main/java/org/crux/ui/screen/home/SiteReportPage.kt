@@ -69,6 +69,8 @@ internal class SiteReportPageState(
     val check: RulesCheck,
     /** Nobody looked for newer rules lately, so the ad may already have an answer. */
     val rulesMayBeOld: Boolean,
+    /** The page behind the sheet gets newer rules only once the person has moved on from it. */
+    val pageStays: Boolean = false,
 )
 
 /** The three ways a report can leave the phone, always by the person's own hand. */
@@ -179,7 +181,7 @@ private fun RulesOffer(
     val fixesOff = state.rules is SheetRules.FixesOff
     Surface(shape = SHEET_CARD_SHAPE, color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {
         RulesCheckRow(
-            text = stringResource(rulesOfferText(state.check, fixesOff)),
+            text = stringResource(rulesOfferText(state.check, fixesOff, state.pageStays)),
             check = state.check,
             fixesOff = fixesOff,
             onCheck = onCheckRules,
@@ -193,11 +195,12 @@ private fun RulesOffer(
 private fun rulesOfferText(
     check: RulesCheck,
     fixesOff: Boolean,
+    pageStays: Boolean,
 ): Int =
     when (check) {
         RulesCheck.Checking -> R.string.site_sheet_rules_checking
         RulesCheck.Newest -> R.string.site_sheet_rules_newest
-        RulesCheck.NewOnes -> R.string.site_report_rules_new
+        RulesCheck.NewOnes -> if (pageStays) R.string.site_report_rules_new_later else R.string.site_report_rules_new
         RulesCheck.Failed -> R.string.site_sheet_rules_failed
         RulesCheck.Idle -> if (fixesOff) R.string.site_report_rules_off else R.string.site_report_rules_old
     }

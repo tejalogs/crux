@@ -62,6 +62,7 @@ class LiveWebSiteReportsTest {
                     siteFixesOn = true,
                     siteFixesVersion = "2026-12-16.1",
                     leaksThisSession = 4,
+                    spot = AdSpot.Post,
                 ),
             )
         assertTrue(url.startsWith("https://github.com/tejalogs/crux/issues/new?title="))

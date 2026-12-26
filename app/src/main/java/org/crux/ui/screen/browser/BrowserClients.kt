@@ -4,8 +4,10 @@ import android.annotation.SuppressLint
 import android.graphics.Bitmap
 import android.net.Uri
 import android.net.http.SslError
+import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
 import android.webkit.GeolocationPermissions
 import android.webkit.JsPromptResult
 import android.webkit.JsResult
@@ -20,6 +22,7 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
+import kotlin.math.hypot
 import org.crux.ui.screen.instagram.LockAwareWebChromeClient
 
 /** Passes everything [web] reports on to [page]. */
@@ -33,10 +36,48 @@ internal fun listenTo(
     web.setDownloadListener { url, _, _, _, _ -> page.download(url) }
     // Only to know that somebody is there and the page may have changed. The finger stays the page's own.
     web.setOnScrollChangeListener { _, _, _, _, _ -> page.settled() }
-    web.setOnTouchListener { _, event ->
-        if (event.actionMasked == MotionEvent.ACTION_UP) page.touched()
+    web.setOnTouchListener(FingerWatch(ViewConfiguration.get(web.context).scaledTouchSlop, onTap = page::touched, onOther = page::settled))
+    // A link pressed any other way than with a finger says so itself (hasGesture); a button of a script does not.
+    web.setOnKeyListener { _, key, event ->
+        if (event.action == KeyEvent.ACTION_DOWN && key in PRESSING_KEYS) page.touched()
         false
     }
+}
+
+/** What presses a button on a page from a keyboard or a remote control. */
+private val PRESSING_KEYS =
+    setOf(KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER, KeyEvent.KEYCODE_SPACE, KeyEvent.KEYCODE_DPAD_CENTER)
+
+/** Tells a tap from everything else a finger does: a scroll is no answer to anything the page asked. */
+@SuppressLint("ClickableViewAccessibility")
+private class FingerWatch(
+    /** How far a finger may slip and still be tapping, by the phone's own measure. */
+    private val slop: Int,
+    private val onTap: () -> Unit,
+    private val onOther: () -> Unit,
+) : View.OnTouchListener {
+    private var downX = 0f
+    private var downY = 0f
+    private var tapping = false
+
+    override fun onTouch(
+        view: View,
+        event: MotionEvent,
+    ): Boolean {
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                downX = event.x
+                downY = event.y
+                tapping = true
+            }
+            MotionEvent.ACTION_POINTER_DOWN -> tapping = false
+            MotionEvent.ACTION_MOVE -> if (hasLeft(event)) tapping = false
+            MotionEvent.ACTION_UP -> if (tapping && !hasLeft(event)) onTap() else onOther()
+        }
+        return false
+    }
+
+    private fun hasLeft(event: MotionEvent): Boolean = hypot(event.x - downX, event.y - downY) > slop
 }
 
 private class BrowserWebViewClient(
@@ -78,7 +119,7 @@ private class BrowserWebViewClient(
     override fun onPageFinished(
         view: WebView,
         url: String?,
-    ) = page.finished()
+    ) = page.finished(url)
 
     override fun onReceivedError(
         view: WebView,

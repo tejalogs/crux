@@ -42,6 +42,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -73,6 +74,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import org.crux.BuildConfig
 import org.crux.R
+import org.crux.ui.lock.AppLock
 import org.crux.ui.screen.crux.SelfOpeningSheet
 import org.crux.ui.screen.crux.rememberItsTurn
 import org.crux.ui.screen.home.openInSystemBrowser
@@ -402,8 +404,11 @@ internal fun AutoAppUpdatePrompt() {
         }
     }
 
+    // It never opens over the lock. Once open it stays, under the lock's cover: closing it would stop a download.
+    var isOpen by remember { mutableStateOf(false) }
     // "What changed" opens by itself on Home too; only one of them at a time.
-    val isItsTurn = rememberItsTurn(SelfOpeningSheet.AppUpdate, wants = updateInfo != null)
+    val isItsTurn = rememberItsTurn(SelfOpeningSheet.AppUpdate, wants = updateInfo != null && (isOpen || AppLock.isUnlocked))
+    SideEffect { isOpen = isItsTurn }
     updateInfo?.takeIf { isItsTurn }?.let { current ->
         AppUpdateBottomSheet(
             updateInfo = current,
