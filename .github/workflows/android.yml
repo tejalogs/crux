@@ -68,6 +68,17 @@ jobs:
         # A bad committed web/rules/site-rules.json fails here, not in the Pages job (which holds it back).
         run: python3 -I tools/list-mirror/check_site_rules.py web/rules/site-rules.json
 
+      # The unit tests run on two real Android builds, about 300 MB from Maven Central. They are kept
+      # between runs and fetched with patience, because Maven Central sometimes refuses a shared runner.
+      - name: Keep the Android builds for the tests
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-${{ hashFiles('.github/scripts/fetch_test_android.sh') }}
+
+      - name: Fetch the Android builds for the tests
+        run: bash .github/scripts/fetch_test_android.sh
+
       - name: Run tests
         run: ./gradlew :app:testDebugUnitTest
 
