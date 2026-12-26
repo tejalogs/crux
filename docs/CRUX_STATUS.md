@@ -1,9 +1,9 @@
-# Crux status — 25 Dec 2026
+# Crux status — 26 Dec 2026
 
 **Repository:** `https://github.com/tejalogs/crux` (`main` branch, AGPL-3.0, fork of Flare)
 **Website:** `https://tejalogs.github.io/crux/`
-**Latest release:** `v2.4.0` (`versionCode=39`, 20 Dec 2026), signed `app-release.apk` (about 17.5 MB, ARM only) plus `SHA256SUMS`. Its last three commits (version bump, compat fixture, review fix) are on the tag but not on `main`.
-**Release history:** 39 releases from `v1.0.0` (8 Nov 2026) to `v2.4.0`. Each one's notes are in `fastlane/metadata/android/en-US/changelogs/<versionCode>.txt` and on GitHub Releases.
+**Latest release:** `v2.4.0` (`versionCode=39`, 20 Dec 2026), signed `app-release.apk` (about 17.4 MB, ARM only) plus `SHA256SUMS`.
+**Release history:** 39 releases from `v1.0.0` (8 Nov 2026) to `v2.4.0`. Their notes are in `fastlane/metadata/android/en-US/changelogs/<versionCode>.txt` (none for 19, 20, 23 and 24) and on GitHub Releases.
 
 ## Distribution and updates
 - **GitHub Releases** is the official channel. CI (`.github/workflows/android.yml`) builds, tests, signs with the Crux release key (SHA-256 `572ecc66…1c7c`) and publishes on every `v*` tag. The release text is that version's changelog.
@@ -12,8 +12,9 @@
 - **F-Droid:** the first request was closed on 8 Nov 2026. The earliest new request is about 8 Feb 2027. See `docs/FDROID_RELEASE.md`.
 - **Play Store:** not planned.
 
-## Not released yet (21–25 Dec)
-Two branches, one on top of the other: `ux/fix-first` (pull request 43: the 16 fixes from the UX audit) and `feat/blocker-and-calm`, which holds everything below. Nothing here has run on a phone yet.
+## New in 2.5.0 (21–26 Dec, test version `v2.5.0-rc1`)
+Two branches, one on top of the other: `ux/fix-first` (pull request 43: the 16 fixes from the UX audit) and `feat/blocker-and-calm` (pull request 44), which holds everything below and the last three commits of v2.4.0. The test version `v2.5.0-rc1` (`versionCode=40`) is there to try it on a phone, which has not been done yet.
+- **Updating from 2.4.0:** the settings step that brings the calm defaults is schema 6, because 2.4.0 already used 5. The feed database goes to version 4, which an older Crux cannot open.
 - **Calm by default** (`docs/CALM_RULES.md`): a pause before a feed, a check after 15 minutes, an end after 30 posts, on Instagram also where only suggested posts are left, video on tap on every site; a daily limit and quiet nights on request. Instagram's suggested posts, LinkedIn's suggested posts and X's For you tab are hidden, and Instagram and X open on Following. People who update get these defaults once and are told what changed.
 - **Short video:** an opened Reel, or a video in X's full-screen viewer, stays on its own. The page for endless Reels opens Home instead, with "Show for 10 minutes".
 - **X's new web client:** Crux's page rules, the leak check, saving a post and Smart Reply work on it as well as on the old one. Posts X marks "Paid partnership" are hidden.
@@ -27,10 +28,10 @@ Two branches, one on top of the other: `ux/fix-first` (pull request 43: the 16 f
 ## In v2.4.0 (17–20 Dec)
 - **Leaning on the lists** (17 Dec): the list mirror, checks every two hours, the X ad-leak alert and the "I still see ads" report.
 - **Crash safety** (20 Dec): a tab whose WebView renderer dies rebuilds on its own at most once in 30 minutes; after that it shows "Page stopped" and loads nothing until you tap Reload. Hidden tabs never reload by themselves. Every WebView client handles a dead renderer, so the app no longer closes. A broken saved rules file can't crash the launch, and a clock set backwards can't stop the update checks.
-- **Links from other apps** (20 Dec): "Open in Crux" in the share sheet, and x.com, reddit.com, instagram.com, linkedin.com and mastodon.social links open in their tab once allowed under Settings > Browsing > Links from other apps (Android 12+). A system dark-mode switch no longer reloads every tab.
+- **Links from other apps** (20 Dec): "Open in Crux" in the share sheet, and x.com, reddit.com, instagram.com, linkedin.com and mastodon.social links open in their tab once allowed under Settings > Browsing and feeds > Links from other apps (Android 12+); on Android 11 and older, Android asks whether to open them in Crux or the browser. A system dark-mode switch no longer reloads every tab.
 - **English only** (20 Dec): the 30 inherited Flare languages covered about a third of the strings and none of Crux's own screens, so the app now ships English only until translations exist.
 - **Smaller changes** (20 Dec): the RSS reader no longer loads read-receipt pixels; release logs keep saved titles and feed URLs out; exported backups blank leftover API keys; settings that did nothing are hidden; onboarding and the store text say what is on by default and that Get site fixes contacts GitHub.
-- **Instagram ad data, LinkedIn and Reddit hiding** (20 Dec): Instagram's story, Reels and feed ads are taken out of the data its page reads (two switches, both on by default); LinkedIn hides sponsored posts by their "sponsored" tracking scope in any language; Reddit hides comment ad slots, the right-rail promoted post, ad trackers and the divider before an ad.
+- **Instagram ad data, LinkedIn and Reddit hiding** (20 Dec): Instagram's story, Reels and feed ads are taken out of the data its page reads (two switches, both on by default, but off for anyone who had turned off Instagram's ad hiding before: settings schema 5 and backup imports); LinkedIn hides sponsored posts by their "sponsored" tracking scope in any language; Reddit hides comment ad slots, the right-rail promoted post, ad trackers and the divider before an ad.
 - **Gates** (20 Dec): Pages deploys a changed `site-rules.json` only after Android CI passed for it (checked against every released app's parser), and the mirror must keep a minimum number of lines per site. A `v*` tag must match `fdroid.properties`; the release APK is checked for package, version, signer, debuggable flag and exported components; tags with `-` publish as pre-releases; an emulator launch test runs on tags without blocking the release. Tests pin every control Crux once hid by mistake as must-stay-visible.
 
 ## What Crux is now
@@ -50,7 +51,7 @@ Android only. **Five sites in live web tabs**, each with its own browser profile
 - **Ad addresses** (since 2.3.0): when you tap a bare domain that redirects to another company's page as an ad address, Crux opens the real page directly. Known ones are also labelled in the feed.
 
 ## Testing and release gate
-- `./gradlew :app:testDebugUnitTest` (1,386 tests on main on 20 Dec, 2,724 on `feat/blocker-and-calm` on 26 Dec) and `./gradlew :app:assembleRelease`.
+- `./gradlew :app:testDebugUnitTest` (1,399 tests at v2.4.0) and `./gradlew :app:assembleRelease`.
 - The unit tests also draw the main screens to `app/build/screens/`, and write what each site's page gets to `app/build/page-scripts/`, so both can be looked at without a phone.
 - Before tagging, regenerate the compat fixture: `python3 -I tools/site-rules-compat/extract.py <earlier tags…> HEAD` (see `docs/RELEASE_AND_PACKAGING.md`).
 - Before tagging: an independent review, CI green on the release commit, and a check of the APK's version, signer and that it is not debuggable.
@@ -66,4 +67,4 @@ Android only. **Five sites in live web tabs**, each with its own browser profile
 ## Backlog
 - A slower, steadier release rhythm: site breakage fixed through the fixes file, app releases batched.
 - An `fdroid` build flavor without the in-app updater, and the new F-Droid request (not before 8 Feb 2027).
-- Dependencies at v2.3.0: Gradle 9.8.2, AGP 9.5.1, Kotlin 2.4.21. LiteRT-LM stays on 0.19.1 (newer versions pull in Play Services dependencies).
+- Dependencies at v2.4.0: Gradle 9.8.2, AGP 9.5.1, Kotlin 2.4.21. LiteRT-LM stays on 0.19.1 (newer versions pull in Play Services dependencies).

@@ -237,6 +237,56 @@
         "XTrends",
         "XWhoToFollow"
       ]
+    },
+    "39": {
+      "fields": [
+        "addButtonLabels",
+        "addCss",
+        "addHeadingLabels",
+        "addPostLabels",
+        "addPromptLabels",
+        "addTabLabels",
+        "disable",
+        "removeCss"
+      ],
+      "tag": "v2.4.0",
+      "tweaks": [
+        "InstagramAds",
+        "InstagramAi",
+        "InstagramAppPrompts",
+        "InstagramExplore",
+        "InstagramFeedAdData",
+        "InstagramHideVideos",
+        "InstagramReels",
+        "InstagramStories",
+        "InstagramStoryReelAdData",
+        "InstagramSuggested",
+        "LinkedInAi",
+        "LinkedInAppPrompts",
+        "LinkedInJobsAndGames",
+        "LinkedInNews",
+        "LinkedInPremium",
+        "LinkedInPromoted",
+        "LinkedInSuggested",
+        "MastodonTrending",
+        "RedditAi",
+        "RedditNags",
+        "RedditPromoted",
+        "RedditRecommended",
+        "RedditTrending",
+        "RedditUnblurNsfw",
+        "XAppPrompts",
+        "XDiscoverMore",
+        "XFilterAdData",
+        "XHideForYou",
+        "XHideVideos",
+        "XPremiumGrok",
+        "XPromoReplies",
+        "XPromoted",
+        "XSpaces",
+        "XTrends",
+        "XWhoToFollow"
+      ]
     }
   }
 }

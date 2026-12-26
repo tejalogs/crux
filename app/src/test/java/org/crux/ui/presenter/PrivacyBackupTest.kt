@@ -72,13 +72,13 @@ class PrivacyBackupTest {
 
     @Test
     fun aBackupFromBeforeTheCalmDefaultsDoesNotUndoThem() {
-        // 2.4 wrote these three because they were the defaults then, not because anyone chose them.
+        // 2.4 (schema 5) wrote these three because they were the defaults then, not because anyone chose them.
         val old =
             WebPrivacySettings.Default
                 .updateSite(LiveWebSite.Instagram) { it.withTweak(SiteTweak.InstagramSuggested, false).withBlockAutoplay(false) }
                 .updateSite(LiveWebSite.X) { it.withTweak(SiteTweak.XHideForYou, false).withBlockAutoplay(false) }
                 .toBackup()
-        val from24 = WebPrivacySettings.Default.mergedWith(old.copy(schema = 4))
+        val from24 = WebPrivacySettings.Default.mergedWith(old.copy(schema = 5))
         assertTrue(from24.site(LiveWebSite.Instagram).isOn(SiteTweak.InstagramSuggested))
         assertTrue(from24.site(LiveWebSite.Instagram).blockAutoplay)
         assertTrue(from24.site(LiveWebSite.X).isOn(SiteTweak.XHideForYou))
@@ -102,6 +102,31 @@ class PrivacyBackupTest {
         val silent = chosen.mergedWith(WebPrivacyBackup(sites = mapOf(LiveWebSite.Reddit.name to SiteWebBackup())))
         assertFalse(silent.openLinksInCrux)
         assertFalse(silent.site(LiveWebSite.Reddit).hiding)
+    }
+
+    @Test
+    fun aBackupFrom23WithInstagramAdHidingOffKeepsInstagramAdDataOff() {
+        val adData = listOf(SiteTweak.InstagramStoryReelAdData, SiteTweak.InstagramFeedAdData)
+        val adsOff = WebPrivacySettings.Default.updateSite(LiveWebSite.Instagram) { it.withTweak(SiteTweak.InstagramAds, false) }.toBackup()
+        // 2.3.0 wrote schema 4 and had never heard of the two data switches.
+        val instagram23 = adsOff.sites.getValue(LiveWebSite.Instagram.name).let { site ->
+            site.copy(tweaks = site.tweaks - adData.map { it.name }.toSet(), offTweaks = site.offTweaks - adData.map { it.name }.toSet())
+        }
+        val from23 = adsOff.copy(schema = 4, sites = adsOff.sites + (LiveWebSite.Instagram.name to instagram23))
+        val merged = WebPrivacySettings.Default.mergedWith(from23).site(LiveWebSite.Instagram)
+        assertFalse(merged.isOn(SiteTweak.InstagramAds))
+        adData.forEach { assertFalse(merged.isOn(it), "$it follows the earlier off") }
+
+        // A 2.3.0 backup with ad hiding on leaves them on.
+        val adsOn = from23.copy(sites = from23.sites + (LiveWebSite.Instagram.name to instagram23.copy(
+            tweaks = instagram23.tweaks + SiteTweak.InstagramAds.name, offTweaks = instagram23.offTweaks - SiteTweak.InstagramAds.name)))
+        adData.forEach { assertTrue(WebPrivacySettings.Default.mergedWith(adsOn).site(LiveWebSite.Instagram).isOn(it)) }
+
+        // Written now, the file names the switches, so they are restored as saved.
+        val now = WebPrivacySettings.Default
+            .updateSite(LiveWebSite.Instagram) { it.withTweak(SiteTweak.InstagramAds, false).withTweak(SiteTweak.InstagramFeedAdData, true) }
+            .toBackup()
+        assertTrue(WebPrivacySettings.Default.mergedWith(now).site(LiveWebSite.Instagram).isOn(SiteTweak.InstagramFeedAdData))
     }
 
     @Test

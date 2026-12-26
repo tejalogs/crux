@@ -121,7 +121,7 @@ They overlap. [Nora](https://github.com/nonbili/Nora) covers more networks (incl
 
 ## How do I install Crux on Android?
 
-Crux runs on **Android 8.0 (API 26)** and newer. The APK is about 19 MB.
+Crux runs on **Android 8.0 (API 26)** and newer. The APK is about 17 MB.
 
 1. **[Download the latest Crux APK](https://github.com/tejalogs/crux/releases/latest/download/app-release.apk)** from GitHub ([all releases](https://github.com/tejalogs/crux/releases)).
 2. Allow your browser or files app to install it when Android asks.
@@ -154,6 +154,9 @@ Not completely. On X and Instagram, Crux takes the ads it recognises out of the 
 
 ### Can I turn the pause and the limits off?
 Yes. Settings > Calm changes each rule on its own, and "Turn all of this off" does it in one step.
+
+### Can links from other apps open in Crux?
+Yes. Share a link to "Open in Crux". On Android 12 and newer, links to the five sites open in their Crux tab once you allow them under Settings > Browsing and feeds > Links from other apps. On Android 11 and older, Android asks whether to open them in Crux or your browser until you pick one. Other links open in your browser.
 
 ### Does Crux store my password?
 No. You sign in on each site's real login page inside its own tab. Crux never asks for or reads your password.

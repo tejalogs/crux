@@ -89,11 +89,59 @@ class LiveWebPrivacyStoreMigrationTest {
         assertFalse(LiveWebPrivacyStore(prefs).settings.value.site(LiveWebSite.X).isOn(SiteTweak.XFilterAdData))
     }
 
+    /** What 2.3.0 left after any change: its schema, every switch it had, none added in 2.4.0. */
+    private fun writeAs230(vararg off: SiteTweak) {
+        val editor = prefs.edit().putInt(KEY_WEB_PRIVACY_SCHEMA, 4)
+        LiveWebSite.entries.forEach { site ->
+            editor.putString("protection.${site.name}", site.defaultProtection.name)
+            SiteTweak.forSite(site).filter { it !in INSTAGRAM_AD_DATA }.forEach { tweak ->
+                editor.putBoolean("tweak_v2.${tweak.name}", tweak.defaultOn && tweak !in off)
+            }
+        }
+        editor.commit()
+    }
+
+    private val INSTAGRAM_AD_DATA = listOf(SiteTweak.InstagramStoryReelAdData, SiteTweak.InstagramFeedAdData)
+
     @Test
-    fun schema4UpgradeBringsTheCalmDefaultsOnceAndKeepsLaterChoices() {
-        // What 2.4 saved after any change: everything, with its own defaults.
+    fun instagramAdDataStaysOffForSomeoneWhoTurnedOffInstagramAdHiding() {
+        writeAs230(SiteTweak.InstagramAds)
+
+        val instagram = LiveWebPrivacyStore(prefs).settings.value.site(LiveWebSite.Instagram)
+
+        assertFalse(instagram.isOn(SiteTweak.InstagramAds))
+        INSTAGRAM_AD_DATA.forEach { assertFalse("$it follows the earlier off", instagram.isOn(it)) }
+        assertEquals(WEB_PRIVACY_SCHEMA_VERSION, prefs.getInt(KEY_WEB_PRIVACY_SCHEMA, 0))
+
+        // Turned on after the upgrade: stays on.
+        LiveWebPrivacyStore(prefs).update { settings ->
+            settings.updateSite(LiveWebSite.Instagram) { it.withTweak(SiteTweak.InstagramFeedAdData, true) }
+        }
+        val reopened = LiveWebPrivacyStore(prefs).settings.value.site(LiveWebSite.Instagram)
+        assertTrue(reopened.isOn(SiteTweak.InstagramFeedAdData))
+        assertFalse(reopened.isOn(SiteTweak.InstagramStoryReelAdData))
+    }
+
+    @Test
+    fun instagramAdDataIsOnForSomeoneWhoKeptInstagramAdHidingOn() {
+        writeAs230(SiteTweak.InstagramReels)
+
+        val instagram = LiveWebPrivacyStore(prefs).settings.value.site(LiveWebSite.Instagram)
+
+        assertTrue(instagram.isOn(SiteTweak.InstagramAds))
+        INSTAGRAM_AD_DATA.forEach { assertTrue("$it is on by default", instagram.isOn(it)) }
+        assertFalse("other choices stay", instagram.isOn(SiteTweak.InstagramReels))
+    }
+
+    @Test
+    fun anUpgradeFrom230Or240BringsTheCalmDefaultsOnceAndKeepsLaterChoices() =
+        listOf(4, 5).forEach { schema -> bringsTheCalmDefaultsFrom(schema) }
+
+    /** 2.3.0 stamped 4 and 2.4.0 stamped 5; both saved everything with the defaults of the time. */
+    private fun bringsTheCalmDefaultsFrom(schema: Int) {
+        prefs.edit().clear().commit()
         writeAs1012 {
-            putInt(KEY_WEB_PRIVACY_SCHEMA, 4)
+            putInt(KEY_WEB_PRIVACY_SCHEMA, schema)
             putBoolean("tweak_v2.${SiteTweak.InstagramSuggested.name}", false)
             putBoolean("tweak_v2.${SiteTweak.LinkedInSuggested.name}", false)
             putBoolean("tweak_v2.${SiteTweak.XHideForYou.name}", false)
@@ -113,6 +161,23 @@ class LiveWebPrivacyStoreMigrationTest {
 
         upgraded.update { it.updateSite(LiveWebSite.X) { x -> x.withTweak(SiteTweak.XHideForYou, false) } }
         assertFalse(LiveWebPrivacyStore(prefs).settings.value.site(LiveWebSite.X).isOn(SiteTweak.XHideForYou))
+    }
+
+    @Test
+    fun anUpgradeFrom240LeavesInstagramAdDataAsItWas() {
+        // Turned on in 2.4.0 with ad hiding off: that was chosen, and is not asked again.
+        writeAs230(SiteTweak.InstagramAds)
+        prefs
+            .edit()
+            .putInt(KEY_WEB_PRIVACY_SCHEMA, 5)
+            .putBoolean("tweak_v2.${SiteTweak.InstagramFeedAdData.name}", true)
+            .putBoolean("tweak_v2.${SiteTweak.InstagramStoryReelAdData.name}", false)
+            .commit()
+
+        val instagram = LiveWebPrivacyStore(prefs).settings.value.site(LiveWebSite.Instagram)
+
+        assertTrue(instagram.isOn(SiteTweak.InstagramFeedAdData))
+        assertFalse(instagram.isOn(SiteTweak.InstagramStoryReelAdData))
     }
 
     @Test

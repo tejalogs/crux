@@ -1,6 +1,6 @@
 # Crux: F-Droid release plan and pending steps
 
-Updated 17 Dec 2026. App ID `org.crux.social`, version 2.3.0 (versionCode 38), AGPL-3.0-only.
+Updated 20 Dec 2026. App ID `org.crux.social`, version 2.4.0 (versionCode 39), AGPL-3.0-only.
 
 **Who does what**
 - **Teja:** anything involving accounts, passwords, publishing or pushing. That covers GitHub, GitLab, signing keys and the merge request itself.
@@ -17,12 +17,12 @@ Updated 17 Dec 2026. App ID `org.crux.social`, version 2.3.0 (versionCode 38), A
 - [x] Unicode data is vendored in `third_party/unicode-ucd-16.0.0`, so the build downloads nothing beyond Maven and the ad-block engine's pinned crates from crates.io.
 - [ ] The recipe for the version with the ad-block engine installs Rust 1.100.1 with `aarch64-linux-android` and `armv7-linux-androideabi`, and names an NDK (r25 or later). Not tried yet.
 - [x] JDK 17 is enough. The toolchain is set to 17, and the recipe deletes `gradle/gradle-daemon-jvm.properties`.
-- [x] Version lives in `fdroid.properties` (`versionName=2.3.0`, `versionCode=38`).
-- [x] Store text in `fastlane/metadata/android/en-US/`: title, short and full description, a changelog for every release (`changelogs/1.txt` to `38.txt`), `images/icon.png`.
+- [x] Version lives in `fdroid.properties` (`versionName=2.4.0`, `versionCode=39`).
+- [x] Store text in `fastlane/metadata/android/en-US/`: title, short and full description, changelogs for the releases (`changelogs/1.txt` to `39.txt`; none for 19, 20, 23 and 24), `images/icon.png`.
 - [x] Draft fdroiddata recipe at `docs/fdroid/org.crux.social.yml`, with the NonFreeNet anti-feature declared.
 - [x] Privacy policy at `docs/PRIVACY.md`. About screen with an open-source licenses screen.
 - [x] Backups are off (`allowBackup=false`, and the data extraction rules exclude everything).
-- [x] Release APK builds (about 18.8 MB since 2.0, ARM only). 1,308 app unit tests pass at v2.3.0.
+- [x] Release APK builds (about 17.4 MB at 2.4.0, ARM only). 1,399 app unit tests pass at v2.4.0.
 
 ### Status
 - [x] Unshallowed and pushed repository to **https://github.com/tejalogs/crux** (AGPL-3.0)
@@ -42,8 +42,8 @@ Updated 17 Dec 2026. App ID `org.crux.social`, version 2.3.0 (versionCode 38), A
 ### Before a new request (not before 2027-02-08)
 - Fill in fdroiddata's merge request template completely.
 - [ ] Add a `fdroid` build flavor without the GitHub update check and REQUEST_INSTALL_PACKAGES. Not started; the app still has one build.
-- [x] `docs/fdroid/org.crux.social.yml` points at v2.3.0 and lists the four proprietary sites under NonFreeNet (Mastodon is free software). Point it at the flavor once it exists, and test the recipe again (step 5); it was last built at 1.0.0.
-- By 8 Feb 2027 the repository will have three months of releases (v1.0.0 to v2.3.0 and later), which meets the maintenance rule.
+- [x] `docs/fdroid/org.crux.social.yml` points at v2.4.0 and lists the four proprietary sites under NonFreeNet (Mastodon is free software). Point it at the flavor once it exists, and test the recipe again (step 5); it was last built at 1.0.0.
+- By 8 Feb 2027 the repository will have three months of releases (v1.0.0 to v2.4.0 and later), which meets the maintenance rule.
 - Expect a question about LiteRT-LM's prebuilt native library; have a variant without on-device AI ready.
 
 ---
