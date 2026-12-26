@@ -164,6 +164,22 @@ class LiveWebPrivacyStoreMigrationTest {
     }
 
     @Test
+    fun anUpgradeFrom240LeavesASiteWithEverySwitchOffAsItIs() {
+        val new = setOf(SiteTweak.InstagramOpenOnFollowing, SiteTweak.XPaidPartnerships, SiteTweak.XVideoViewer, SiteTweak.XOpenOnFollowing)
+        prefs.edit().putInt(KEY_WEB_PRIVACY_SCHEMA, 5).also { editor ->
+            LiveWebSite.entries.flatMap { SiteTweak.forSite(it) }.filter { it !in new }.forEach { tweak ->
+                editor.putBoolean("tweak_v2.${tweak.name}", tweak.defaultOn && tweak.site != LiveWebSite.X && tweak.site != LiveWebSite.LinkedIn)
+            }
+        }.commit()
+
+        val settings = LiveWebPrivacyStore(prefs).settings.value
+
+        assertTrue(settings.site(LiveWebSite.X).tweaks.isEmpty())
+        assertTrue(settings.site(LiveWebSite.LinkedIn).tweaks.isEmpty())
+        assertTrue(settings.site(LiveWebSite.Instagram).isOn(SiteTweak.InstagramOpenOnFollowing))
+    }
+
+    @Test
     fun anUpgradeFrom240LeavesInstagramAdDataAsItWas() {
         // Turned on in 2.4.0 with ad hiding off: that was chosen, and is not asked again.
         writeAs230(SiteTweak.InstagramAds)

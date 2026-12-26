@@ -78,7 +78,7 @@
 
     <!-- Ads, and what Crux fetches by itself -->
     <string name="crux_onboarding_protection_title">Ads and new rules</string>
-    <string name="crux_onboarding_protection_body">Crux hides the ads it recognises, with the public lists and rules of uBlock Origin, EasyList, AdGuard and Brave. Some can still get through.</string>
+    <string name="crux_onboarding_protection_body">Crux hides the ads it recognises, with the public lists and rules of uBlock Origin, EasyList, AdGuard and Brave. Some can still get through. Trends, Who to follow, Instagram\'s Explore grid, AI features and app prompts are hidden too. Each has a switch.</string>
     <!-- %1$s is X, Instagram, or both -->
     <string name="crux_onboarding_protection_data">On %1$s, Crux also takes ads out of the data the page reads, which the site could notice. You can turn that off in the site\'s switches.</string>
     <string name="crux_onboarding_site_fixes_body">New rules and lists, checked at most every two hours while you use Crux. They come from GitHub and the list makers, who see your IP address.</string>

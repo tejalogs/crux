@@ -130,6 +130,16 @@ class WholeAppPicturesTest : ScreenPictureTest() {
         rule.onAllNodes(hasText(context.getString(R.string.drawer_section_sovereignty_and_system))).assertCountEquals(0)
     }
 
+    /** With no feeds tab there is no quiet place to wait for, and these people were never told. */
+    @Test
+    fun whatChangedIsToldOnAHomeOfSitesAlone() {
+        finishOnboarding(CruxPlatform.entries.filter { it.site != null })
+        AppLock.markUnlockedWithoutPrompt()
+        startApp()
+        waitFor(R.string.what_changed_title)
+        save("app-sites-only-what-changed")
+    }
+
     private fun save(name: String) = assertTrue(rule.savePicture(name).length() > 0, name)
 
     /** The feeds are read on another thread; a picture taken too early shows an empty page. */
@@ -165,12 +175,12 @@ class WholeAppPicturesTest : ScreenPictureTest() {
         rule.waitUntil(START_TIMEOUT_MS) { ready }
     }
 
-    private fun finishOnboarding() {
+    private fun finishOnboarding(platforms: List<CruxPlatform> = CruxPlatform.entries) {
         val settings = fromApp(SettingsRepository::class)
-        val names = CruxPlatform.entries.map { it.name }
+        val names = platforms.map { it.name }
         runBlocking {
             settings.updateAppSettings { copy(onboardingCompleted = true, cruxPlatforms = names) }
-            settings.syncLiveWebTabs(enabledPlatforms = names.toSet(), platformsToAdd = names.toSet(), platformsToRemove = null)
+            settings.syncLiveWebTabs(enabledPlatforms = names.toSet(), platformsToAdd = names.toSet(), platformsToRemove = CruxPlatform.entries.map { it.name }.toSet() - names.toSet())
         }
     }
 

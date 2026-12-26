@@ -90,6 +90,15 @@ class PrivacyBackupTest {
     }
 
     @Test
+    fun aBackupFrom24WithEverySwitchOffLeavesThatSiteAsItIs() {
+        val names = SiteTweak.forSite(LiveWebSite.X).map { it.name } - SiteTweak.XVideoViewer.name - SiteTweak.XOpenOnFollowing.name
+        val from24 = WebPrivacyBackup(sites = mapOf(LiveWebSite.X.name to SiteWebBackup(offTweaks = names)), schema = 5)
+        val merged = WebPrivacySettings.Default.mergedWith(from24)
+        assertTrue(merged.site(LiveWebSite.X).tweaks.isEmpty())
+        assertTrue(merged.site(LiveWebSite.Instagram).tweaks.isNotEmpty())
+    }
+
+    @Test
     fun theWholeSiteSwitchAndWhereLinksOpenComeBackFromABackup() {
         val chosen =
             WebPrivacySettings.Default

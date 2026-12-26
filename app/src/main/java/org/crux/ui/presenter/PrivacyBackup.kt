@@ -62,17 +62,20 @@ internal data class WebPrivacyBackup(
     val schema: Int? = null,
 )
 
+/** The schema that brought the calm defaults (2.5.0). */
+private const val CALM_DEFAULTS_SCHEMA = 6
+
 /** Switches whose default became "on", with the schema that changed it: an older "off" was only the default. */
 private val TWEAKS_TURNED_ON_BY_SCHEMA =
     mapOf(
         SiteTweak.XFilterAdData to 4,
-        SiteTweak.InstagramSuggested to 6,
-        SiteTweak.LinkedInSuggested to 6,
-        SiteTweak.XHideForYou to 6,
+        SiteTweak.InstagramSuggested to CALM_DEFAULTS_SCHEMA,
+        SiteTweak.LinkedInSuggested to CALM_DEFAULTS_SCHEMA,
+        SiteTweak.XHideForYou to CALM_DEFAULTS_SCHEMA,
     )
 
 /** The same for "videos wait for a tap", per site. */
-private val TAP_TO_PLAY_BY_SCHEMA = mapOf(LiveWebSite.Instagram to 6, LiveWebSite.Mastodon to 6)
+private val TAP_TO_PLAY_BY_SCHEMA = mapOf(LiveWebSite.Instagram to CALM_DEFAULTS_SCHEMA, LiveWebSite.Mastodon to CALM_DEFAULTS_SCHEMA)
 
 internal fun PrivacySettings.toBackup(): PrivacyBackup =
     PrivacyBackup(
@@ -146,7 +149,14 @@ internal fun WebPrivacySettings.mergedWith(backup: WebPrivacyBackup): WebPrivacy
             TWEAKS_FOLLOWING_AN_EARLIER_OFF
                 .filter { schema < it.schema && it.earlier.name in saved.offTweaks && it.earlier.name !in saved.tweaks }
                 .mapNotNull { allowed[it.tweak.name] }
-        val off = (saved.offTweaks.mapNotNull { allowed[it] } + followingOff).toSet() - on - oldDefaults
+        // Every switch off meant "leave this site as it is", so switches added since stay off there too.
+        val leftAsItIs = schema < CALM_DEFAULTS_SCHEMA && saved.tweaks.isEmpty() && saved.offTweaks.isNotEmpty()
+        val off =
+            if (leftAsItIs) {
+                allowed.values.toSet()
+            } else {
+                (saved.offTweaks.mapNotNull { allowed[it] } + followingOff).toSet() - on - oldDefaults
+            }
         // An older "videos may play by themselves" was only the default of its time.
         val oldAutoplay = saved.blockAutoplay == false && schema < (TAP_TO_PLAY_BY_SCHEMA[site] ?: 0)
         next =

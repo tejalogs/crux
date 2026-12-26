@@ -259,7 +259,7 @@ internal fun HomeTimelineScreen(
             }
         }
         state.tabState.onSuccess { tabs ->
-            if (tabs.any()) WhatChangedOnHome(onSite = tabs.all { it.liveWebSite() != null }, onOpenRoute = onNavigate)
+            if (tabs.any()) WhatChangedOnHome(onSite = false, onOpenRoute = onNavigate)
         }
     } else {
         val topAppBarScrollBehavior =
@@ -422,7 +422,11 @@ internal fun HomeTimelineScreen(
                         }
 
                         val currentIsLiveWeb = tabState.getOrNull(pagerState.currentPage)?.liveWebSite() != null
-                        if (tabState.any()) WhatChangedOnHome(onSite = currentIsLiveWeb, onOpenRoute = onNavigate)
+                        if (tabState.any()) {
+                            // A Home of sites alone has no quieter tab to wait for.
+                            val hasQuietTab = tabState.any { it.liveWebSite() == null }
+                            WhatChangedOnHome(onSite = currentIsLiveWeb && hasQuietTab, onOpenRoute = onNavigate)
+                        }
                         val siteExits =
                             remember(pagerState, tabState, onNavigate, toTabSettings) {
                                 SiteExits(

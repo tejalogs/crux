@@ -11,8 +11,8 @@ import org.crux.ui.screen.home.calm.CalmSettings
 
 /**
  * Whether to tell someone what this update changed: once, and only a person who used Crux before,
- * because setup has just told a new one. Never over a site ([onSite]), and only while Home is
- * unlocked and nothing else lies over it ([inFront]).
+ * because setup has just told a new one. Not over a site ([onSite]) while there is another tab to wait
+ * for, and only while Home is unlocked and nothing else lies over it ([inFront]).
  */
 internal fun shouldShowWhatChanged(
     introSeen: Int,

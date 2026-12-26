@@ -6,6 +6,7 @@ Crux does not reimplement these services. Each site runs in its own isolated Web
 
 <b>Fewer ads</b>
 * On by default: Crux hides the ads and promoted posts it recognises (not every ad is caught), with uBlock Origin's scriptlets and the public lists of uBlock Origin, EasyList, AdGuard and Brave.
+* Also hidden from the start: trends, Who to follow, Instagram's Explore grid, AI features and app prompts. Each has a switch.
 * A shield in the dock shows what was hidden on the page, with every switch of that site behind it.
 * Links open in Crux's own browser, which runs Brave's open-source ad blocker and forgets everything when you close it. Or choose your phone's browser.
 * Posts your RSS feeds clearly mark as sponsored are left out.

@@ -67,7 +67,7 @@ import org.crux.ui.screen.home.sheetButtonColors
 
 /**
  * Put this once on Home: it opens "What changed" when it is due, on its own. [onSite] is true while a
- * site's tab is in front. Another screen or sheet over Home, or the app lock, makes it wait.
+ * site's tab is in front and Home has another kind of tab to wait for. Another screen or sheet over Home, or the app lock, makes it wait.
  */
 @Composable
 internal fun WhatChangedOnHome(

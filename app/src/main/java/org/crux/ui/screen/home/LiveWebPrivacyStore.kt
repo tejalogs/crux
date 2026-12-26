@@ -115,6 +115,16 @@ private val SCHEMA_6_TWEAK_RESET = listOf(SiteTweak.InstagramSuggested, SiteTwea
 private val SCHEMA_6_AUTOPLAY_RESET = listOf(LiveWebSite.Instagram, LiveWebSite.Mastodon)
 
 /**
+ * Sites whose every switch was saved as off: the person wanted the site as it is, public lists
+ * included. A new default, or a new switch, must not start hiding things there again.
+ */
+private fun sitesLeftAsTheyAre(prefs: SharedPreferences): List<LiveWebSite> =
+    LiveWebSite.entries.filter { site ->
+        val saved = SiteTweak.forSite(site).map(::tweakKey).filter(prefs::contains)
+        saved.isNotEmpty() && saved.none { prefs.getBoolean(it, true) }
+    }
+
+/**
  * Moves values saved under an older schema onto this release's defaults, once.
  *
  * Because any edit writes every key with the defaults of the time, a saved value under an older
@@ -144,6 +154,7 @@ internal fun migrateWebPrivacyPrefs(prefs: SharedPreferences) {
         if (stored < 6) {
             SCHEMA_6_TWEAK_RESET.forEach { remove(tweakKey(it)) }
             SCHEMA_6_AUTOPLAY_RESET.forEach { remove(autoplayKey(it)) }
+            sitesLeftAsTheyAre(prefs).flatMap { SiteTweak.forSite(it) }.forEach { putBoolean(tweakKey(it), false) }
         }
         putInt(KEY_WEB_PRIVACY_SCHEMA, WEB_PRIVACY_SCHEMA_VERSION)
     }
