@@ -5,6 +5,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
@@ -114,6 +115,19 @@ class WholeAppPicturesTest : ScreenPictureTest() {
         startApp()
         waitFor(R.string.what_changed_title)
         save("app-deck-what-changed")
+    }
+
+    @Test
+    @Config(qualifiers = "w1000dp-h800dp-xhdpi")
+    fun theClosedSideRailHasRoomForItsWords() {
+        finishOnboarding()
+        runBlocking { fromApp(SettingsRepository::class).updateAppearance(AppearanceKeys.DeckMode, true) }
+        AppLock.markUnlockedWithoutPrompt()
+        startApp()
+        waitFor(R.string.web_tweak_group_ads)
+        save("app-deck-rail")
+        rule.onAllNodes(hasText(context.getString(R.string.web_tweaks_title))).assertCountEquals(0)
+        rule.onAllNodes(hasText(context.getString(R.string.drawer_section_sovereignty_and_system))).assertCountEquals(0)
     }
 
     private fun save(name: String) = assertTrue(rule.savePicture(name).length() > 0, name)

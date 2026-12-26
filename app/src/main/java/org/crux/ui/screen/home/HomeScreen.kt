@@ -93,6 +93,7 @@ import org.crux.ui.component.BottomBarAccessory
 import org.crux.ui.component.FAIcon
 import org.crux.ui.component.InAppNotificationComponent
 import org.crux.ui.component.LocalBottomBarAccessory
+import org.crux.ui.component.LocalIsNarrowRail
 import org.crux.ui.component.NavigationSuiteScaffold2
 import org.crux.ui.component.TopLevelBackStack
 import org.crux.ui.lock.AppLock
@@ -479,13 +480,17 @@ internal fun HomeScreen(afterInit: () -> Unit) {
                                 )
                             },
                             label = {
-                                Column {
-                                    Text(text = stringResource(id = R.string.web_tweaks_title))
-                                    Text(
-                                        text = adsHomeText(),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
+                                if (LocalIsNarrowRail.current) {
+                                    Text(text = stringResource(id = R.string.web_tweak_group_ads))
+                                } else {
+                                    Column {
+                                        Text(text = stringResource(id = R.string.web_tweaks_title))
+                                        Text(
+                                            text = adsHomeText(),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
                                 }
                             },
                         )

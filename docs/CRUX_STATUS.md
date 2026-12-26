@@ -50,7 +50,7 @@ Android only. **Five sites in live web tabs**, each with its own browser profile
 - **Ad addresses** (since 2.3.0): when you tap a bare domain that redirects to another company's page as an ad address, Crux opens the real page directly. Known ones are also labelled in the feed.
 
 ## Testing and release gate
-- `./gradlew :app:testDebugUnitTest` (1,386 tests on main on 20 Dec, 2,723 on `feat/blocker-and-calm` on 25 Dec) and `./gradlew :app:assembleRelease`.
+- `./gradlew :app:testDebugUnitTest` (1,386 tests on main on 20 Dec, 2,724 on `feat/blocker-and-calm` on 26 Dec) and `./gradlew :app:assembleRelease`.
 - The unit tests also draw the main screens to `app/build/screens/`, and write what each site's page gets to `app/build/page-scripts/`, so both can be looked at without a phone.
 - Before tagging, regenerate the compat fixture: `python3 -I tools/site-rules-compat/extract.py <earlier tags…> HEAD` (see `docs/RELEASE_AND_PACKAGING.md`).
 - Before tagging: an independent review, CI green on the release commit, and a check of the APK's version, signer and that it is not debuggable.
