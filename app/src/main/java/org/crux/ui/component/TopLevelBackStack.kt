@@ -52,6 +52,14 @@ internal class TopLevelBackStack<T : NavKey>(
         updateBackStack()
     }
 
+    /** Closes everything above the start destination, screens opened on top of it included. */
+    fun goToStart() {
+        topLevelStacks.clear()
+        topLevelStacks[startKey] = mutableStateListOf(startKey)
+        topLevelKey = startKey
+        updateBackStack()
+    }
+
     fun add(key: T) {
         val last =
             topLevelStacks[topLevelKey]?.lastOrNull()

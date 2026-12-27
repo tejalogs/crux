@@ -2,6 +2,8 @@ package org.crux.ui.screen.rss
 
 import org.crux.rss.RssArticle
 import org.crux.rss.RssFeedDisplayMode
+import org.crux.rss.RssRepository
+import org.crux.rss.RssSignalType
 import org.crux.rss.isFoundIn
 import org.crux.ui.route.Route
 import org.crux.ui.screen.home.ExtractedSocialPost
@@ -24,6 +26,12 @@ internal fun readerRouteFor(article: RssArticle): Route.Rss.Detail? =
                 fallbackHtml = article.summaryHtml,
             )
     }
+
+/** What opening a story leaves behind, from the list as from the widget. */
+internal suspend fun RssRepository.noteOpened(articleId: String) {
+    markRead(articleId, true)
+    recordSignal(articleId, RssSignalType.OPENED)
+}
 
 /** What the bookmark sheet needs to keep [article]. */
 internal fun bookmarkOf(article: RssArticle): ExtractedSocialPost =

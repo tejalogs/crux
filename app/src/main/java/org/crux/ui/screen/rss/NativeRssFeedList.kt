@@ -51,10 +51,13 @@ import org.crux.rss.RssSyncError
 import org.crux.rss.RssSyncStatus
 import org.crux.rss.parseStoredRssSyncError
 import org.crux.ui.route.Route
+import org.crux.ui.screen.home.LocalHomeTabRequests
 import org.crux.ui.screen.home.LocalScrollToTopRegistry
 import org.crux.ui.screen.home.SaveToBookmarkFolderSheet
 import org.crux.ui.screen.home.openInSystemBrowser
 import org.crux.ui.theme.screenHorizontalPadding
+import org.crux.widget.DigestWidgetProvider
+import org.crux.widget.rememberAddWidget
 import org.koin.compose.koinInject
 
 internal sealed interface NativeRssTabTarget {
@@ -149,15 +152,17 @@ internal fun NativeRssFeedList(
                 .filter { it.type == RssSignalType.MORE_LIKE_THIS || it.type == RssSignalType.LESS_LIKE_THIS }
                 .associate { it.articleId to it.type }
         }
-    // Saving or sharing a pick takes it out of tomorrow's choice, so it has to hold today's list like a thumb does.
-    val dealtWith = remember(signals) { signals.filter { it.type != RssSignalType.OPENED }.mapTo(HashSet()) { it.articleId } }
-    val digest = rememberDigestKeeper(fresh = dailyDigest, articles = digestArticles, judged = dealtWith)
+    val dealtWith = remember(signals) { signals.dealtWith() }
+    val today = rememberToday()
+    LaunchedEffect(repo, today) { repo.ensureToday() }
+    val digest = rememberDigestKeeper(fresh = dailyDigest, articles = digestArticles, judged = dealtWith, today = today)
     val digestStories = remember(digest, digestArticles, digest.day) { digest.stories(digestArticles) }
     val isSearching = searchQuery.isNotBlank()
     val effectiveFeedId = if (singleFeedMode) resolvedFeed?.id ?: feedId else chosenFeedId
     // A search looks through every story, also while the digest is chosen.
     val showDigest = view == RssFeedView.Digest && !isSearching && digestStories.isNotEmpty()
     CountAsShown(digest, isOnScreen = showDigest && isCurrentlyVisible, isSyncing = syncStatus.syncing)
+    NoteNothingPicked(digest, isLoaded && !singleFeedMode && feeds.isNotEmpty() && !syncStatus.syncing && dailyDigest.isEmpty() && digestStories.isEmpty())
     val revision by repo.revision.collectAsState()
     val feedRows = rememberFeedRows(repo, allArticles, effectiveFeedId, revision)
     // The page of one feed never shows those of others, also while that feed is not known yet.
@@ -189,6 +194,17 @@ internal fun NativeRssFeedList(
         if (effectiveFeedId != null) repo.requestSyncFeed(effectiveFeedId) else repo.requestSyncAll(force = true)
     }
     if (isCurrentlyVisible) ScrollToTopOnReselect(listState, onRefresh)
+    val tabRequests = LocalHomeTabRequests.current
+    val isDigestAsked = tabRequests?.isDigestAsked == true && !singleFeedMode
+    LaunchedEffect(isDigestAsked) {
+        if (!isDigestAsked) return@LaunchedEffect
+        view = RssFeedView.Digest
+        chosenFeedId = null
+        searchQuery = ""
+        listState.requestScrollToItem(0)
+        tabRequests.digestShown()
+    }
+    val addWidget = rememberAddWidget(DigestWidgetProvider::class.java)
 
     if (confirmMarkRead) {
         MarkReadDialog(
@@ -226,10 +242,7 @@ internal fun NativeRssFeedList(
     val openStory: (RssArticle) -> Unit = { article ->
         // Choosing one means the list was looked at.
         if (showDigest) digest.markShown()
-        scope.launch {
-            repo.markRead(article.id, true)
-            repo.recordSignal(article.id, RssSignalType.OPENED)
-        }
+        scope.launch { repo.noteOpened(article.id) }
         val route = readerRouteFor(article)
         if (route != null) onOpenArticle(route) else openInSystemBrowser(context, article.link)
     }
@@ -261,6 +274,7 @@ internal fun NativeRssFeedList(
                 item(key = "rss_search", contentType = "header") {
                     val markLabel = stringResource(if (markScopedToView) R.string.rss_mark_shown_read else R.string.rss_mark_all_read)
                     val manageLabel = stringResource(R.string.rss_sources_title)
+                    val addWidgetLabel = stringResource(R.string.widget_add)
                     RssSearchRow(
                         query = searchQuery,
                         onQueryChange = { searchQuery = it },
@@ -268,6 +282,7 @@ internal fun NativeRssFeedList(
                             listOfNotNull(
                                 FeedMenuEntry(markLabel) { confirmMarkRead = true }.takeIf { markReadCount > 0 },
                                 FeedMenuEntry(manageLabel, onManageFeeds).takeIf { !singleFeedMode },
+                                addWidget?.takeIf { !singleFeedMode }?.let { FeedMenuEntry(addWidgetLabel, it) },
                             ),
                         onAddFeed = onAddFeed.takeIf { !singleFeedMode },
                         modifier = Modifier.padding(top = 8.dp),

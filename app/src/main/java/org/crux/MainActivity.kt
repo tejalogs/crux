@@ -5,6 +5,7 @@ import android.content.Intent
 import android.content.res.Configuration
 import android.os.Build
 import android.os.Bundle
+import android.util.Log
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -31,15 +32,21 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import org.crux.common.AndroidDownloadManager
 import org.crux.common.ProvideAndroidMediaSavePicker
+import org.crux.common.SafeLog
+import org.crux.data.cache.CacheEvictionManager
 import org.crux.data.privacy.PrivacySettingsRepository
 import org.crux.data.repository.SettingsRepository
 import org.crux.ui.AppContainer
+import org.crux.ui.common.markIfAnsweredBefore
+import org.crux.ui.common.saveAnswered
 import org.crux.ui.lock.AppLock
 import org.crux.ui.lock.AppLockCoverWindow
 import org.crux.ui.lock.deviceCredentialIntent
@@ -58,6 +65,7 @@ class MainActivity : ComponentActivity() {
     private val downloadManager by inject<AndroidDownloadManager>()
     private val privacySettingsRepository by inject<PrivacySettingsRepository>()
     private val settingsRepository by inject<SettingsRepository>()
+    private val cacheEvictionManager by inject<CacheEvictionManager>()
 
     private var osNightModeMask: Int = Configuration.UI_MODE_NIGHT_UNDEFINED
     private var isOsDarkTheme by mutableStateOf(false)
@@ -88,6 +96,7 @@ class MainActivity : ComponentActivity() {
         ComposeUiFlags.isMediaQueryIntegrationEnabled = true
         ComposeRuntimeFlags.isLinkBufferComposerEnabled = true
         super.onCreate(savedInstanceState)
+        intent?.markIfAnsweredBefore(savedInstanceState)
         observeSecureWindow()
         observeRecentsPreview()
         observeOnboardingForSiteFixes()
@@ -243,6 +252,11 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        intent.saveAnswered(outState)
+    }
+
     override fun onNewIntent(intent: Intent) {
         setIntent(intent)
         super.onNewIntent(intent)
@@ -262,6 +276,22 @@ class MainActivity : ComponentActivity() {
         AppLock.onActivityStarted(lockEnabled = privacySettingsRepository.settings().value.requireAppLock)
         // Does nothing until onboarding is done (see observeOnboardingForSiteFixes).
         SiteFixesRefresher.onAppStarted(this)
+        cleanUpOldStoriesIfDue()
+    }
+
+    /** At most twice a day. From here and not from [App], since it opens the feeds and those are fetched then. */
+    private fun cleanUpOldStoriesIfDue() {
+        lifecycleScope.launch(Dispatchers.IO) {
+            try {
+                cacheEvictionManager.triggerBackgroundEvictionIfDue()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (
+                @Suppress("TooGenericExceptionCaught") e: Exception,
+            ) {
+                Log.w("MainActivity", "Old stories were not cleaned up: ${SafeLog.describe(e)}")
+            }
+        }
     }
 
     override fun onResume() {

@@ -1042,7 +1042,7 @@
         <item quantity="other">%d unread</item>
     </plurals>
     <string name="settings_unread_dots_title">Unread numbers on tabs</string>
-    <string name="settings_unread_dots_description">Shows how much is unread, as the sites you have open count it. Off by default, because a number is a call to come back. Crux checks nothing in the background.</string>
+    <string name="settings_unread_dots_description">Shows how much is unread, as the sites you have open count it. Off by default, because a number is a call to come back. Crux does not check these sites in the background.</string>
     <string name="settings_licenses_used_with_credit">No formal license. Used with credit; see source for terms.</string>
     <string name="rss_detail_tldr_loading">Summarizing article…</string>
     <string name="live_web_shared_store_note_title">Sites share one cookie store on this phone</string>

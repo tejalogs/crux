@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The "Today's digest" widget. Everybody who sees the home screen can read these. -->
+    <string name="widget_digest_description">The stories picked for you today, on your home screen.</string>
+    <string name="widget_digest_open">Open today\u2019s digest</string>
+    <string name="widget_digest_all_read">That\u2019s all for today.</string>
+    <string name="widget_digest_no_feeds">No feeds yet. Tap to add a site you like.</string>
+    <string name="widget_digest_not_picked">Not picked yet today. Tap to open Crux.</string>
+    <string name="widget_digest_none">No picks for today. Tap to open Crux.</string>
+    <string name="widget_digest_locked">Crux is locked. Tap to open it.</string>
+    <!-- For a screen reader: the title of a story, then the name of its feed. -->
+    <string name="widget_digest_story_description">%1$s, from %2$s</string>
+
+    <!-- Stand in for stories where the phone shows what the widget looks like. -->
+    <string name="widget_digest_sample_title_1">A long read for a quiet morning</string>
+    <string name="widget_digest_sample_title_2">News from a writer you follow</string>
+    <string name="widget_digest_sample_source_1">A magazine you follow</string>
+    <string name="widget_digest_sample_source_2">A blog you follow</string>
+
+    <!-- In the menu of the story list. Asks the phone to place the "Today's digest" widget. -->
+    <string name="widget_add">Add digest to home screen</string>
+
+    <!-- The "Open in Crux" widget: a row of buttons with the names of sites. -->
+    <string name="widget_sites_description">Buttons for the sites you use in Crux. Nothing loads until you tap one.</string>
+</resources>

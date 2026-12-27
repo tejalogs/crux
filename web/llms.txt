@@ -12,8 +12,9 @@
 - Tracking: utm_*, fbclid and similar parameters are removed from links. In Strict mode (default for Reddit and Mastodon) requests to known tracker and ad hosts are refused.
 - RSS: RSS and Atom, OPML import and export, paged reader, offline saved articles, Best reads directory (Aeon, Quanta Magazine, Noema, Hacker News Best, Lobsters), and a daily Digest of up to seven stories, ranked on the phone.
 - Posts from articles: a post and slides made on the phone from the article's own sentences, naming the source with a link. No AI model needed. Crux posts nothing by itself.
+- Widgets: "Today's digest" shows the day's picks on the home screen (no titles while the app lock is on), and "Open in Crux" has a button for each of the person's sites. No site loads before a tap, and neither shows counts.
 - AI: optional on-device models (LiteRT) for reply drafts, summaries and shortening a post. No AI account or API key. Model downloads come from Hugging Face.
-- Network: the sites and feeds you open, plus "Get site fixes" (Crux's rule fixes and the public block lists Brave and uBlock Origin use), which is on by default and can be turned off. Update checks and AI model downloads are opt-in. No analytics, ad networks or crash reporters.
+- Network: the sites and feeds you open, plus "Get site fixes" (Crux's rule fixes and the public block lists Brave and uBlock Origin use), which is on by default and can be turned off. While the digest widget is placed, feeds are also fetched in the background about once a day. Update checks and AI model downloads are opt-in. No analytics, ad networks or crash reporters.
 - Limits: signed-in sites still see your IP address and activity; Crux cannot make a site ad-free or stop its own tracking. The page tweaks are scripts the site can detect.
 - Not affiliated with or endorsed by Meta, X Corp., Reddit, LinkedIn or Mastodon.
 

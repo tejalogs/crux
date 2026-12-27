@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What phones before Android 12 show in their list of widgets: the card with lines in place of words. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="250dp"
+    android:height="150dp"
+    android:viewportWidth="250"
+    android:viewportHeight="150">
+    <path
+        android:fillColor="@color/widget_card"
+        android:pathData="M20,0H230A20,20 0,0 1,250 20V130A20,20 0,0 1,230 150H20A20,20 0,0 1,0 130V20A20,20 0,0 1,20 0Z" />
+    <path
+        android:fillColor="@color/widget_accent"
+        android:pathData="M16,24a7,7 0,1 1,14 0a7,7 0,1 1,-14 0z" />
+    <path
+        android:fillColor="@color/widget_text_quiet"
+        android:pathData="M38,21h84v6h-84zM16,81h72v5h-72zM16,127h58v5h-58z" />
+    <path
+        android:fillColor="@color/widget_text"
+        android:pathData="M16,56h206v7h-206zM16,68h130v7h-130zM16,102h188v7h-188zM16,114h154v7h-154z" />
+</vector>

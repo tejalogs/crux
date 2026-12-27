@@ -66,6 +66,18 @@ class DigestKeeperTest {
     }
 
     @Test
+    fun `a day for which nothing was picked is stored, and never over picks`() {
+        val empty = DigestKeeper(DigestDayStore(context))
+        DigestDayStore(context).update { DigestDay(20_260_101L, listOf(DigestPick("old", reason = ""))) }
+        empty.noteNothingPicked()
+        assertEquals(DigestDay(today, emptyList()), DigestDayStore(context).load())
+        empty.follow(entries("a"), listOf(article("a")), judged = emptySet())
+        empty.noteNothingPicked()
+        assertEquals(listOf("a"), DigestDayStore(context).load()!!.picks.map { it.articleId })
+        assertEquals(DigestDayStore(context).load(), empty.day)
+    }
+
+    @Test
     fun `with no others the list stays and says so until it changes`() {
         val keeper = keeperWith("a")
         keeper.replaceWith(emptyList())

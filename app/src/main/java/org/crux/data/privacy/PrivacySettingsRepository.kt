@@ -59,6 +59,16 @@ public class PrivacySettingsRepository internal constructor(
             .getOrElse { PrivacySettings.Default }
             .also { publishLoaded(it) }
 
+    /**
+     * Whether the app lock is on, for what other people can see outside the app. It reads what is saved, also
+     * before the app has, and says yes when that cannot be read.
+     */
+    public suspend fun isAppLockOn(): Boolean =
+        cached.current().requireAppLock ||
+            runCatching { store.data.first().requireAppLock }
+                .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
+                .getOrDefault(true)
+
     /** Like [loadOnce] but surfaces a failed read and leaves the cached policy untouched. */
     public suspend fun loadOnceOrThrow(): PrivacySettings =
         store.data.first().toPrivacySettings().also { publishLoaded(it) }

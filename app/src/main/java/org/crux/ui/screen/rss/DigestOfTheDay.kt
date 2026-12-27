@@ -1,6 +1,7 @@
 package org.crux.ui.screen.rss
 
 import android.content.Context
+import android.content.SharedPreferences
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
@@ -9,7 +10,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import org.crux.rss.DIGEST_DAY_KEY
@@ -17,8 +25,11 @@ import org.crux.rss.DIGEST_PREFERENCES
 import org.crux.rss.DigestReason
 import org.crux.rss.OfferedStories
 import org.crux.rss.RssArticle
+import org.crux.rss.RssArticleSignal
 import org.crux.rss.RssDigestEntry
 import org.crux.rss.RssDigestRanker
+import org.crux.rss.RssRepository
+import org.crux.rss.RssSignalType
 
 /**
  * One story chosen for the day, by id: its text and read state always come from the feeds.
@@ -85,6 +96,13 @@ internal fun DigestDay.stories(articles: List<RssArticle>): List<DigestStory> {
     return picks.mapNotNull { pick -> byId[pick.articleId]?.let { DigestStory(it, pick.reason, pick.isExplore, pick.why) } }
 }
 
+/**
+ * The stories the person did something with, opening left out. Saving or sharing a pick takes it out of tomorrow's
+ * choice, so it has to hold today's list like a thumb does.
+ */
+internal fun List<RssArticleSignal>.dealtWith(): Set<String> =
+    filter { it.type != RssSignalType.OPENED }.mapTo(HashSet()) { it.articleId }
+
 /** Coercing turns a reason that only a newer version knows into none, instead of losing the whole day. */
 private val digestJson =
     Json {
@@ -98,7 +116,10 @@ internal fun DigestDay.written(): String = digestJson.encodeToString(DigestDay.s
 internal fun digestDayFrom(text: String?): DigestDay? =
     text?.let { runCatching { digestJson.decodeFromString(DigestDay.serializer(), it) }.getOrNull() }
 
-/** Remembers today's picks, so leaving the app and coming back does not deal a new hand. */
+/**
+ * Remembers today's picks, so leaving the app and coming back does not deal a new hand. The list in the app and the
+ * widget's morning job both choose the day here, so what is stored is the one truth and every copy follows [days].
+ */
 internal class DigestDayStore(
     context: Context,
 ) {
@@ -107,10 +128,41 @@ internal class DigestDayStore(
 
     fun load(): DigestDay? = digestDayFrom(preferences.getString(DIGEST_DAY_KEY, null))
 
-    fun save(day: DigestDay) = preferences.edit().putString(DIGEST_DAY_KEY, day.written()).apply()
+    /** The day as it is now, and again whenever anybody changes it. */
+    fun days(): Flow<DigestDay?> =
+        callbackFlow {
+            // Held by this flow, since the preferences themselves do not keep a listener alive.
+            val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key -> if (key == DIGEST_DAY_KEY) trySend(load()) }
+            preferences.registerOnSharedPreferenceChangeListener(listener)
+            trySend(load())
+            awaitClose { preferences.unregisterOnSharedPreferenceChangeListener(listener) }
+        }.conflate().distinctUntilChanged()
+
+    /** Reads, chooses and writes in one step, so that nobody writes over picks it has not seen. */
+    fun update(choose: (DigestDay?) -> DigestDay): DigestDay =
+        synchronized(LOCK) {
+            val held = load()
+            val next = choose(held)
+            if (next != held) preferences.edit().putString(DIGEST_DAY_KEY, next.written()).apply()
+            next
+        }
 
     /** Notes that the picks of [day] were on screen, so that they step back on the days after. */
     fun rememberShown(day: DigestDay) = offered.remember(day.picks.map { it.articleId }, day.day)
+
+    private companion object {
+        val LOCK = Any()
+    }
+}
+
+/**
+ * Picks the day by the same rule as the list in the app, and from the same stories, for when that list is not on
+ * screen: picks of today that were begun or asked for stay, see [nextDigestDay].
+ */
+internal fun RssRepository.chooseDay(store: DigestDayStore) {
+    val stories = digestArticles.value
+    if (stories.isEmpty()) return
+    store.update { held -> nextDigestDay(held, RssDigestRanker.currentDaySeed(), dailyDigest.value, stories, signals.value.dealtWith()) }
 }
 
 /** Holds today's stories steady while they are read. */
@@ -136,7 +188,7 @@ internal class DigestKeeper(
     ) {
         // Before the feeds are read there is nothing to compare with, and a kept day must survive that.
         if (articles.isEmpty()) return
-        keep(nextDigestDay(day, RssDigestRanker.currentDaySeed(), fresh, articles, judged))
+        take(store.update { held -> nextDigestDay(held, RssDigestRanker.currentDaySeed(), fresh, articles, judged) })
     }
 
     /** The person asked for other stories: these are today's now. With none to give, the list stays as it is. */
@@ -147,7 +199,7 @@ internal class DigestKeeper(
         }
         // Asking for others is an answer to the ones on screen, however short the look was.
         markShown()
-        keep(digestDayOf(RssDigestRanker.currentDaySeed(), fresh, isChosen = true))
+        take(store.update { digestDayOf(RssDigestRanker.currentDaySeed(), fresh, isChosen = true) })
         markShown()
     }
 
@@ -156,12 +208,21 @@ internal class DigestKeeper(
         day?.let(store::rememberShown)
     }
 
-    private fun keep(next: DigestDay) {
+    /** Today's stories were looked at and none was picked. Stored as well, or the widget would still wait for picks. */
+    fun noteNothingPicked() {
+        val today = RssDigestRanker.currentDaySeed()
+        take(store.update { held -> held?.takeIf { it.day == today && it.picks.isNotEmpty() } ?: DigestDay(today, emptyList()) })
+    }
+
+    /** Shows [next], the day as it is stored now, whoever chose it. */
+    fun take(next: DigestDay) {
         if (next == day) return
         day = next
         hasNoOthers = false
-        store.save(next)
     }
+
+    /** Follows what others store, such as the widget's morning job. */
+    suspend fun followStore() = store.days().filterNotNull().collect(::take)
 }
 
 /** Less is a glance, or a pick that the next feed to arrive pushes out again. */
@@ -181,14 +242,36 @@ internal fun CountAsShown(
     }
 }
 
+/** Call with true while the list has nothing to show as the day's picks, and with false while that is not known yet. */
+@Composable
+internal fun NoteNothingPicked(
+    keeper: DigestKeeper,
+    isNothingPicked: Boolean,
+) {
+    LaunchedEffect(keeper, isNothingPicked) { if (isNothingPicked) keeper.noteNothingPicked() }
+}
+
 @Composable
 internal fun rememberDigestKeeper(
     fresh: List<RssDigestEntry>,
     articles: List<RssArticle>,
     judged: Set<String>,
+    today: Long,
 ): DigestKeeper {
     val context = LocalContext.current
     val keeper = remember(context) { DigestKeeper(DigestDayStore(context)) }
-    LaunchedEffect(keeper, fresh, articles, judged) { keeper.follow(fresh, articles, judged) }
+    LaunchedEffect(keeper) { keeper.followStore() }
+    LaunchedEffect(keeper, fresh, articles, judged, today) { keeper.follow(fresh, articles, judged) }
     return keeper
+}
+
+/** Today's date as the digest counts it, looked at again each time the screen comes back. */
+@Composable
+internal fun rememberToday(): Long {
+    var today by remember { mutableStateOf(RssDigestRanker.currentDaySeed()) }
+    LifecycleResumeEffect(Unit) {
+        today = RssDigestRanker.currentDaySeed()
+        onPauseOrDispose {}
+    }
+    return today
 }

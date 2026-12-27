@@ -153,6 +153,8 @@ internal val AppLock = AppLockSession()
 internal class DeferredWhileLocked<T : Any> {
     private var pending: T? = null
 
+    val isWaiting: Boolean get() = pending != null
+
     /** Returns [value] when it can run now; otherwise keeps it for [release] and returns null. */
     fun offer(
         value: T,

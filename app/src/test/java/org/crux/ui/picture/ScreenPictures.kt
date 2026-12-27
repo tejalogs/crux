@@ -17,6 +17,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.ComposeUiFlags
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.platform.AndroidUiDispatcher
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
@@ -36,6 +37,8 @@ import org.crux.ui.screen.home.calm.CalmSession
 import org.crux.ui.screen.home.calm.CalmSettingsStore
 import org.crux.ui.screen.home.calm.DayLog
 import org.crux.ui.theme.CruxTheme
+import org.crux.widget.DigestWidget
+import org.crux.widget.SiteWidget
 import org.junit.After
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -44,6 +47,8 @@ import org.koin.core.context.stopKoin
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.EmptyCoroutineContext
 
 /** A common phone, 412 by 915 dp, drawn at 2x. */
 internal const val PICTURE_PHONE = "w412dp-h915dp-xhdpi"
@@ -61,9 +66,12 @@ internal const val PICTURE_TALL_PHONE = "w412dp-h2600dp-xhdpi"
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [35], application = App::class, qualifiers = PICTURE_PHONE)
-abstract class ScreenPictureTest {
+abstract class ScreenPictureTest(
+    /** [NO_MOTION] for a test that goes from one screen to another. */
+    motion: CoroutineContext = EmptyCoroutineContext,
+) {
     @get:Rule
-    val rule = createAndroidComposeRule<ComponentActivity>()
+    val rule = createAndroidComposeRule<ComponentActivity>(motion)
 
     init {
         allowScreenPictures()
@@ -101,6 +109,12 @@ abstract class ScreenPictureTest {
     ) = assertSays(rule.activity.getString(text, *values))
 }
 
+/** Screens change at once. The curve they move along needs a library that is there only on a phone. */
+internal val NO_MOTION: CoroutineContext =
+    object : MotionDurationScale {
+        override val scaleFactor = 0f
+    }
+
 /** Stores kept in a static field outlive one test's app; the next test must read its own. */
 private val STORES_KEPT_IN_A_FIELD =
     listOf(
@@ -112,6 +126,8 @@ private val STORES_KEPT_IN_A_FIELD =
         CalmSettingsStore::class,
         CalmSession::class,
         InstagramCareStore::class,
+        DigestWidget::class,
+        SiteWidget::class,
     )
 
 private fun forgetLastApp() =

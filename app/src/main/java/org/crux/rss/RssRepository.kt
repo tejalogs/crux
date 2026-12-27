@@ -5,14 +5,18 @@ import android.database.sqlite.SQLiteConstraintException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -69,6 +73,10 @@ internal class RssRepository internal constructor(
 
     /** Goes up whenever anything stored changed, also a story that none of the lists here holds. */
     val revision: StateFlow<Long> = _revision.asStateFlow()
+
+    /** The day for which [dailyDigest] was picked. */
+    @Volatile
+    private var pickedOn = 0L
 
     private val _syncStatus = MutableStateFlow(RssSyncStatus())
     val syncStatus: StateFlow<RssSyncStatus> = _syncStatus.asStateFlow()
@@ -140,6 +148,7 @@ internal class RssRepository internal constructor(
         _digestArticles.value = digestDesk.rowsFor(_dailyDigest.value)
         _articles.value = loadedArticles
         _revision.update { it + 1 }
+        pickedOn = RssDigestRanker.currentDaySeed()
         val picks = digestDesk.pick(_feeds.value, loadedSignals, hideSponsored = hide)
         _digestArticles.value = digestDesk.rowsFor(picks)
         _dailyDigest.value = picks
@@ -148,6 +157,41 @@ internal class RssRepository internal constructor(
     suspend fun syncAll(force: Boolean = true) {
         ensureLoaded()
         if (syncMutex.tryLock()) syncHoldingLock(force)
+    }
+
+    /**
+     * Fetches what is due and returns when that is really done. [syncAll] leaves the work to a sync that is already
+     * running, such as the one a new repository starts by itself, and returns at once; this one waits for its turn.
+     *
+     * Whoever stops waiting does not stop the sync: an open app may count on the same one.
+     *
+     * @return false when every feed that was asked failed, as they do without a network
+     */
+    suspend fun syncAndWait(): Boolean {
+        ensureLoaded()
+        // A feed asked just before by that other sync is not asked again, and its answer counts.
+        val askedSince = System.currentTimeMillis() - MIN_AUTO_SYNC_GAP_MS
+        scope
+            .async {
+                syncMutex.lock()
+                syncHoldingLock(force = false)
+            }.await()
+        val asked = withContext(Dispatchers.IO) { db.getAllFeeds() }.filter { it.lastSyncedAt >= askedSince }
+        return asked.isEmpty() || asked.any { it.lastError == null }
+    }
+
+    /** Picks anew when the last picks are from another day, as in an app that was left open overnight. */
+    suspend fun ensureToday() {
+        ensureLoaded()
+        if (pickedOn == RssDigestRanker.currentDaySeed()) return
+        withContext(Dispatchers.IO) { reloadStateFromDb() }
+        requestSyncAll(force = false)
+    }
+
+    /** The stored story with this id, whether or not one of the lists here holds it. */
+    suspend fun articleById(id: String): RssArticle? {
+        ensureLoaded()
+        return withContext(Dispatchers.IO) { db.articlesByIds(listOf(id)).firstOrNull() }
     }
 
     /** Fetches the feeds and gives [syncMutex], which the caller has locked, back at the end. */
@@ -678,66 +722,16 @@ internal class RssRepository internal constructor(
 
         fun get(context: Context): RssRepository =
             instance ?: synchronized(this) {
-                instance ?: RssRepository(context.applicationContext).also { instance = it }
+                instance ?: RssRepository(context.applicationContext).also {
+                    instance = it
+                    opened.value = it
+                }
             }
+
+        private val opened = MutableStateFlow<RssRepository?>(null)
+
+        /** [revision] of the one repository, once there is one. Looking here makes none: a new one starts to fetch. */
+        @OptIn(ExperimentalCoroutinesApi::class)
+        val storedChanges: Flow<Long> get() = opened.flatMapLatest { it?.revision ?: flowOf(0L) }
     }
 }
-
-/** Why a feed failed to sync, stored as a stable code so the UI can show localized text. */
-internal sealed interface RssSyncError {
-    data object Timeout : RssSyncError
-
-    data object Unreachable : RssSyncError
-
-    data object NotAFeed : RssSyncError
-
-    data object CleartextBlocked : RssSyncError
-
-    data class Http(
-        val status: Int,
-    ) : RssSyncError
-
-    data object Other : RssSyncError
-}
-
-internal fun Throwable.toRssSyncError(): RssSyncError {
-    val chain = generateSequence(this) { it.cause?.takeIf { c -> c !== it } }.toList()
-    return when {
-        chain.any { it is java.net.UnknownServiceException } -> RssSyncError.CleartextBlocked
-
-        // The SSRF guard's refusal is not a feed problem; check it before the generic IAE branch.
-        chain.any { it is org.crux.data.network.NonPublicUrlException } -> RssSyncError.Unreachable
-
-        chain.any { it is org.xmlpull.v1.XmlPullParserException || it is RssFeedParseException } -> RssSyncError.NotAFeed
-
-        else ->
-            when (rssArticleFailureReason()) {
-                RssArticleFailureReason.TimedOut -> RssSyncError.Timeout
-                RssArticleFailureReason.Unreachable -> RssSyncError.Unreachable
-                RssArticleFailureReason.HttpError -> rssArticleHttpStatus()?.let { RssSyncError.Http(it) } ?: RssSyncError.Other
-                else -> RssSyncError.Other
-            }
-    }
-}
-
-internal fun RssSyncError.toStoredCode(): String =
-    when (this) {
-        RssSyncError.Timeout -> "timeout"
-        RssSyncError.Unreachable -> "unreachable"
-        RssSyncError.NotAFeed -> "not_feed"
-        RssSyncError.CleartextBlocked -> "cleartext"
-        is RssSyncError.Http -> "http:$status"
-        RssSyncError.Other -> "other"
-    }
-
-/** Null when there is no error; text stored by older builds (raw messages) maps to Other. */
-internal fun parseStoredRssSyncError(code: String?): RssSyncError? =
-    when {
-        code.isNullOrBlank() -> null
-        code == "timeout" -> RssSyncError.Timeout
-        code == "unreachable" -> RssSyncError.Unreachable
-        code == "not_feed" -> RssSyncError.NotAFeed
-        code == "cleartext" -> RssSyncError.CleartextBlocked
-        code.startsWith("http:") -> code.removePrefix("http:").toIntOrNull()?.let { RssSyncError.Http(it) } ?: RssSyncError.Other
-        else -> RssSyncError.Other
-    }

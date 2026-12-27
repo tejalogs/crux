@@ -59,9 +59,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.lifecycle.compose.currentStateAsState
 import compose.icons.FontAwesomeIcons
 import compose.icons.fontawesomeicons.Brands
 import compose.icons.fontawesomeicons.Solid
@@ -82,13 +79,11 @@ import compose.icons.fontawesomeicons.solid.Robot
 import compose.icons.fontawesomeicons.solid.SquareRss
 import compose.icons.fontawesomeicons.solid.UserGroup
 import compose.icons.fontawesomeicons.solid.Users
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import moe.tlaster.precompose.molecule.producePresenter
 import org.crux.R
 import org.crux.data.repository.SettingsRepository
-import org.crux.ui.common.InternalDeeplinkToken
-import org.crux.ui.common.OnNewIntent
-import org.crux.ui.common.isLoginCallbackDeepLink
 import org.crux.ui.component.BottomBarAccessory
 import org.crux.ui.component.FAIcon
 import org.crux.ui.component.InAppNotificationComponent
@@ -96,8 +91,6 @@ import org.crux.ui.component.LocalBottomBarAccessory
 import org.crux.ui.component.LocalIsNarrowRail
 import org.crux.ui.component.NavigationSuiteScaffold2
 import org.crux.ui.component.TopLevelBackStack
-import org.crux.ui.lock.AppLock
-import org.crux.ui.lock.DeferredWhileLocked
 import org.crux.ui.model.map
 import org.crux.ui.model.onLoading
 import org.crux.ui.model.onSuccess
@@ -180,6 +173,7 @@ internal fun HomeScreen(afterInit: () -> Unit) {
         }
         return
     }
+    val tabRequests = rememberHomeTabRequests()
     state.tabs
         .onSuccess { tabs ->
             AutoAppUpdatePrompt()
@@ -190,32 +184,22 @@ internal fun HomeScreen(afterInit: () -> Unit) {
                 ) {
                     state.topLevelBackStack.takeSuccess()?.topLevelKey ?: tabs.first().route
                 }
-            // While App Lock is covering the app, hold the newest link (share, tile, shortcut,
-            // crux://) and open it only after unlock, so nothing opens under or over the cover.
-            // The relock decision is made in onStart, and on API 26-27 a stopped activity gets
-            // onNewIntent before onStart, so a link only counts as unlocked once the activity is
-            // started again.
-            val deferredDeeplink = remember { DeferredWhileLocked<String>() }
-            val homeLifecycle = LocalLifecycleOwner.current.lifecycle
-            val homeLifecycleState by homeLifecycle.currentStateAsState()
-            val linksCanOpen = AppLock.isUnlocked && homeLifecycleState.isAtLeast(Lifecycle.State.STARTED)
-            OnNewIntent(
-                withOnCreateIntent = true,
-            ) { incomingIntent ->
-                val canOpenNow =
-                    AppLock.isUnlocked && homeLifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
-                incomingIntent.dataString
-                    ?.takeUnless { url -> url.isLoginCallbackDeepLink() }
-                    ?.takeIf { url -> InternalDeeplinkToken.isAllowedForIntent(url, incomingIntent) }
-                    ?.let { url -> deferredDeeplink.offer(url, unlocked = canOpenNow) }
-                    ?.let { url -> state.deeplinkPresenter.handle(url) }
-            }
-            LaunchedEffect(linksCanOpen) {
-                deferredDeeplink.release(unlocked = linksCanOpen)?.let { url ->
-                    state.deeplinkPresenter.handle(url)
+            val context = LocalContext.current
+            val requestScope = rememberCoroutineScope()
+            val widgetTaps =
+                remember(state, tabRequests) {
+                    WidgetTapOpener(context, requestScope, state, tabRequests, homeTabIds = { settingsRepository.homeTimelineTabs.first().map { it.id } })
+                }
+            OpenHomeRequests(onNothingAsked = tabRequests::releaseOnReturn) { request ->
+                when (request) {
+                    is HomeRequest.Link -> {
+                        // It may have taken the place of a tap on a widget that Home was still waiting for.
+                        tabRequests.releaseOnReturn()
+                        state.deeplinkPresenter.handle(request.url)
+                    }
+                    is HomeRequest.Tap -> widgetTaps.open(request.tap)
                 }
             }
-            val context = LocalContext.current
             LaunchedEffect(Unit) {
                 afterInit.invoke()
                 warmUpLinkBlocker(context)
@@ -226,6 +210,7 @@ internal fun HomeScreen(afterInit: () -> Unit) {
                 )
             // Home (its feed pills) is the only dock destination.
             val currentTopKey = state.topLevelBackStack.takeSuccess()?.currentKey
+            ReleaseOnReturn(tabRequests, isHomeOnTop = currentTopKey == null || currentTopKey is Route.Home)
             val isImeVisible = WindowInsets.isImeVisible
             val feedsAndSocialHeader = stringResource(id = R.string.drawer_section_feeds_and_social)
             val personalLibraryHeader = stringResource(id = R.string.drawer_section_personal_library)
@@ -521,6 +506,7 @@ internal fun HomeScreen(afterInit: () -> Unit) {
                                 }
                             },
                         LocalScrollToTopRegistry provides state.scrollToTopRegistry,
+                        LocalHomeTabRequests provides tabRequests,
                         LocalBottomBarAccessory provides homeBottomBarAccessory,
                         LocalLiveWebPages provides liveWebPages,
                         LocalCruxConnections provides connections,
@@ -658,7 +644,7 @@ private fun presenter(uriHandler: UriHandler) =
                     },
                 )
             }.invoke()
-        object {
+        object : HomeMoves {
             val tabs = tabs.tabs
             val scrollToTopRegistry = scrollToTopRegistry
             val deeplinkPresenter = deeplinkPresenter
@@ -669,7 +655,14 @@ private fun presenter(uriHandler: UriHandler) =
                 currentUriHandler.value = uriHandler
             }
 
-            fun navigate(route: Route) {
+            override val openRoutes: List<Route> get() = topLevelBackStack.takeSuccess()?.backStack?.toList().orEmpty()
+
+            override fun goHome() {
+                topLevelBackStack.takeSuccess()?.goToStart()
+                scope.launch { wideNavigationRailState.collapse() }
+            }
+
+            override fun navigate(route: Route) {
                 navigate(
                     route = route,
                     topLevelBackStack = topLevelBackStack.takeSuccess(),
@@ -677,6 +670,11 @@ private fun presenter(uriHandler: UriHandler) =
                     wideNavigationRailState = wideNavigationRailState,
                     scope = scope,
                 )
+            }
+
+            override fun openOnTop(route: Route) {
+                topLevelBackStack.takeSuccess()?.let { it.add(route.asNewVisit(it.currentKey)) }
+                scope.launch { wideNavigationRailState.collapse() }
             }
 
             fun goBack() {

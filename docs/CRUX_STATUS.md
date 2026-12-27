@@ -40,6 +40,7 @@ Android only. **Five sites in live web tabs**, each with its own browser profile
 **Not released yet** (on `feat/better-reads-and-posts`, 27 Dec; not seen on a phone):
 - **Digest:** up to seven stories, one per feed first, chosen by depth, by how often a feed posts and by what the reader really reads. The same event in several feeds is one story. Suggested feeds: 70 in 15 topics; setup ticks 11 of them.
 - **Posts and slides from an article** replace Omni-Scribe. They use the article's own sentences, name the source and link to it, and need no model. The on-device model only shortens lines, on a tap. Nothing is posted by itself.
+- **Two widgets, the first Crux has.** "Today's digest" shows up to three of the day's picks, the same as in the app; it hides them while the app lock is on and fetches the feeds about once a day, only while it is placed. "Open in Crux" has a button for each site that is a tab, plus Bookmarks and Write once if there is room; it loads nothing before a tap, and the pause before a feed still comes. Neither shows a count, and a tap carries only a story's id or a site's name. Not tried on a home screen yet.
 
 ### How each site is protected
 - **Counting:** each page counts the ads, suggestions and prompts it hid and the requests it stopped. The numbers show in the dock and the site's sheet. Per day, only numbers are kept: openings, seconds, posts and hidden things for each site, for 35 days, on the phone.
