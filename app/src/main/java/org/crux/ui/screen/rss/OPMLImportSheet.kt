@@ -63,7 +63,7 @@ internal fun OPMLImportSheet(
             try {
                 val content = withContext(Dispatchers.IO) { readBoundedOpmlText(context, uri) }
                 if (content.isEmpty()) {
-                    UiState.Error(Exception("Empty content"))
+                    UiState.Error(OpmlEmptyFileException())
                 } else {
                     val feedCount = withContext(Dispatchers.Default) { OpmlCodec.countImportableFeeds(content) }
                     UiState.Success(OpmlPreview(content = content, feedCount = feedCount))
@@ -97,7 +97,7 @@ internal fun OPMLImportSheet(
                 }
             }.onError {
                 Text(
-                    text = it.message ?: "Unknown error",
+                    text = opmlImportErrorText(opmlReadErrorOf(it)),
                     color = MaterialTheme.colorScheme.error,
                     modifier = Modifier.padding(horizontal = screenHorizontalPadding, vertical = 8.dp),
                 )
@@ -162,7 +162,7 @@ private fun OpmlImportProgress(
     var importedCount by remember { mutableIntStateOf(0) }
     var totalCount by remember { mutableIntStateOf(totalExpected) }
     var currentTitle by remember { mutableStateOf("") }
-    var errorMessage by remember { mutableStateOf<String?>(null) }
+    var importError by remember { mutableStateOf<OpmlImportError?>(null) }
 
     LaunchedEffect(content) {
         importing = true
@@ -176,7 +176,7 @@ private fun OpmlImportProgress(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            errorMessage = e.message ?: "Import failed"
+            importError = opmlImportStepErrorOf(e)
         } finally {
             importing = false
         }
@@ -198,9 +198,9 @@ private fun OpmlImportProgress(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-        } else if (errorMessage != null) {
+        } else if (importError != null) {
             Text(
-                text = errorMessage!!,
+                text = opmlImportErrorText(importError!!),
                 color = MaterialTheme.colorScheme.error,
                 style = MaterialTheme.typography.bodyMedium,
             )
@@ -239,13 +239,64 @@ internal fun readBoundedOpmlText(
             if (read < 0) break
             total += read
             if (total > maxBytes) {
-                throw IOException("OPML file exceeds maximum allowed size (${maxBytes / (1024 * 1024)} MB).")
+                throw OpmlTooLargeException(maxBytes)
             }
             out.write(buffer, 0, read)
         }
         out.toString(Charsets.UTF_8.name())
     } ?: ""
 }
+
+/** The picked file was empty. */
+internal class OpmlEmptyFileException : IOException("OPML file is empty")
+
+/** The picked file is larger than [maxBytes]; reading stopped there. */
+internal class OpmlTooLargeException(
+    val maxBytes: Int,
+) : IOException("OPML file exceeds $maxBytes bytes")
+
+/** Why an OPML import could not go ahead, as a fixed reason; raw exception text is never shown. */
+internal sealed interface OpmlImportError {
+    data object NoFeeds : OpmlImportError
+
+    data object NotOpml : OpmlImportError
+
+    data class TooLarge(
+        val maxMegabytes: Int,
+    ) : OpmlImportError
+
+    data object Unreadable : OpmlImportError
+
+    /** The file was read and parsed, but saving its feeds failed. */
+    data object ImportFailed : OpmlImportError
+}
+
+private fun Throwable.isXmlParseFailure(): Boolean =
+    generateSequence(this) { it.cause?.takeIf { c -> c !== it } }
+        .any { it is org.xmlpull.v1.XmlPullParserException }
+
+/** Maps a failure while opening, reading or parsing the picked file. */
+internal fun opmlReadErrorOf(error: Throwable): OpmlImportError =
+    when {
+        error is OpmlEmptyFileException -> OpmlImportError.NoFeeds
+        error is OpmlTooLargeException -> OpmlImportError.TooLarge(error.maxBytes / (1024 * 1024))
+        error.isXmlParseFailure() -> OpmlImportError.NotOpml
+        else -> OpmlImportError.Unreadable
+    }
+
+/** Maps a failure while subscribing to the feeds of a file that was already read. */
+internal fun opmlImportStepErrorOf(error: Throwable): OpmlImportError =
+    if (error.isXmlParseFailure()) OpmlImportError.NotOpml else OpmlImportError.ImportFailed
+
+@Composable
+private fun opmlImportErrorText(error: OpmlImportError): String =
+    when (error) {
+        OpmlImportError.NoFeeds -> stringResource(R.string.ux_rss_opml_error_no_feeds)
+        OpmlImportError.NotOpml -> stringResource(R.string.ux_rss_opml_error_not_opml)
+        is OpmlImportError.TooLarge -> stringResource(R.string.ux_rss_opml_error_too_large, error.maxMegabytes)
+        OpmlImportError.Unreadable -> stringResource(R.string.ux_rss_opml_error_unreadable)
+        OpmlImportError.ImportFailed -> stringResource(R.string.ux_rss_opml_error_import_failed)
+    }
 
 private data class OpmlPreview(
     val content: String,

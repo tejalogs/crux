@@ -28,6 +28,20 @@ class ReaderSettingsTest {
     }
 
     @Test
+    fun readerThemeFollowsTheAppUntilOneIsChosen() {
+        assertEquals(ReaderTheme.App, ReaderSettings().theme)
+        assertEquals(ReaderTheme.App, readerThemeOf(null))
+        assertEquals(ReaderTheme.App, readerThemeOf("NoLongerATheme"))
+    }
+
+    @Test
+    fun aStoredReaderThemeIsKept() {
+        assertEquals(ReaderTheme.Sepia, readerThemeOf("Sepia"))
+        assertEquals(ReaderTheme.Night, readerThemeOf("Night"))
+        assertEquals(ReaderTheme.App, readerThemeOf("App"))
+    }
+
+    @Test
     fun pageTurnAlwaysMoves() {
         assertEquals(100, pageStep(viewportPx = 100, lineHeightPx = 100f))
         assertEquals(500, pageStep(viewportPx = 500, lineHeightPx = 0f))

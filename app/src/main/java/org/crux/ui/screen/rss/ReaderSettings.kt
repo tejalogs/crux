@@ -77,7 +77,8 @@ internal data class ReaderSettings(
     val textScale: Float = 1f,
     val font: ReaderFont = ReaderFont.Serif,
     val spacing: ReaderSpacing = ReaderSpacing.Comfortable,
-    val theme: ReaderTheme = ReaderTheme.Sepia,
+    // Follows the app's light/dark theme until the reader picks one; a stored choice still wins (see readSettings).
+    val theme: ReaderTheme = ReaderTheme.App,
     val mode: ReaderMode = ReaderMode.Pages,
 ) {
     fun bodyStyle(base: TextStyle): TextStyle {
@@ -117,7 +118,7 @@ private fun Context.readSettings(): ReaderSettings {
         textScale = prefs.getFloat("scale", defaults.textScale),
         font = enumOf(prefs.getString("font", null), defaults.font),
         spacing = enumOf(prefs.getString("spacing", null), defaults.spacing),
-        theme = enumOf(prefs.getString("theme", null), defaults.theme),
+        theme = readerThemeOf(prefs.getString("theme", null)),
         mode = enumOf(prefs.getString("mode", null), defaults.mode),
     )
 }
@@ -126,6 +127,9 @@ private inline fun <reified T : Enum<T>> enumOf(
     name: String?,
     fallback: T,
 ): T = enumValues<T>().firstOrNull { it.name == name } ?: fallback
+
+/** The reader theme from its stored name: a theme the user picked is kept; nothing stored follows the app theme. */
+internal fun readerThemeOf(stored: String?): ReaderTheme = enumOf(stored, ReaderSettings().theme)
 
 private fun Context.writeSettings(settings: ReaderSettings) {
     getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit {

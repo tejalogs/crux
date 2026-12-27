@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="reading_list_ux_removed">Removed</string>
+    <string name="reading_list_ux_undo">Undo</string>
+    <string name="reading_list_ux_no_match_hint">Nothing you saved matches this search.</string>
+    <string name="reading_list_ux_clear_search">Clear search</string>
+    <string name="reading_list_ux_empty_filtered">Nothing here with these filters</string>
+    <string name="reading_list_ux_show_everything">Show everything</string>
+</resources>

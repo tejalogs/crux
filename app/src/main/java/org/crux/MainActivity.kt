@@ -29,6 +29,7 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -37,12 +38,14 @@ import kotlinx.coroutines.launch
 import org.crux.common.AndroidDownloadManager
 import org.crux.common.ProvideAndroidMediaSavePicker
 import org.crux.data.privacy.PrivacySettingsRepository
+import org.crux.data.repository.SettingsRepository
 import org.crux.ui.AppContainer
 import org.crux.ui.lock.AppLock
 import org.crux.ui.lock.AppLockCoverWindow
 import org.crux.ui.lock.deviceCredentialIntent
 import org.crux.ui.screen.home.LiveWebPrivacyStore
 import org.crux.ui.screen.home.LiveWebPrivateScreens
+import org.crux.ui.screen.home.SiteFixesRefresher
 import org.crux.ui.screen.home.recentsPreviewHidden
 import org.crux.ui.screen.home.secureWindowWanted
 import org.crux.ui.screen.home.restoreUiModeNightMaskIfNeeded
@@ -54,6 +57,7 @@ class MainActivity : ComponentActivity() {
     private var keepSplashOnScreen = true
     private val downloadManager by inject<AndroidDownloadManager>()
     private val privacySettingsRepository by inject<PrivacySettingsRepository>()
+    private val settingsRepository by inject<SettingsRepository>()
 
     private var osNightModeMask: Int = Configuration.UI_MODE_NIGHT_UNDEFINED
     private var isOsDarkTheme by mutableStateOf(false)
@@ -86,6 +90,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         observeSecureWindow()
         observeRecentsPreview()
+        observeOnboardingForSiteFixes()
         setContent {
             val privacySettings by privacySettingsRepository.settings().collectAsState()
             val isPrivacyLoaded by privacySettingsRepository.isLoaded.collectAsState()
@@ -210,6 +215,25 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /**
+     * A fresh install contacts no fix or list host before onboarding has told the person about Get
+     * site fixes. The first look happens when onboarding completes; later starts look as before.
+     */
+    private fun observeOnboardingForSiteFixes() {
+        lifecycleScope.launch {
+            settingsRepository.appSettings
+                .map { SiteFixesRefresher.mayStart(it.onboardingCompleted, it.liveWebTabsMigrated) }
+                .distinctUntilChanged()
+                .collect { allowed ->
+                    SiteFixesRefresher.setAllowed(allowed)
+                    // onStart already ran before this was known: look now, once.
+                    if (allowed && lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+                        SiteFixesRefresher.onAppStarted(this@MainActivity)
+                    }
+                }
+        }
+    }
+
     private fun applySecureWindow(secure: Boolean) {
         isWindowSecure = secure
         if (secure) {
@@ -236,7 +260,8 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         AppLock.onActivityStarted(lockEnabled = privacySettingsRepository.settings().value.requireAppLock)
-        org.crux.ui.screen.home.SiteFixesRefresher.onAppStarted(this)
+        // Does nothing until onboarding is done (see observeOnboardingForSiteFixes).
+        SiteFixesRefresher.onAppStarted(this)
     }
 
     override fun onResume() {

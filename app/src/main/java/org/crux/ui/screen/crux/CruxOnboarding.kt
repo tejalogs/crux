@@ -97,6 +97,7 @@ import compose.icons.fontawesomeicons.solid.LayerGroup
 import compose.icons.fontawesomeicons.solid.Leaf
 import compose.icons.fontawesomeicons.solid.ShieldHalved
 import compose.icons.fontawesomeicons.solid.WandMagicSparkles
+import compose.icons.fontawesomeicons.solid.Wrench
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -110,10 +111,13 @@ import org.crux.rss.RssRepository
 import org.crux.ui.component.FAIcon
 import org.crux.ui.component.LocalGlobalAppearance
 import org.crux.ui.component.toggleRowSemantics
+import org.crux.ui.screen.home.CommunityListsUpdater
 import org.crux.ui.screen.home.LiveWebPages
 import org.crux.ui.screen.home.LiveWebScreen
 import org.crux.ui.screen.home.LiveWebSite
 import org.crux.ui.screen.home.LocalLiveWebPages
+import org.crux.ui.screen.home.SiteRulesPrefs
+import org.crux.ui.screen.home.SiteRulesUpdater
 import org.crux.ui.screen.home.multiProfileSupported
 import org.crux.ui.screen.instagram.InstagramWebScreen
 import org.crux.ui.screen.linkedin.LinkedInWebScreen
@@ -246,6 +250,24 @@ internal fun onboardingPlatformsToSave(
 ): List<CruxPlatform> =
     if (!platformsVisited && returningUser != false && enabled.isNotEmpty()) enabled else selected
 
+/**
+ * The starter feeds to add when the tour ends. Only feeds the person saw ticked on the Platforms
+ * step are added: Skip before the starter list was shown adds none, even though some are pre-ticked.
+ */
+internal fun <T> onboardingStarterFeedCandidates(
+    starterFeedsShown: Boolean,
+    starterFeedsPrimed: Boolean,
+    chosenFeeds: List<T>,
+    libraryEmpty: Boolean,
+    defaultPicks: List<T>,
+): List<T> =
+    when {
+        !starterFeedsShown -> emptyList()
+        starterFeedsPrimed -> chosenFeeds
+        libraryEmpty -> defaultPicks
+        else -> emptyList()
+    }
+
 /** Which picked sites can be browsed signed out, and which show a login page until signed in. */
 internal data class SignInBannerParts(
     val browseSignedOut: List<CruxPlatform>,
@@ -298,6 +320,12 @@ internal fun CruxOnboardingScreen(connections: CruxConnectionsState) {
     var platformsVisited by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(step) {
         if (step.ordinal >= OnboardingStep.Platforms.ordinal) platformsVisited = true
+    }
+    // True once the starter-feed list (shown under Feeds on the Platforms step) has been on screen.
+    var starterFeedsShown by rememberSaveable { mutableStateOf(false) }
+    val rssSelected = CruxPlatform.Rss in selected
+    LaunchedEffect(step, rssSelected) {
+        if (step == OnboardingStep.Platforms && rssSelected) starterFeedsShown = true
     }
     val storedSettings by produceState<AppSettings?>(initialValue = null) {
         value = settingsRepository.appSettings.first()
@@ -365,13 +393,21 @@ internal fun CruxOnboardingScreen(connections: CruxConnectionsState) {
         val platforms = onboardingPlatformsToSave(selected.toList(), connections.enabled, returningUser, platformsVisited)
         val rssChosen = CruxPlatform.Rss in platforms
         val removeUnticked = silentStarterSeed && starterFeedsPrimed
+        val feedsShown = starterFeedsShown
         // Save before completing: completing removes this screen, which cancels `scope`.
         scope.launch {
             try {
                 if (rssChosen) {
                     rssRepository.ensureLoaded()
                     val existing = existingFeedUrls ?: rssRepository.feeds.value.map { it.url }.toSet()
-                    val candidateFeeds = if (starterFeedsPrimed) chosenFeeds else if (existing.isEmpty()) starterFeedPicks() else emptyList()
+                    val candidateFeeds =
+                        onboardingStarterFeedCandidates(
+                            starterFeedsShown = feedsShown,
+                            starterFeedsPrimed = starterFeedsPrimed,
+                            chosenFeeds = chosenFeeds,
+                            libraryEmpty = existing.isEmpty(),
+                            defaultPicks = starterFeedPicks(),
+                        )
                     val newFeeds = candidateFeeds.filter { it.url !in existing }
                     if (removeUnticked) {
                         val drop = untickedSeededFeedUrls(existing, chosenFeeds.map { it.url }.toSet())
@@ -576,8 +612,13 @@ private fun OnboardingTopBar(
                 }
             }
         }
-        TextButton(onClick = onSkip) {
-            Text(stringResource(R.string.crux_onboarding_skip))
+        // The last step's own button already finishes, so Skip is not offered there.
+        if (step != visibleSteps.lastOrNull()) {
+            TextButton(onClick = onSkip) {
+                Text(stringResource(R.string.crux_onboarding_skip_setup))
+            }
+        } else {
+            Spacer(Modifier.size(48.dp))
         }
     }
 }
@@ -1607,6 +1648,7 @@ private fun CalmStep(onFinish: () -> Unit) {
                 onCheckedChange = { scope.launch { settingsRepository.updateAppearance(AppearanceKeys.PaperTint, it) } },
             )
             UpdateCheckToggle()
+            SiteFixesToggle()
             ProtectionNote()
             Text(
                 text = stringResource(R.string.crux_onboarding_calm_footnote),
@@ -1618,8 +1660,9 @@ private fun CalmStep(onFinish: () -> Unit) {
 }
 
 /**
- * Asks once whether Crux may check GitHub for new versions. Off until the person turns it on:
- * a new install makes no network call of its own (defaultAutoCheckEnabled).
+ * Asks once whether Crux may check GitHub for new versions. Off until the person turns it on
+ * (defaultAutoCheckEnabled). Get site fixes, below, is on by default but makes no call until
+ * onboarding is done (SiteFixesRefresher).
  */
 @Composable
 private fun UpdateCheckToggle() {
@@ -1632,6 +1675,30 @@ private fun UpdateCheckToggle() {
         body = stringResource(R.string.crux_onboarding_update_check_body),
         checked = enabled,
         onCheckedChange = { prefs.setAutoCheckEnabled(it) },
+    )
+}
+
+/**
+ * The About screen's Get site fixes switch, shown here so the person sees it before the first check,
+ * which happens only once onboarding is done. Turning it off clears saved fixes and lists, as in About.
+ */
+@Composable
+private fun SiteFixesToggle() {
+    val context = LocalContext.current
+    val prefs = remember(context) { SiteRulesPrefs.get(context) }
+    val enabled by prefs.enabled.collectAsState()
+    CalmToggle(
+        icon = FontAwesomeIcons.Solid.Wrench,
+        title = stringResource(R.string.settings_site_fixes),
+        body = stringResource(R.string.crux_onboarding_site_fixes_body),
+        checked = enabled,
+        onCheckedChange = { on ->
+            prefs.setEnabled(on)
+            if (!on) {
+                SiteRulesUpdater.clear(context)
+                CommunityListsUpdater.clear(context)
+            }
+        },
     )
 }
 
@@ -1661,7 +1728,7 @@ private fun ProtectionNote() {
                 )
                 Text(
                     text = stringResource(
-                        if (multiProfileSupported) R.string.crux_onboarding_protection_body else R.string.crux_onboarding_protection_body_shared,
+                        if (multiProfileSupported) R.string.crux_onboarding_protection_body_short else R.string.crux_onboarding_protection_body_shared_short,
                     ),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
