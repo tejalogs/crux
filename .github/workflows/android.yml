@@ -53,9 +53,31 @@ jobs:
         with:
           packages: platform-tools
 
+      # Crux's own browser blocks with Brave's engine, a Rust library that Gradle builds from
+      # native/adblock (docs/ADBLOCK_ENGINE.md). The compiler's version is pinned, so a commit gives
+      # the same library every time. The runner brings rustup and, in ANDROID_NDK_HOME, an NDK.
+      - name: Set up Rust for Android
+        env:
+          RUST_VERSION: "1.100.1"
+        run: |
+          rustup toolchain install "$RUST_VERSION" --profile minimal --no-self-update \
+            --target aarch64-linux-android,armv7-linux-androideabi
+          echo "RUSTUP_TOOLCHAIN=$RUST_VERSION" >> "$GITHUB_ENV"
+
       - name: Check the published site rules file
         # A bad committed web/rules/site-rules.json fails here, not in the Pages job (which holds it back).
         run: python3 -I tools/list-mirror/check_site_rules.py web/rules/site-rules.json
+
+      # The unit tests run on two real Android builds, about 300 MB from Maven Central. They are kept
+      # between runs and fetched with patience, because Maven Central sometimes refuses a shared runner.
+      - name: Keep the Android builds for the tests
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-${{ hashFiles('.github/scripts/fetch_test_android.sh') }}
+
+      - name: Fetch the Android builds for the tests
+        run: bash .github/scripts/fetch_test_android.sh
 
       - name: Run tests
         run: ./gradlew :app:testDebugUnitTest
@@ -81,6 +103,21 @@ jobs:
         env:
           CRUX_UNSIGNED_RELEASE: "true"
         run: ./gradlew :app:assembleRelease --stacktrace
+
+      # A library that is missing, or not aligned for phones with 16 KB memory pages, would only
+      # show on a phone. Every loadable part of the file must say 0x4000.
+      - name: Check the ad-block library in the APK
+        run: |
+          APK=$(ls app/build/outputs/apk/release/*-unsigned.apk)
+          READELF=$(ls "$ANDROID_NDK_HOME"/toolchains/llvm/prebuilt/*/bin/llvm-readelf)
+          for ABI in arm64-v8a armeabi-v7a; do
+            unzip -p "$APK" "lib/$ABI/libcruxadblock.so" > "$RUNNER_TEMP/$ABI.so"
+            "$READELF" -lW "$RUNNER_TEMP/$ABI.so" | tee "$RUNNER_TEMP/$ABI.txt" | grep LOAD
+            if grep LOAD "$RUNNER_TEMP/$ABI.txt" | grep -qv '0x4000$'; then
+              echo "ERROR: the ad-block library for $ABI is not aligned to 16 KB" >&2
+              exit 1
+            fi
+          done
 
       - name: Upload unsigned APK
         if: startsWith(github.ref, 'refs/tags/v')

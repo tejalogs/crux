@@ -1,7 +1,5 @@
 package org.crux.ui.screen.home
 
-import android.os.Handler
-import android.os.Looper
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionLayout
@@ -62,7 +60,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.currentStateAsState
 import compose.icons.FontAwesomeIcons
@@ -74,6 +71,7 @@ import compose.icons.fontawesomeicons.solid.Bars
 import compose.icons.fontawesomeicons.solid.Bell
 import compose.icons.fontawesomeicons.solid.Bookmark
 import compose.icons.fontawesomeicons.solid.CaretDown
+import compose.icons.fontawesomeicons.solid.EyeSlash
 import compose.icons.fontawesomeicons.solid.Gear
 import compose.icons.fontawesomeicons.solid.House
 import compose.icons.fontawesomeicons.solid.MagnifyingGlass
@@ -81,7 +79,6 @@ import compose.icons.fontawesomeicons.solid.Pen
 import compose.icons.fontawesomeicons.solid.PenToSquare
 import compose.icons.fontawesomeicons.solid.Plus
 import compose.icons.fontawesomeicons.solid.Robot
-import compose.icons.fontawesomeicons.solid.ShieldHalved
 import compose.icons.fontawesomeicons.solid.SquareRss
 import compose.icons.fontawesomeicons.solid.UserGroup
 import compose.icons.fontawesomeicons.solid.Users
@@ -96,6 +93,7 @@ import org.crux.ui.component.BottomBarAccessory
 import org.crux.ui.component.FAIcon
 import org.crux.ui.component.InAppNotificationComponent
 import org.crux.ui.component.LocalBottomBarAccessory
+import org.crux.ui.component.LocalIsNarrowRail
 import org.crux.ui.component.NavigationSuiteScaffold2
 import org.crux.ui.component.TopLevelBackStack
 import org.crux.ui.lock.AppLock
@@ -109,10 +107,12 @@ import org.crux.ui.presenter.home.DeepLinkPresenter
 import org.crux.ui.presenter.invoke
 import org.crux.ui.route.Route
 import org.crux.ui.route.Router
+import org.crux.ui.route.asNewVisit
 import org.crux.ui.route.reloginRoute
 import org.crux.ui.screen.crux.CruxDrawerHeader
 import org.crux.ui.screen.crux.CruxOnboardingScreen
 import org.crux.ui.screen.settings.AutoAppUpdatePrompt
+import org.crux.ui.screen.settings.adsHomeText
 import org.crux.ui.screen.crux.CruxPlatform
 import org.crux.ui.screen.crux.LocalCruxConnections
 import org.crux.ui.screen.crux.rememberCruxConnectionsState
@@ -215,8 +215,10 @@ internal fun HomeScreen(afterInit: () -> Unit) {
                     state.deeplinkPresenter.handle(url)
                 }
             }
+            val context = LocalContext.current
             LaunchedEffect(Unit) {
                 afterInit.invoke()
+                warmUpLinkBlocker(context)
             }
             val layoutType =
                 NavigationSuiteScaffoldDefaults.calculateFromAdaptiveInfo(
@@ -469,16 +471,27 @@ internal fun HomeScreen(afterInit: () -> Unit) {
                         item(
                             selected = currentRoute is Route.Settings.PrivacyTweaks,
                             onClick = {
-                                state.navigate(Route.Settings.PrivacyTweaks)
+                                state.navigate(Route.Settings.PrivacyTweaks())
                             },
                             icon = {
                                 FAIcon(
-                                    imageVector = FontAwesomeIcons.Solid.ShieldHalved,
-                                    contentDescription = stringResource(id = R.string.web_tweaks_title),
+                                    imageVector = FontAwesomeIcons.Solid.EyeSlash,
+                                    contentDescription = null,
                                 )
                             },
                             label = {
-                                Text(text = stringResource(id = R.string.web_tweaks_title))
+                                if (LocalIsNarrowRail.current) {
+                                    Text(text = stringResource(id = R.string.web_tweak_group_ads))
+                                } else {
+                                    Column {
+                                        Text(text = stringResource(id = R.string.web_tweaks_title))
+                                        Text(
+                                            text = adsHomeText(),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                }
                             },
                         )
                         item(
@@ -597,7 +610,7 @@ private fun presenter(uriHandler: UriHandler) =
                                     Route.Rss.Sources,
                                     Route.ReadingList,
                                     Route.Settings.Accounts,
-                                    Route.Settings.PrivacyTweaks,
+                                    Route.Settings.PrivacyTweaks(),
                                 ),
                             )
                             // Opened from the side panel without a URL; links with a URL still push.
@@ -633,7 +646,7 @@ private fun presenter(uriHandler: UriHandler) =
                                 )
                             }
 
-                            // Already cleaned; the app-wide handler opens it in the default browser.
+                            // Already cleaned; the app-wide handler opens it the way the person chose.
                             is LinkTarget.SystemBrowser -> {
                                 currentUriHandler.value.openUri(target.url)
                             }
@@ -689,7 +702,7 @@ private fun navigate(
     if (opensAsTopLevel(route, topLevelBackStack.currentKey, topLevelRoutes)) {
         topLevelBackStack.addTopLevel(route)
     } else {
-        topLevelBackStack.add(route)
+        topLevelBackStack.add(route.asNewVisit(topLevelBackStack.currentKey))
     }
     scope.launch {
         wideNavigationRailState.collapse()
@@ -767,58 +780,3 @@ internal fun RegisterTabCallback(
         }
     }
 }
-
-/**
- * Stops the live sites' JavaScript (timers, polling, Crux's own page scans) while Crux is in the
- * background: WebView.onPause alone does not. The pause is process-wide, so it lives here once
- * for the whole activity rather than in each tab. Timers come back when Crux is started again,
- * but never while App Lock is covering it; the unlock itself resumes them.
- */
-@Composable
-private fun LiveWebTimersWhileBackgrounded(liveWebPages: LiveWebPages) {
-    val lifecycle = LocalLifecycleOwner.current.lifecycle
-    DisposableEffect(lifecycle, liveWebPages) {
-        val mainHandler = Handler(Looper.getMainLooper())
-        val resumeIfAllowed =
-            Runnable {
-                if (liveWebTimersMayRun(AppLock.isUnlocked, lifecycle.currentState)) liveWebPages.resumeAllTimers()
-            }
-        val observer =
-            LifecycleEventObserver { _, event ->
-                when (event) {
-                    Lifecycle.Event.ON_STOP -> {
-                        mainHandler.removeCallbacksAndMessages(null)
-                        liveWebPages.pauseAllTimers()
-                    }
-
-                    // Posted so App Lock has decided whether to re-lock (it does so in onStart).
-                    Lifecycle.Event.ON_START -> {
-                        mainHandler.post(resumeIfAllowed)
-                    }
-
-                    else -> {}
-                }
-            }
-        lifecycle.addObserver(observer)
-        onDispose {
-            lifecycle.removeObserver(observer)
-            mainHandler.removeCallbacksAndMessages(null)
-            // Never leave the process-wide pause behind for the next screen's WebViews.
-            liveWebPages.resumeAllTimers()
-        }
-    }
-    val unlocked = AppLock.isUnlocked
-    LaunchedEffect(unlocked, liveWebPages) {
-        when {
-            liveWebTimersMayRun(unlocked, lifecycle.currentState) -> liveWebPages.resumeAllTimers()
-            // Locking while started (the re-lock in onStart) pauses too, not only ON_STOP.
-            !unlocked -> liveWebPages.pauseAllTimers()
-        }
-    }
-}
-
-/** Live pages' JavaScript timers run only while Crux is started and App Lock is not covering it. */
-internal fun liveWebTimersMayRun(
-    isUnlocked: Boolean,
-    state: Lifecycle.State,
-): Boolean = isUnlocked && state.isAtLeast(Lifecycle.State.STARTED)

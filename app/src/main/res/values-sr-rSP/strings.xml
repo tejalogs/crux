@@ -345,8 +345,6 @@
     <string name="article_content_gate_subscription_description_with_fee">Овај чланак је доступан само подржаваоцима од ¥%1$d. Отворите га у прегледачу да подржите аутора и прочитате цео садржај.</string>
     <string name="deeplink_account_selection_save_default">Увек отвори овако</string>
     <string name="settings_link_open_defaults_title">Отварање веза</string>
-    <string name="settings_link_open_defaults_description">Изаберите подразумевано за подржане везе по хосту</string>
-    <string name="settings_link_open_default_ask_every_time">Питај сваки пут</string>
     <string name="creator_supported_title">Подржавам</string>
     <string name="recommended_creators_title">Препоручени аутори</string>
     <string name="gallery_bookmarks">Обележивачи</string>

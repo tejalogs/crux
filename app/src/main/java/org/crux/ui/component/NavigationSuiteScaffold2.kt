@@ -85,6 +85,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -120,6 +121,9 @@ import soup.compose.material.motion.animation.materialElevationScaleOut
 // Dynamic, not static: the height changes whenever a live tab hides or brings back the dock on
 // scroll. A static local would recompose everything under the scaffold (every live tab) with
 // skipping turned off; a dynamic one recomposes only the screens that read it (CruxScaffold).
+/** The side rail of a wide window is closed, so a label there has the width of an icon. */
+internal val LocalIsNarrowRail = androidx.compose.runtime.compositionLocalOf { false }
+
 val LocalBottomBarHeight = androidx.compose.runtime.compositionLocalOf<Dp> { 0.dp }
 val LocalBottomBarShowing = androidx.compose.runtime.staticCompositionLocalOf<Boolean> { false }
 
@@ -210,6 +214,12 @@ class BottomBarAccessory {
 
     // Set by the visible live web tab to save the post currently in view into a Universal Bookmark Folder.
     var bookmarkPost: (() -> Unit)? by mutableStateOf(null)
+
+    // Set by the visible live web tab: opens its sheet with what Crux hid there and the site's switches.
+    var openSiteSheet: (() -> Unit)? by mutableStateOf(null)
+
+    // Ads Crux removed or hid on the visible page so far, shown small on the dock's shield.
+    var siteAdCount: Int by mutableIntStateOf(0)
 }
 
 val LocalBottomBarAccessory = androidx.compose.runtime.staticCompositionLocalOf<BottomBarAccessory?> { null }
@@ -415,11 +425,15 @@ fun NavigationSuiteScaffold2(
                     } else {
                         Spacer(modifier = Modifier.height(8.dp))
                     }
-                    NavigationSuiteItemGroup(
-                        provider = footerScope,
-                        layoutType = layoutType,
-                        actualLayoutType = actualLayoutType,
-                    )
+                    CompositionLocalProvider(
+                        LocalIsNarrowRail provides (actualLayoutType == NavigationSuiteType.WideNavigationRailCollapsed),
+                    ) {
+                        NavigationSuiteItemGroup(
+                            provider = footerScope,
+                            layoutType = layoutType,
+                            actualLayoutType = actualLayoutType,
+                        )
+                    }
                     Spacer(modifier = Modifier.height(16.dp))
                     Spacer(modifier = Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))
                 }
@@ -732,7 +746,7 @@ private fun SharedTransitionScope.BottomFab(
                     if (isExpanded) {
                         DockHeight
                     } else {
-                        44.dp
+                        48.dp
                     },
                 ),
     ) {
@@ -1008,6 +1022,7 @@ private fun NavigationSuiteItemGroup(
         expandedStates.keys.removeAll { it >= provider.itemsCount }
         onDispose {}
     }
+    val isNarrowRail = LocalIsNarrowRail.current
     if (layoutType == NavigationSuiteType.NavigationBar) {
         Column(
             verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
@@ -1050,16 +1065,19 @@ private fun NavigationSuiteItemGroup(
             provider.itemList.forEachIndexed { index, item ->
                 when (item) {
                     is NavigationSuiteItem.HeaderItem -> {
-                        Text(
-                            text = item.title,
-                            style =
-                                MaterialTheme.typography.labelSmall.copy(
-                                    fontWeight = FontWeight.Bold,
-                                    letterSpacing = 1.2.sp,
-                                ),
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 14.dp, bottom = 4.dp),
-                        )
+                        // The closed rail is one icon wide, and a heading breaks in the middle of a word there.
+                        if (!isNarrowRail) {
+                            Text(
+                                text = item.title,
+                                style =
+                                    MaterialTheme.typography.labelSmall.copy(
+                                        fontWeight = FontWeight.Bold,
+                                        letterSpacing = 1.2.sp,
+                                    ),
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 14.dp, bottom = 4.dp),
+                            )
+                        }
                     }
 
                     is NavigationSuiteItem.DefaultItem -> {

@@ -180,7 +180,6 @@ private val PRIVACY_LIMIT_LINES =
     listOf(
         R.string.privacy_limits_telemetry,
         R.string.privacy_limits_ads,
-        R.string.privacy_limits_activity,
         R.string.privacy_limits_linking,
         R.string.privacy_limits_sso,
     )

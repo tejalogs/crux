@@ -95,7 +95,7 @@ internal fun StatusDot(
                 .size(8.dp)
                 .clip(CircleShape)
                 .background(
-                    if (signedIn) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                    if (signedIn) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
                 ),
     )
 }

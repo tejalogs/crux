@@ -20,6 +20,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import org.crux.R
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
 /** Outcome of [RssRepository.updateFeed]. */
@@ -32,13 +33,18 @@ internal enum class UpdateFeedResult {
  * Pure-Android reactive RSS repository with bounded parallel ETag/304 syncing, offline full-text
  * caching, unread state, OPML 2.0 import/export, and automatic legacy feed migration.
  */
-internal class RssRepository private constructor(
+internal class RssRepository internal constructor(
     private val appContext: Context,
     private val db: RssDatabase = RssDatabase(appContext),
     private val network: RssNetworkClient = RssNetworkClient(),
+    private val preferences: RssPreferences = RssPreferences.get(appContext),
+    private val fetchFeed: suspend (url: String, etag: String?, lastModified: String?) -> FeedFetchResult = network::fetchFeed,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val syncMutex = Mutex()
+
+    /** True while a full fetch waits for the running one to end, so that switching to and fro asks for one only. */
+    private val fetchAgainWaits = AtomicBoolean(false)
 
     private val _feeds = MutableStateFlow<List<RssFeed>>(emptyList())
     val feeds: StateFlow<List<RssFeed>> = _feeds.asStateFlow()
@@ -80,9 +86,37 @@ internal class RssRepository private constructor(
         }
     }
 
+    val hideSponsored: StateFlow<Boolean> get() = preferences.hideSponsored
+
+    /**
+     * Posts marked as sponsored are stored like all others and only left out when shown, so nothing is
+     * lost either way. Turning it off also fetches every feed again, for posts an earlier version left out.
+     */
+    fun setHideSponsored(hide: Boolean) {
+        preferences.setHideSponsored(hide)
+        scope.launch {
+            ensureLoaded()
+            withContext(Dispatchers.IO) { reloadStateFromDb() }
+            if (!hide) fetchAgainWhenIdle()
+        }
+    }
+
+    /** Unlike [syncAll], which leaves the work to a sync that is already running, this waits for it to end. */
+    private suspend fun fetchAgainWhenIdle() {
+        if (!fetchAgainWaits.compareAndSet(false, true)) return
+        try {
+            syncMutex.lock()
+        } finally {
+            fetchAgainWaits.set(false)
+        }
+        // Turned on again in the meantime: there is nothing left to fetch for.
+        if (hideSponsored.value) syncMutex.unlock() else syncHoldingLock(force = true)
+    }
+
     private fun reloadStateFromDb() {
-        _feeds.value = db.getAllFeeds()
-        val loadedArticles = db.getRecentArticles(limit = 500)
+        val hide = hideSponsored.value
+        val loadedArticles = db.getRecentArticles(limit = 500, hideSponsored = hide)
+        _feeds.value = db.getAllFeeds(hideSponsored = hide)
         val loadedSignals = db.getAllSignals()
         _articles.value = loadedArticles
         _signals.value = loadedSignals
@@ -96,7 +130,11 @@ internal class RssRepository private constructor(
 
     suspend fun syncAll(force: Boolean = true) {
         ensureLoaded()
-        if (!syncMutex.tryLock()) return
+        if (syncMutex.tryLock()) syncHoldingLock(force)
+    }
+
+    /** Fetches the feeds and gives [syncMutex], which the caller has locked, back at the end. */
+    private suspend fun syncHoldingLock(force: Boolean) {
         var started = false
         var completedNormally = false
         try {
@@ -211,10 +249,10 @@ internal class RssRepository private constructor(
                 return true
             }
             val result =
-                network.fetchFeed(
-                    url = feed.url,
-                    etag = if (force) null else feed.etag,
-                    lastModified = if (force) null else feed.lastModified,
+                fetchFeed(
+                    feed.url,
+                    if (force) null else feed.etag,
+                    if (force) null else feed.lastModified,
                 )
             val now = System.currentTimeMillis()
             when (result) {
@@ -344,7 +382,7 @@ internal class RssRepository private constructor(
 
     suspend fun markAllRead(feedId: Long? = null) {
         withContext(Dispatchers.IO) {
-            db.markAllRead(feedId)
+            db.markAllRead(feedId, hideSponsored = hideSponsored.value)
             reloadStateFromDb()
         }
     }
@@ -588,7 +626,7 @@ internal class RssRepository private constructor(
 
     suspend fun countUnread(feedId: Long? = null): Long {
         ensureLoaded()
-        return withContext(Dispatchers.IO) { db.countUnread(feedId) }
+        return withContext(Dispatchers.IO) { db.countUnread(feedId, hideSponsored = hideSponsored.value) }
     }
 
     suspend fun countCachedArticles(): Long {
@@ -599,7 +637,7 @@ internal class RssRepository private constructor(
     suspend fun pruneArticlesOlderThan(cutoffEpochMs: Long): Int {
         ensureLoaded()
         return withContext(Dispatchers.IO) {
-            val deleted = db.pruneArticlesOlderThan(cutoffEpochMs)
+            val deleted = db.pruneArticlesOlderThan(cutoffEpochMs, hideSponsored = hideSponsored.value)
             if (deleted > 0) reloadStateFromDb()
             deleted
         }

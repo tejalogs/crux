@@ -63,7 +63,7 @@ class LiveWebXPremiumTest {
             "a[aria-label=\"Get Premium\"]",
             "[data-testid=\"premium-signup-tab\"]",
         ).forEach { assertTrue("$it outside the menus goes through the guard", X_PREMIUM_LINK_SELECTOR.split(",").contains(it)) }
-        assertTrue(script.contains("if(a.closest('article')){seen.add(a);return;}"))
+        assertTrue(script.contains("if(a.closest('article')||a.closest(userTextSel)){seen.add(a);return;}"))
         assertTrue(script.contains("var ctx=noticeCtx(a);"))
         assertTrue(script.contains("if(ctx&&accountNotice.test(clean(ctx.textContent)))return;"))
         assertTrue("settings, Premium and monetization pages are left alone", script.contains("settings|i\\/premium|i\\/verified|i\\/monetization"))

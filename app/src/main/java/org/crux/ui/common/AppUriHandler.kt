@@ -11,8 +11,10 @@ import org.crux.ui.screen.home.cleanOutgoingLink
 import org.crux.ui.screen.home.resolveLinkTarget
 
 /**
- * Opens every link in the phone's default browser app (a plain ACTION_VIEW through [fallback]),
- * after tracking parameters are removed. Internal `crux://` deep links are stamped with the
+ * Opens every link that no screen of Crux took, after tracking parameters are removed. Pages go
+ * through [openOut], which follows what the person chose: Crux's own browser, the reader or their
+ * own browser; without it they go to the phone's default browser app, like everything else (a plain
+ * ACTION_VIEW through [fallback]). Internal `crux://` deep links are stamped with the
  * process-private [InternalDeeplinkToken] so `MainActivity` can distinguish in-app navigation from
  * untrusted external `BROWSABLE` intents.
  */
@@ -20,6 +22,7 @@ internal class AppUriHandler(
     private val fallback: UriHandler,
     private val context: Context? = null,
     private val onLinkCleaned: (original: String, cleaned: String) -> Unit = { _, _ -> },
+    private val openOut: ((String) -> Unit)? = null,
     private val onFailure: () -> Unit,
 ) : UriHandler {
     override fun openUri(uri: String) {
@@ -53,7 +56,7 @@ internal class AppUriHandler(
                     }
                 }
 
-                is LinkTarget.SystemBrowser -> tryOpen { fallback.openUri(target.url) }
+                is LinkTarget.SystemBrowser -> tryOpen { (openOut ?: fallback::openUri)(target.url) }
 
                 is LinkTarget.LiveWebScreen -> {
                     val cleaned = cleanOutgoingLink(uri.trim())

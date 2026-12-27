@@ -343,8 +343,6 @@
     <string name="article_content_gate_subscription_description_with_fee">이 글은 ¥%1$d 이상 후원자만 볼 수 있습니다. 브라우저에서 열어 크리에이터를 후원하고 전체 내용을 읽어보세요.</string>
     <string name="deeplink_account_selection_save_default">항상 이 방식으로 열기</string>
     <string name="settings_link_open_defaults_title">링크 열기</string>
-    <string name="settings_link_open_defaults_description">호스트별 지원 링크 기본값 선택</string>
-    <string name="settings_link_open_default_ask_every_time">항상 묻기</string>
     <string name="creator_supported_title">지원 중</string>
     <string name="recommended_creators_title">추천 크리에이터</string>
     <string name="gallery_bookmarks">북마크</string>

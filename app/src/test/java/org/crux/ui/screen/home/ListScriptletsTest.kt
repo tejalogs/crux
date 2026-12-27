@@ -1,6 +1,7 @@
 package org.crux.ui.screen.home
 
 import java.io.File
+import kotlinx.serialization.json.JsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -382,6 +383,81 @@ class ListScriptletsTest {
         ).forEach { assertFalse(it.toString(), blocksRequests(it)) }
         assertEquals("abort-on-stack-trace", requireNotNull(scriptletCallOf("aost, fetch, /x/", catalog, trustedSource = false)).name)
         assertFalse(touchesNetwork(ScriptletCall("set-constant", listOf("_sharedData.ad", "1"))))
+    }
+
+    @Test
+    fun noListStopsARequestOnXAtAnyLevel() {
+        // X shows a notice about ad blockers in the place of "For you" when its own usage requests fail.
+        val listed =
+            CommunityRules(
+                scriptlets =
+                    listOf(
+                        "prevent-fetch, /session/update.json/",
+                        "no-fetch-if, viewer_context.json",
+                        "prevent-xhr, viewer_context.json",
+                        "no-xhr-if, /1.1/session/update.json",
+                        "trusted-prevent-fetch, api.x.com",
+                        "trusted-prevent-xhr, api.x.com",
+                        "json-edit-fetch-request, .variables",
+                        "set-constant, navigator.sendBeacon, noopFunc",
+                        "set-constant, fetch, noopFunc",
+                        "remove-class, blur",
+                    ).map { requireNotNull(scriptletCallOf(it, catalog, trustedSource = true)) { it } },
+            )
+        ProtectionLevel.entries.forEach { level ->
+            val on = setOf(SiteTweak.XFilterAdData)
+            val script = requireNotNull(scriptletScript(LiveWebSite.X, on, SiteRulesOverlay.Empty, listed, catalog, level))
+            val calls = Regex("""try\{(\w+)\(\.\.\.""").findAll(script).map { it.groupValues[1] }.toSet()
+            assertEquals(
+                "$level",
+                setOf("proxyApplyConfig", "jsonEditFetchResponse", "jsonEditXhrResponse", "jsonEdit", "removeClass"),
+                calls,
+            )
+        }
+    }
+
+    @Test
+    fun removedAdsAreCountedAtTheOnePlaceAnAdIsTakenOut() {
+        // Both places are there exactly once in the shipped uBlock Origin; if a later one differs, look at withAdCount.
+        val on = setOf(SiteTweak.XFilterAdData)
+        val script = requireNotNull(scriptletScript(LiveWebSite.X, on, SiteRulesOverlay.Empty, CommunityRules.Empty, catalog))
+        assertEquals(1, script.split("jsonp.countsAds = adQueries.has(query);").size - 1)
+        assertEquals(1, script.split("if ( this.countsAds ) { adRemoved(); }").size - 1)
+        assertTrue(script.indexOf("const adRemoved=") in 1 until script.indexOf("class JSONPath"))
+        val counted = script.substringAfter("const adQueries=new Set(").substringBefore(");\n")
+        assertEquals("ad rows only, never the threads they leave empty", 4, X_AD_ROW_QUERIES.size)
+        X_AD_ROW_QUERIES.forEach { assertTrue(it, JsonPrimitive(it).toString() in counted) }
+        assertFalse(counted, "items.length==0" in counted)
+        INSTAGRAM_FEED_AD_SCRIPTLETS.forEach { feed ->
+            val query = JsonPrimitive(parseScriptletArgs(feed)[1]).toString()
+            val instagram =
+                requireNotNull(
+                    scriptletScript(LiveWebSite.Instagram, setOf(SiteTweak.InstagramFeedAdData), SiteRulesOverlay.Empty, CommunityRules.Empty, catalog),
+                )
+            assertTrue(query, query in instagram.substringAfter("const adQueries=new Set(").substringBefore(");\n"))
+        }
+    }
+
+    @Test
+    fun aFilterThatIsWrittenDifferentlyOnlyStopsCounting() {
+        val path = "jsonp.compile(query); return jsonp; obj.splice(key, 1);"
+        assertTrue(requireNotNull(withAdCount(path)).contains("adRemoved()"))
+        assertNull("a place that is gone", withAdCount(path.replace("splice(key, 1)", "splice(at, 1)")))
+        assertNull("a place that is there twice", withAdCount("$path obj.splice(key, 1);"))
+        assertNull(withAdCount(""))
+        // Nothing to count: a list's own rules bring no counter with them.
+        val listed = requireNotNull(catalog.script(listOf(ScriptletCall("json-edit", listOf("$.a.ads")))))
+        assertFalse("adRemoved" in listed || "adMessage" in listed)
+    }
+
+    @Test
+    fun eachPageGetsItsOwnTokenInTheCountMessage() {
+        val config = WebPrivacySettings.Default.configFor(LiveWebSite.X, SiteRulesOverlay.Empty, CommunityRules.Empty)
+        val (one, two) = listOf("tokenone", "tokentwo").map { config.documentStartScripts(LiveWebSite.X, it, catalog).first() }
+        assertTrue(one.contains("const adMessage=${JsonPrimitive(bridgeAdsRemovedPrefix("tokenone") + ":")};"))
+        assertTrue(two.contains("const adMessage=${JsonPrimitive(bridgeAdsRemovedPrefix("tokentwo") + ":")};"))
+        assertFalse("tokenone" in two)
+        assertEquals(one, two.replace("tokentwo", "tokenone"))
     }
 
     @Test

@@ -346,8 +346,6 @@
     <string name="article_content_gate_subscription_description_with_fee">המאמר הזה זמין לתומכים החל מ-¥%1$d בלבד. פתח אותו בדפדפן כדי לתמוך ביוצר ולקרוא את התוכן המלא.</string>
     <string name="deeplink_account_selection_save_default">פתח תמיד כך</string>
     <string name="settings_link_open_defaults_title">פתיחת קישורים</string>
-    <string name="settings_link_open_defaults_description">בחר ברירות מחדל לקישורים נתמכים לפי מארח</string>
-    <string name="settings_link_open_default_ask_every_time">שאל בכל פעם</string>
     <string name="creator_supported_title">נתמך</string>
     <string name="recommended_creators_title">יוצרים מומלצים</string>
     <string name="gallery_bookmarks">סימניות</string>

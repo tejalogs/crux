@@ -43,6 +43,15 @@ internal fun liveDockOverlap(
     }
 
 /**
+ * What stays free below a page that Crux leaves alone. No script may lift the bar of such a page, so
+ * the page itself ends above the dock and its buttons are never under it.
+ */
+internal fun roomBelowPage(
+    isLeftAlone: Boolean,
+    dockOverlap: Dp,
+): Dp = if (isLeftAlone) dockOverlap.coerceAtLeast(0.dp) else 0.dp
+
+/**
  * Lifts the page's own bottom-pinned bars [liftPx] physical pixels, or lets them back down at 0.
  *
  * - One style element holds the offset, so every lifted bar moves at once and slides with the dock.

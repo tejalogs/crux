@@ -16,8 +16,11 @@ import org.crux.data.readinglist.ReadingListItem
 import org.crux.data.readinglist.ReadingListRepository
 import org.crux.data.repository.SettingsRepository
 import org.crux.di.koinInject
+import org.crux.rss.RssPreferences
 import org.crux.rss.RssRepository
 import org.crux.ui.screen.home.LiveWebPrivacyStore
+import org.crux.ui.screen.home.calm.CalmSettings
+import org.crux.ui.screen.home.calm.CalmSettingsStore
 
 @Serializable
 internal data class CruxBackupPayload(
@@ -30,6 +33,9 @@ internal data class CruxBackupPayload(
     val bookmarkFolders: List<BookmarkFolder> = emptyList(),
     val privacy: PrivacyBackup? = null,
     val webPrivacy: WebPrivacyBackup? = null,
+    val calm: CalmSettings? = null,
+    /** Null in older backups, so the local value is kept. */
+    val hideSponsoredFeedPosts: Boolean? = null,
 )
 
 /** Largest backup, in bytes, that import accepts; export warns when it writes a bigger one. */
@@ -70,6 +76,8 @@ public class ExportDataPresenter : PresenterBase<ExportDataPresenter.State>() {
                         bookmarkFolders = readingListRepository.folders.value,
                         privacy = privacyRepository.loadOnceOrThrow().toBackup(),
                         webPrivacy = LiveWebPrivacyStore.get(context).settings.value.toBackup(),
+                        calm = CalmSettingsStore.get(context).settings.value,
+                        hideSponsoredFeedPosts = RssPreferences.get(context).hideSponsored.value,
                     )
                 return ExportResult(
                     json = JSON.encodeToString(CruxBackupPayload.serializer(), payload),

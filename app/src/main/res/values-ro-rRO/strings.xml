@@ -345,8 +345,6 @@
     <string name="article_content_gate_subscription_description_with_fee">Acest articol este disponibil doar pentru susținători de la ¥%1$d. Deschide-l în browser pentru a susține creatorul și a citi conținutul complet.</string>
     <string name="deeplink_account_selection_save_default">Deschide mereu astfel</string>
     <string name="settings_link_open_defaults_title">Deschiderea linkurilor</string>
-    <string name="settings_link_open_defaults_description">Alege valorile implicite pentru linkurile acceptate după gazdă</string>
-    <string name="settings_link_open_default_ask_every_time">Întreabă de fiecare dată</string>
     <string name="creator_supported_title">Susținut</string>
     <string name="recommended_creators_title">Creatori recomandați</string>
     <string name="clear_search">Ștergeți căutarea</string>

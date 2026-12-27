@@ -90,7 +90,7 @@ internal fun buildSettingsSearchIndex(
     val tabLayout = text(AppearanceStudioTab.Layout.labelRes)
     val tabMedia = text(AppearanceStudioTab.Media.labelRes)
     val tabReader = text(AppearanceStudioTab.Reader.labelRes)
-    val links = text(R.string.settings_section_links)
+    val links = text(R.string.ux_links_title)
     val webTabs = text(R.string.settings_section_web_tabs)
     val general = text(R.string.settings_section_general)
     val security = text(R.string.settings_section_security)
@@ -104,7 +104,6 @@ internal fun buildSettingsSearchIndex(
     val diagnostics = text(R.string.settings_advanced_section_diagnostics)
     val aiEngine = text(R.string.settings_advanced_section_ai_engine)
     val housekeeping = text(R.string.settings_advanced_section_housekeeping)
-    val tools = text(R.string.settings_advanced_section_tools)
     val developer = text(R.string.settings_advanced_section_developer)
 
     fun entry(
@@ -117,6 +116,9 @@ internal fun buildSettingsSearchIndex(
     ) = SettingsSearchEntry(id, text(titleRes), path, route, tab, keywords.toList())
 
     return buildList {
+        // What Crux is for comes first here too, so it wins where two results fit equally well.
+        addAll(adsSearchEntries(text))
+        addAll(calmSearchEntries(text))
         add(entry("accounts", R.string.settings_accounts_sites_title, emptyList(), Route.Settings.Accounts, "rss", "feeds", "login", "sign in", "instagram", "linkedin", "x", "twitter", "reddit", "mastodon", "platforms"))
         add(entry("web_sessions", R.string.privacy_web_sessions_title, listOf(accS), Route.Settings.Accounts, "sign out", "logout", "cookies", "clear session"))
         add(entry("clear_all_sites", R.string.web_tweaks_clear_all_data, listOf(accS), Route.Settings.Accounts, "sign out", "wipe", "cookies"))
@@ -141,6 +143,8 @@ internal fun buildSettingsSearchIndex(
         add(entry("reader_font", R.string.reader_font, listOf(app, tabReader), Route.Settings.AppearanceTheme, "serif", "typeface", tab = AppearanceStudioTab.Reader))
         add(entry("reader_spacing", R.string.reader_spacing, listOf(app, tabReader), Route.Settings.AppearanceTheme, "line height", tab = AppearanceStudioTab.Reader))
         add(entry("browsing", R.string.settings_browsing_title, emptyList(), Route.Settings.Behavior, "browser", "links"))
+        add(entry("open_links_in", R.string.ux_links_title, listOf(br), Route.Settings.Behavior, "browser", "default browser", "without ads", "articles"))
+        add(entry("in_app_browser", R.string.ux_browser_title, listOf(br, links), Route.Settings.HardenedBrowser, "private browser", "incognito", "hardened", "web address", "without ads"))
         add(entry("link_opening", R.string.settings_link_open_defaults_title, listOf(br, links), Route.Settings.LinkOpenDefaults, "default browser", "open with"))
         if (sdkInt >= API_OPEN_BY_DEFAULT) add(entry("open_links_from_apps", R.string.settings_open_links_from_apps_title, listOf(br, links), Route.Settings.Behavior, "open by default", "supported links", "share"))
         add(entry("open_in_reader", R.string.web_tweaks_open_in_reader, listOf(br, links), Route.Settings.Behavior, "reader", "articles"))
@@ -157,7 +161,6 @@ internal fun buildSettingsSearchIndex(
         add(entry("clean_links_web", R.string.settings_privacy_clean_links_web, listOf(pr, cleanLinks), Route.Settings.Privacy, "clean outgoing links", "utm", "redirects"))
         add(entry("third_party_cookies", R.string.web_tweaks_block_third_party_cookies, listOf(pr, webProtection), Route.Settings.Privacy, "cookies", "tracking"))
         add(entry("gpc", R.string.web_tweaks_gpc, listOf(pr, webProtection), Route.Settings.Privacy, "do not track", "opt out"))
-        add(entry("site_tweaks", R.string.web_tweaks_title, listOf(pr, webProtection), Route.Settings.PrivacyTweaks, "strict", "ads", "reels", "focus", "autoplay", "protection"))
         add(entry("privacy_checkup", R.string.privacy_checkup_title, listOf(pr), Route.Settings.PrivacyCheckup, "ad settings", "data"))
         add(entry("record_requests", R.string.settings_privacy_traffic_log, listOf(pr, trafficLog), Route.Settings.Privacy, "logging", "network"))
         add(entry("traffic_log", R.string.settings_privacy_traffic_log_title, listOf(pr, trafficLog), Route.Settings.PrivacyTrafficLog, "requests", "hosts"))
@@ -175,7 +178,6 @@ internal fun buildSettingsSearchIndex(
         add(entry("about", R.string.settings_about_title, emptyList(), Route.Settings.About, "version", "crux"))
         add(entry("check_updates", R.string.settings_check_for_updates, listOf(ab), Route.Settings.About, "update", "version"))
         add(entry("auto_check_updates", R.string.settings_auto_check_updates, listOf(ab), Route.Settings.About, "update"))
-        add(entry("site_fixes", R.string.settings_site_fixes, listOf(ab), Route.Settings.About, "rules", "fixes", "broken", "tweaks"))
         add(entry("replay_tour", R.string.crux_replay_welcome, listOf(ab), Route.Settings.About, "onboarding", "intro", "welcome"))
         add(entry("oss_licenses", R.string.settings_about_open_source_licenses, listOf(ab), Route.Settings.OpenSourceLicenses, "licenses", "libraries"))
         add(entry("report_issue", R.string.settings_about_report_issue, listOf(ab), Route.Settings.About, "bug", "feedback"))
@@ -187,14 +189,11 @@ internal fun buildSettingsSearchIndex(
         add(entry("blocklist", R.string.settings_privacy_open_blocklist, listOf(adv, diagnostics), Route.Settings.PrivacyBlocklist, "block", "hosts"))
         add(entry("hardware_backend", R.string.settings_ai_config_on_device_backend, listOf(adv, aiEngine), Route.Settings.Advanced, "gpu", "npu", "cpu"))
         add(entry("mtp", R.string.settings_ai_config_on_device_mtp, listOf(adv, aiEngine), Route.Settings.Advanced, "speed"))
-        add(entry("ollama", R.string.settings_ai_config_on_device_ollama, listOf(adv, aiEngine), Route.Settings.Advanced, "localhost", "server"))
         add(entry("tldr_prompt", R.string.settings_ai_config_tldr_prompt, listOf(adv, aiEngine), Route.Settings.Advanced, "prompt", "summary"))
         add(entry("clear_database", R.string.settings_storage_clear_database, listOf(adv, housekeeping), Route.Settings.Advanced, "database", "articles"))
         add(entry("retention", R.string.storage_feed_cache_retention, listOf(adv, housekeeping), Route.Settings.Advanced, "days", "database"))
         add(entry("auto_prune", R.string.storage_auto_prune, listOf(adv, housekeeping), Route.Settings.Advanced, "database", "cleanup"))
         add(entry("prune_now", R.string.storage_prune_now, listOf(adv, housekeeping), Route.Settings.Advanced, "database", "cleanup"))
-        add(entry("in_app_browser", R.string.settings_hardened_browser_title, listOf(adv, tools), Route.Settings.HardenedBrowser, "private browser", "hardened"))
-        add(entry("reset_web_tweaks", R.string.web_tweaks_reset_defaults, listOf(adv, webTabs), Route.Settings.Advanced, "reset", "defaults"))
         if (isDebug) add(entry("simulate_update", R.string.settings_test_update_prompt, listOf(adv, developer), Route.Settings.Advanced, "debug", "notification"))
         if (isDebug) add(entry("color_tokens", R.string.settings_color_space_title, listOf(adv, developer), Route.Settings.ColorSpace, "debug", "palette"))
     }

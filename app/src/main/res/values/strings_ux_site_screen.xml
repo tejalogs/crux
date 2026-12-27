@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A site on a screen of its own (SiteScreen.kt). %1$s is the site's name. -->
+<resources>
+    <string name="site_screen_sign_in_title">Sign in to %1$s</string>
+    <string name="site_screen_sign_in_note">Closes by itself once you\'re signed in</string>
+    <string name="site_screen_close">Close %1$s</string>
+    <string name="site_screen_open_in_browser">Open in your browser</string>
+    <string name="site_screen_sign_out">Sign out of %1$s</string>
+
+    <!-- Said for a moment over a site's page when the site asks for something Crux never gives. -->
+    <string name="site_page_camera_refused">%1$s asked for the camera. Crux gives sites no access to it, so use %1$s\'s own app for this.</string>
+    <string name="site_page_microphone_refused">%1$s asked for the microphone. Crux gives sites no access to it, so use %1$s\'s own app for this.</string>
+    <string name="site_page_location_refused">%1$s asked where you are. Crux gives sites no access to your location.</string>
+</resources>

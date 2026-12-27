@@ -11,6 +11,7 @@ import androidx.webkit.ProfileStore
 import androidx.webkit.ServiceWorkerClientCompat
 import androidx.webkit.ServiceWorkerControllerCompat
 import androidx.webkit.WebViewFeature
+import java.io.ByteArrayInputStream
 import java.net.URI
 import java.util.concurrent.ConcurrentHashMap
 import org.crux.BuildConfig
@@ -26,13 +27,14 @@ internal fun siteRequestResponse(
     blocked: Boolean,
     host: String?,
     counters: LiveWebPrivacyCounters,
+    origin: String? = null,
 ): WebResourceResponse? {
     LiveWebContactLog.record(site, host, blocked)
     if (!blocked) return null
     // Pages, popups and service workers call this from different network threads, and the
     // counters' update is a read-modify-write; blocks are rare, so a lock costs nothing here.
     synchronized(counters) { counters.recordBlockedRequest(site) }
-    return blockedTrackerResponse()
+    return blockedTrackerResponse(origin)
 }
 
 /** [siteRequestResponse] with the block decision taken from [config]. */
@@ -43,28 +45,85 @@ internal fun siteRequestResponse(
     counters: LiveWebPrivacyCounters,
 ): WebResourceResponse? = siteRequestResponse(site, config.blocks(site, host), host, counters)
 
+/** The same for a whole request, so that the empty answer can name the page that asked. */
+internal fun siteRequestResponse(
+    site: LiveWebSite,
+    config: LiveWebConfig,
+    request: WebResourceRequest,
+    counters: LiveWebPrivacyCounters,
+): WebResourceResponse? {
+    val host = request.url?.host
+    return siteRequestResponse(site, config.blocks(site, host), host, counters, request.header("Origin"))
+}
+
+/** One header of a request; WebView keeps the page's own spelling of the names. */
+internal fun WebResourceRequest.header(name: String): String? =
+    requestHeaders
+        .orEmpty()
+        .entries
+        .firstOrNull { it.key.equals(name, ignoreCase = true) }
+        ?.value
+
+/**
+ * The empty answer a stopped request gets. It names the page that asked ([origin]), because a
+ * browser refuses "anyone may read this" for a call sent with cookies: the page would then see a
+ * failed connection, retry it, and could tell that something stopped it.
+ */
+internal fun blockedTrackerResponse(origin: String? = null): WebResourceResponse {
+    val asker = origin?.trim()?.takeIf { it.startsWith("https://") }
+    val whoMayRead =
+        if (asker == null) {
+            mapOf("Access-Control-Allow-Origin" to "*")
+        } else {
+            mapOf("Access-Control-Allow-Origin" to asker, "Access-Control-Allow-Credentials" to "true", "Vary" to "Origin")
+        }
+    return WebResourceResponse(
+        "text/plain",
+        "UTF-8",
+        204,
+        "No Content",
+        whoMayRead +
+            mapOf(
+                "Access-Control-Allow-Methods" to "GET, POST, OPTIONS",
+                "Access-Control-Allow-Headers" to "*",
+                "Cache-Control" to "no-store",
+            ),
+        ByteArrayInputStream(ByteArray(0)),
+    )
+}
+
 /**
  * Reads the current protection level for service-worker requests, which outlive any one page.
- * The config is rebuilt only when the stored settings object changes, so a request costs one
- * reference compare.
+ * The config is rebuilt only when the stored settings, what is shown for now or the step back from
+ * Instagram change, so a request costs three reference compares.
  */
 private class LiveConfigReader(
     context: Context,
 ) {
     private val store = LiveWebPrivacyStore.get(context)
 
+    private val careStore = InstagramCareStore.get(context)
+
+    private class Built(
+        val settings: WebPrivacySettings,
+        val shown: Map<LiveWebSite, ShownForNow>,
+        val care: InstagramCare?,
+        val configs: Map<LiveWebSite, LiveWebConfig>,
+    )
+
     @Volatile
-    private var cached: Pair<WebPrivacySettings, Map<LiveWebSite, LiveWebConfig>>? = null
+    private var built: Built? = null
 
     fun configFor(site: LiveWebSite): LiveWebConfig {
         val settings = store.settings.value
-        val current = cached
-        val configs =
-            if (current != null && current.first === settings) {
-                current.second
-            } else {
-                LiveWebSite.entries.associateWith { settings.configFor(it) }.also { cached = settings to it }
-            }
+        val shown = ShowForNow.state.value
+        val care = careStore.state.value
+        val last = built
+        if (last != null && last.settings === settings && last.shown === shown && last.care === care) {
+            return last.configs.getValue(site)
+        }
+        val configs = LiveWebSite.entries.associateWith { settings.configFor(it, shown = shown[it], care = care) }
+        built = Built(settings, shown, care, configs)
         return configs.getValue(site)
     }
 }
@@ -177,7 +236,7 @@ private class SiteServiceWorkerClient(
     private val counters = LiveWebPrivacyCounters.get(context)
 
     override fun shouldInterceptRequest(request: WebResourceRequest): WebResourceResponse? =
-        siteRequestResponse(site, configs.configFor(site), request.url?.host, counters)
+        siteRequestResponse(site, configs.configFor(site), request, counters)
 }
 
 private class SharedServiceWorkerClient(
@@ -187,10 +246,8 @@ private class SharedServiceWorkerClient(
     private val counters = LiveWebPrivacyCounters.get(context)
 
     override fun shouldInterceptRequest(request: WebResourceRequest): WebResourceResponse? {
-        val headers = request.requestHeaders.orEmpty()
-        fun header(name: String): String? = headers.entries.firstOrNull { it.key.equals(name, ignoreCase = true) }?.value
-        val origin = header("Origin") ?: header("Referer")
+        val origin = request.header("Origin") ?: request.header("Referer")
         val site = siteForSharedServiceWorkerRequest(request.url?.toString(), origin) ?: return null
-        return siteRequestResponse(site, configs.configFor(site), request.url?.host, counters)
+        return siteRequestResponse(site, configs.configFor(site), request, counters)
     }
 }

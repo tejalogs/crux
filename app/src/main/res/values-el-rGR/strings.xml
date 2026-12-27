@@ -344,8 +344,6 @@
     <string name="article_content_gate_subscription_description_with_fee">Αυτό το άρθρο είναι διαθέσιμο μόνο σε υποστηρικτές από ¥%1$d. Ανοίξτε το στο πρόγραμμα περιήγησης για να υποστηρίξετε τον δημιουργό και να διαβάσετε ολόκληρο το περιεχόμενο.</string>
     <string name="deeplink_account_selection_save_default">Άνοιγμα πάντα με αυτόν τον τρόπο</string>
     <string name="settings_link_open_defaults_title">Άνοιγμα συνδέσμων</string>
-    <string name="settings_link_open_defaults_description">Επιλέξτε προεπιλογές για υποστηριζόμενους συνδέσμους ανά κεντρικό υπολογιστή</string>
-    <string name="settings_link_open_default_ask_every_time">Ερώτηση κάθε φορά</string>
     <string name="creator_supported_title">Υποστηρίζω</string>
     <string name="recommended_creators_title">Προτεινόμενοι δημιουργοί</string>
     <string name="clear_search">Εκκαθάριση αναζήτησης</string>

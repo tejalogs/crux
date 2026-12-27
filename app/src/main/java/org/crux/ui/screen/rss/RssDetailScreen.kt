@@ -140,10 +140,12 @@ import org.crux.ui.render.parseHtml
 import org.crux.ui.route.DeeplinkRoute
 import org.crux.ui.route.Route
 import org.crux.ui.route.toUri
+import org.crux.ui.screen.browser.linkToShare
 import org.crux.ui.screen.home.ExtractedSocialPost
 import org.crux.ui.screen.home.SaveToBookmarkFolderSheet
 import org.crux.ui.screen.home.openInSystemBrowser
 import org.crux.ui.theme.isLightTheme
+import org.crux.ui.theme.quietAccent
 import org.crux.ui.theme.screenHorizontalPadding
 import org.koin.compose.koinInject
 import java.net.URI
@@ -312,10 +314,8 @@ internal fun RssDetailScreen(
     val bodyStyle = reader.bodyStyle(LocalTextStyle.current).copy(color = textColor)
     val lineHeightPx = with(LocalDensity.current) { bodyStyle.lineHeight.toPx() }
     val view = LocalView.current
-    DisposableEffect(view, paged) {
-        view.keepScreenOn = paged
-        onDispose { view.keepScreenOn = false }
-    }
+    KeepScreenOnWhileTurningPages(view, paged, scrollState)
+    val pageHint = rememberReaderPageHint()
     val turnPageKeepingChrome: (Int) -> Unit = { direction ->
         scope.launch {
             val step = pageStep(scrollState.viewportSize, lineHeightPx)
@@ -469,7 +469,7 @@ internal fun RssDetailScreen(
                                             putExtra(Intent.EXTRA_TITLE, it)
                                             putExtra(Intent.EXTRA_SUBJECT, it)
                                         }
-                                        putExtra(Intent.EXTRA_TEXT, url)
+                                        putExtra(Intent.EXTRA_TEXT, linkToShare(context, url))
                                         type = "text/plain"
                                     }
                                 context.startActivity(Intent.createChooser(sendIntent, title))
@@ -792,7 +792,8 @@ internal fun RssDetailScreen(
                                         },
                                         modifier = Modifier.fillMaxWidth(),
                                         shape = RoundedCornerShape(14.dp),
-                                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
+                                        color = MaterialTheme.colorScheme.quietAccent,
+                                        contentColor = MaterialTheme.colorScheme.onSurface,
                                         border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
                                     ) {
                                         Row(
@@ -887,7 +888,7 @@ internal fun RssDetailScreen(
                                 ceil(totalMinutes * (1 - fraction)).toInt(),
                             ),
                         style = MaterialTheme.typography.labelSmall,
-                        color = textColor.copy(alpha = 0.6f),
+                        color = textColor.copy(alpha = 0.75f),
                         modifier =
                             Modifier
                                 .align(Alignment.BottomCenter)
@@ -900,6 +901,15 @@ internal fun RssDetailScreen(
                         exit = slideOutVertically { -it },
                     ) {
                         readerBar()
+                    }
+                    if (pageHint.isDue && hasContent) {
+                        ReaderPageHintNote(
+                            onDismiss = pageHint::seen,
+                            modifier =
+                                Modifier
+                                    .align(Alignment.BottomCenter)
+                                    .padding(bottom = contentPadding.calculateBottomPadding() + PAGE_FOOTER_HEIGHT),
+                        )
                     }
                 }
             }

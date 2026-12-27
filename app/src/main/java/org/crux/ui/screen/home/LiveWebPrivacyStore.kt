@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.update
 private const val PREFS_NAME = "crux_web_privacy"
 private const val KEY_CLEAN_LINKS = "clean_outgoing_links"
 private const val KEY_OPEN_IN_READER = "open_links_in_reader_v2"
+private const val KEY_OPEN_IN_CRUX = "open_links_in_crux"
 private const val KEY_BLOCK_THIRD_PARTY_COOKIES = "block_third_party_cookies"
 private const val KEY_REMEMBER_TAB_POSITION = "remember_tab_position"
 private const val KEY_HIDE_ENGAGEMENT_COUNTS = "hide_engagement_counts"
@@ -30,8 +31,11 @@ internal const val KEY_WEB_PRIVACY_SCHEMA = "web_privacy_schema"
  * 2 (1.0.13): Reddit NSFW unblur became opt-in and Reddit/LinkedIn became tap-to-play.
  * 3 (1.0.16): X became tap-to-play so video-heavy timelines stay smooth while scrolling.
  * 4 (2.2.0): "Remove ads from X's data" became on by default, as in Brave.
+ * 5 (2.4.0): Instagram's two ad-data switches start off for someone who had turned off its ad hiding.
+ * 6 (2.5.0): the calm defaults. Suggested posts on Instagram and LinkedIn and X's For you tab are
+ *   hidden, and videos wait for a tap on Instagram and Mastodon too (docs/CALM_RULES.md).
  */
-internal const val WEB_PRIVACY_SCHEMA_VERSION = 4
+internal const val WEB_PRIVACY_SCHEMA_VERSION = 6
 
 /**
  * What Crux does when the person taps a site's own bookmark or save button (X, Reddit). Crux only
@@ -80,8 +84,45 @@ private fun autoplayKey(site: LiveWebSite) = "block_autoplay_v2.${site.name}"
 
 private fun tweakKey(tweak: SiteTweak) = "tweak_v2.${tweak.name}"
 
+private fun hidingKey(site: LiveWebSite) = "hiding.${site.name}"
+
+/**
+ * A switch added later that starts off where the switch it extends had been turned off, with the
+ * schema that added it.
+ */
+internal data class FollowsEarlierOff(
+    val tweak: SiteTweak,
+    val earlier: SiteTweak,
+    val schema: Int,
+)
+
+/**
+ * Instagram's ad-data switches (2.4.0) are on by default, but someone who had turned off Instagram's
+ * "Hide ads and sponsored posts" did not choose to have Crux handle Instagram's ads, so for them they
+ * start off. Used by the settings migration and by backup imports.
+ */
+internal val TWEAKS_FOLLOWING_AN_EARLIER_OFF =
+    listOf(
+        FollowsEarlierOff(SiteTweak.InstagramStoryReelAdData, earlier = SiteTweak.InstagramAds, schema = 5),
+        FollowsEarlierOff(SiteTweak.InstagramFeedAdData, earlier = SiteTweak.InstagramAds, schema = 5),
+    )
+
 /** Sites whose saved autoplay value is reset once by the schema 2 migration. */
 private val SCHEMA_2_AUTOPLAY_RESET = listOf(LiveWebSite.Reddit, LiveWebSite.LinkedIn)
+
+/** What the schema 6 migration puts back on its new default, once. */
+private val SCHEMA_6_TWEAK_RESET = listOf(SiteTweak.InstagramSuggested, SiteTweak.LinkedInSuggested, SiteTweak.XHideForYou)
+private val SCHEMA_6_AUTOPLAY_RESET = listOf(LiveWebSite.Instagram, LiveWebSite.Mastodon)
+
+/**
+ * Sites whose every switch was saved as off: the person wanted the site as it is, public lists
+ * included. A new default, or a new switch, must not start hiding things there again.
+ */
+private fun sitesLeftAsTheyAre(prefs: SharedPreferences): List<LiveWebSite> =
+    LiveWebSite.entries.filter { site ->
+        val saved = SiteTweak.forSite(site).map(::tweakKey).filter(prefs::contains)
+        saved.isNotEmpty() && saved.none { prefs.getBoolean(it, true) }
+    }
 
 /**
  * Moves values saved under an older schema onto this release's defaults, once.
@@ -106,6 +147,15 @@ internal fun migrateWebPrivacyPrefs(prefs: SharedPreferences) {
             // "Remove ads from X's data" became on by default (December 2026, as in Brave).
             remove(tweakKey(SiteTweak.XFilterAdData))
         }
+        // Reads here see the saved state: edits apply only on commit.
+        TWEAKS_FOLLOWING_AN_EARLIER_OFF
+            .filter { stored < it.schema && !prefs.getBoolean(tweakKey(it.earlier), true) }
+            .forEach { putBoolean(tweakKey(it.tweak), false) }
+        if (stored < 6) {
+            SCHEMA_6_TWEAK_RESET.forEach { remove(tweakKey(it)) }
+            SCHEMA_6_AUTOPLAY_RESET.forEach { remove(autoplayKey(it)) }
+            sitesLeftAsTheyAre(prefs).flatMap { SiteTweak.forSite(it) }.forEach { putBoolean(tweakKey(it), false) }
+        }
         putInt(KEY_WEB_PRIVACY_SCHEMA, WEB_PRIVACY_SCHEMA_VERSION)
     }
 }
@@ -118,6 +168,8 @@ internal fun migrateWebPrivacyPrefs(prefs: SharedPreferences) {
  */
 internal class LiveWebPrivacyStore internal constructor(
     private val prefs: SharedPreferences,
+    /** Whether Crux has stepped back from Instagram, asked again for every page. */
+    private val care: () -> InstagramCare? = { null },
 ) {
     private val mutable = MutableStateFlow(migrateThenRead())
     val settings: StateFlow<WebPrivacySettings> = mutable.asStateFlow()
@@ -129,7 +181,7 @@ internal class LiveWebPrivacyStore internal constructor(
         mutable.update { next }
     }
 
-    fun configFor(site: LiveWebSite): LiveWebConfig = mutable.value.configFor(site)
+    fun configFor(site: LiveWebSite): LiveWebConfig = mutable.value.configFor(site, care = care())
 
     private fun migrateThenRead(): WebPrivacySettings {
         runCatching { migrateWebPrivacyPrefs(prefs) }
@@ -153,6 +205,7 @@ internal class LiveWebPrivacyStore internal constructor(
                             .filter { prefs.getBoolean(tweakKey(it), it.defaultOn) }
                             .toSet(),
                     blockAutoplay = prefs.getBoolean(autoplayKey(site), defaults.blockAutoplay),
+                    hiding = prefs.getBoolean(hidingKey(site), defaults.hiding),
                 )
             }
         val defaults = WebPrivacySettings.Default
@@ -160,6 +213,7 @@ internal class LiveWebPrivacyStore internal constructor(
             sites = sites,
             cleanOutgoingLinks = prefs.getBoolean(KEY_CLEAN_LINKS, defaults.cleanOutgoingLinks),
             openLinksInReader = prefs.getBoolean(KEY_OPEN_IN_READER, defaults.openLinksInReader),
+            openLinksInCrux = prefs.getBoolean(KEY_OPEN_IN_CRUX, defaults.openLinksInCrux),
             blockThirdPartyCookies = prefs.getBoolean(KEY_BLOCK_THIRD_PARTY_COOKIES, defaults.blockThirdPartyCookies),
             rememberTabPosition = prefs.getBoolean(KEY_REMEMBER_TAB_POSITION, defaults.rememberTabPosition),
             hideEngagementCounts = prefs.getBoolean(KEY_HIDE_ENGAGEMENT_COUNTS, defaults.hideEngagementCounts),
@@ -176,10 +230,12 @@ internal class LiveWebPrivacyStore internal constructor(
                 val value = settings.site(site)
                 putString(protectionKey(site), value.protection.name)
                 putBoolean(autoplayKey(site), value.blockAutoplay)
+                putBoolean(hidingKey(site), value.hiding)
                 SiteTweak.forSite(site).forEach { putBoolean(tweakKey(it), value.isOn(it)) }
             }
             putBoolean(KEY_CLEAN_LINKS, settings.cleanOutgoingLinks)
             putBoolean(KEY_OPEN_IN_READER, settings.openLinksInReader)
+            putBoolean(KEY_OPEN_IN_CRUX, settings.openLinksInCrux)
             putBoolean(KEY_BLOCK_THIRD_PARTY_COOKIES, settings.blockThirdPartyCookies)
             putBoolean(KEY_REMEMBER_TAB_POSITION, settings.rememberTabPosition)
             putBoolean(KEY_HIDE_ENGAGEMENT_COUNTS, settings.hideEngagementCounts)
@@ -203,8 +259,10 @@ internal class LiveWebPrivacyStore internal constructor(
 
         fun get(context: Context): LiveWebPrivacyStore =
             instance ?: synchronized(this) {
+                val app = context.applicationContext
                 instance ?: LiveWebPrivacyStore(
-                    context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE),
+                    prefs = app.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE),
+                    care = { InstagramCareStore.get(app).state.value },
                 ).also { instance = it }
             }
     }

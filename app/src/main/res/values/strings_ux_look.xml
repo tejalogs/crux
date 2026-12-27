@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Head of the story list: search, which stories, which feed -->
+    <string name="feed_search_hint">Search stories</string>
+    <string name="feed_search_clear">Clear search</string>
+    <string name="feed_view_digest">Digest</string>
+    <string name="feed_view_all">All</string>
+    <string name="feed_view_unread">Unread</string>
+    <string name="feed_view_unread_count">Unread %1$d</string>
+    <string name="feed_filter_all">All feeds</string>
+    <string name="feed_filter_title">Show stories from</string>
+    <plurals name="feed_filter_unread">
+        <item quantity="one">%1$d unread</item>
+        <item quantity="other">%1$d unread</item>
+    </plurals>
+
+    <!-- The day's picks -->
+    <string name="feed_digest_title">Today\u2019s digest</string>
+    <plurals name="feed_digest_stories">
+        <item quantity="one">%1$d story, picked on this phone</item>
+        <item quantity="other">%1$d stories, picked on this phone</item>
+    </plurals>
+    <string name="feed_digest_read_of">%1$d of %2$d read</string>
+    <string name="feed_digest_hint">A thumb up or down shows it what you like. That stays on this phone.</string>
+    <string name="feed_digest_others">Pick other stories</string>
+
+    <!-- A story -->
+    <string name="feed_story_mark_read">Mark as read</string>
+    <string name="feed_story_mark_unread">Mark as unread</string>
+    <string name="feed_story_more_like">More like this</string>
+    <string name="feed_story_less_like">Less like this</string>
+    <string name="feed_story_more_actions">More for %1$s</string>
+    <string name="feed_story_offline">Available offline</string>
+
+    <!-- The end of a list -->
+    <string name="feed_end_up_to_date">You\u2019re up to date</string>
+    <string name="feed_end_digest">That\u2019s all for today</string>
+    <string name="feed_end_list">That\u2019s the end of the list</string>
+    <plurals name="feed_end_read_all">
+        <item quantity="one">You have read the %1$d story here.</item>
+        <item quantity="other">You have read all %1$d stories here.</item>
+    </plurals>
+    <string name="feed_end_read_some">%1$d of %2$d read</string>
+    <string name="feed_end_show_all">Show all stories</string>
+
+    <!-- Nothing to show -->
+    <string name="feed_empty_no_feeds_title">No feeds yet</string>
+    <string name="feed_empty_no_feeds_body">Add a site you like and its new stories appear here.</string>
+    <string name="feed_empty_loading_title">Getting your stories</string>
+    <string name="feed_empty_loading_body">This can take a moment the first time.</string>
+    <string name="feed_empty_unread_title">You\u2019re up to date</string>
+    <string name="feed_empty_unread_body">There is nothing unread here.</string>
+    <string name="feed_empty_search_title">Nothing found</string>
+    <string name="feed_empty_search_body">No story here has \u201c%1$s\u201d in it.</string>
+    <string name="feed_empty_stories_title">No stories yet</string>
+    <string name="feed_empty_stories_body">Look again to fetch the newest ones.</string>
+    <string name="feed_empty_stories_action">Look again</string>
+</resources>

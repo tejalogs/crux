@@ -10,7 +10,9 @@ import org.crux.data.privacy.PrivacySettings
 import org.crux.ui.screen.home.LiveWebSite
 import org.crux.ui.screen.home.ProtectionLevel
 import org.crux.ui.screen.home.SiteTweak
+import org.crux.ui.screen.home.WEB_PRIVACY_SCHEMA_VERSION
 import org.crux.ui.screen.home.WebPrivacySettings
+import org.crux.ui.screen.home.calm.CalmSettings
 
 class PrivacyBackupTest {
     @Test
@@ -63,9 +65,77 @@ class PrivacyBackupTest {
 
         // Written now: the schema is in the file, so a chosen off is kept.
         val json = JSON.encodeToString(WebPrivacyBackup.serializer(), old)
-        assertTrue(json.contains("\"schema\":4"))
+        assertTrue(json.contains("\"schema\":$WEB_PRIVACY_SCHEMA_VERSION"))
         val now = JSON.decodeFromString(WebPrivacyBackup.serializer(), json)
         assertFalse(WebPrivacySettings.Default.mergedWith(now).site(LiveWebSite.X).isOn(SiteTweak.XFilterAdData))
+    }
+
+    @Test
+    fun aBackupFromBeforeTheCalmDefaultsDoesNotUndoThem() {
+        // 2.4 (schema 5) wrote these three because they were the defaults then, not because anyone chose them.
+        val old =
+            WebPrivacySettings.Default
+                .updateSite(LiveWebSite.Instagram) { it.withTweak(SiteTweak.InstagramSuggested, false).withBlockAutoplay(false) }
+                .updateSite(LiveWebSite.X) { it.withTweak(SiteTweak.XHideForYou, false).withBlockAutoplay(false) }
+                .toBackup()
+        val from24 = WebPrivacySettings.Default.mergedWith(old.copy(schema = 5))
+        assertTrue(from24.site(LiveWebSite.Instagram).isOn(SiteTweak.InstagramSuggested))
+        assertTrue(from24.site(LiveWebSite.Instagram).blockAutoplay)
+        assertTrue(from24.site(LiveWebSite.X).isOn(SiteTweak.XHideForYou))
+        assertFalse(from24.site(LiveWebSite.X).blockAutoplay, "X already waited for a tap in 2.4, so that off was chosen")
+
+        val now = WebPrivacySettings.Default.mergedWith(old)
+        assertFalse(now.site(LiveWebSite.Instagram).isOn(SiteTweak.InstagramSuggested))
+        assertFalse(now.site(LiveWebSite.Instagram).blockAutoplay)
+    }
+
+    @Test
+    fun aBackupFrom24WithEverySwitchOffLeavesThatSiteAsItIs() {
+        val names = SiteTweak.forSite(LiveWebSite.X).map { it.name } - SiteTweak.XVideoViewer.name - SiteTweak.XOpenOnFollowing.name
+        val from24 = WebPrivacyBackup(sites = mapOf(LiveWebSite.X.name to SiteWebBackup(offTweaks = names)), schema = 5)
+        val merged = WebPrivacySettings.Default.mergedWith(from24)
+        assertTrue(merged.site(LiveWebSite.X).tweaks.isEmpty())
+        assertTrue(merged.site(LiveWebSite.Instagram).tweaks.isNotEmpty())
+    }
+
+    @Test
+    fun theWholeSiteSwitchAndWhereLinksOpenComeBackFromABackup() {
+        val chosen =
+            WebPrivacySettings.Default
+                .copy(openLinksInCrux = false)
+                .updateSite(LiveWebSite.Reddit) { it.withHiding(false) }
+        val restored = WebPrivacySettings.Default.mergedWith(chosen.toBackup())
+        assertFalse(restored.openLinksInCrux)
+        assertFalse(restored.site(LiveWebSite.Reddit).hiding)
+        // A file from before 2.5 says neither, so what this phone has stays.
+        val silent = chosen.mergedWith(WebPrivacyBackup(sites = mapOf(LiveWebSite.Reddit.name to SiteWebBackup())))
+        assertFalse(silent.openLinksInCrux)
+        assertFalse(silent.site(LiveWebSite.Reddit).hiding)
+    }
+
+    @Test
+    fun aBackupFrom23WithInstagramAdHidingOffKeepsInstagramAdDataOff() {
+        val adData = listOf(SiteTweak.InstagramStoryReelAdData, SiteTweak.InstagramFeedAdData)
+        val adsOff = WebPrivacySettings.Default.updateSite(LiveWebSite.Instagram) { it.withTweak(SiteTweak.InstagramAds, false) }.toBackup()
+        // 2.3.0 wrote schema 4 and had never heard of the two data switches.
+        val instagram23 = adsOff.sites.getValue(LiveWebSite.Instagram.name).let { site ->
+            site.copy(tweaks = site.tweaks - adData.map { it.name }.toSet(), offTweaks = site.offTweaks - adData.map { it.name }.toSet())
+        }
+        val from23 = adsOff.copy(schema = 4, sites = adsOff.sites + (LiveWebSite.Instagram.name to instagram23))
+        val merged = WebPrivacySettings.Default.mergedWith(from23).site(LiveWebSite.Instagram)
+        assertFalse(merged.isOn(SiteTweak.InstagramAds))
+        adData.forEach { assertFalse(merged.isOn(it), "$it follows the earlier off") }
+
+        // A 2.3.0 backup with ad hiding on leaves them on.
+        val adsOn = from23.copy(sites = from23.sites + (LiveWebSite.Instagram.name to instagram23.copy(
+            tweaks = instagram23.tweaks + SiteTweak.InstagramAds.name, offTweaks = instagram23.offTweaks - SiteTweak.InstagramAds.name)))
+        adData.forEach { assertTrue(WebPrivacySettings.Default.mergedWith(adsOn).site(LiveWebSite.Instagram).isOn(it)) }
+
+        // Written now, the file names the switches, so they are restored as saved.
+        val now = WebPrivacySettings.Default
+            .updateSite(LiveWebSite.Instagram) { it.withTweak(SiteTweak.InstagramAds, false).withTweak(SiteTweak.InstagramFeedAdData, true) }
+            .toBackup()
+        assertTrue(WebPrivacySettings.Default.mergedWith(now).site(LiveWebSite.Instagram).isOn(SiteTweak.InstagramFeedAdData))
     }
 
     @Test
@@ -187,5 +257,16 @@ class PrivacyBackupTest {
             WebPrivacySettings.Default.updateSite(LiveWebSite.X) { it.withTweak(SiteTweak.XPromoted, false) }
         val restored = WebPrivacySettings.Default.mergedWith(original.toBackup())
         assertFalse(SiteTweak.XPromoted in restored.site(LiveWebSite.X).tweaks)
+    }
+
+    @Test
+    fun aBackupCarriesTheCalmRulesAndTheFeedChoiceAndAnOlderOneSaysNothing() {
+        val payload = CruxBackupPayload(calm = CalmSettings(pauseSeconds = 0, dailyMinutes = 60), hideSponsoredFeedPosts = false)
+        val read = JSON.decodeFromString(CruxBackupPayload.serializer(), JSON.encodeToString(CruxBackupPayload.serializer(), payload))
+        assertEquals(payload.calm, read.calm)
+        assertEquals(false, read.hideSponsoredFeedPosts)
+        val older = JSON.decodeFromString(CruxBackupPayload.serializer(), """{"version":3}""")
+        assertNull(older.calm)
+        assertNull(older.hideSponsoredFeedPosts)
     }
 }

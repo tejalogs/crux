@@ -21,6 +21,8 @@ import org.crux.ui.presenter.EnvironmentSettingsPresenter
 import org.crux.ui.presenter.invoke
 import org.crux.ui.screen.home.HomeScreen
 import org.crux.ui.screen.home.LiveWebPrivacyCounters
+import org.crux.ui.screen.home.LiveWebPrivacyStore
+import org.crux.ui.screen.home.openLinkOutsideWebView
 import org.crux.ui.theme.ApplyWindowGrayscale
 import org.crux.ui.theme.CruxTheme
 
@@ -52,6 +54,10 @@ fun CruxApp(content: @Composable () -> Unit) {
                 onFailure = { Toast.makeText(context, R.string.unable_to_open_link, Toast.LENGTH_SHORT).show() },
                 onLinkCleaned = { original, cleaned ->
                     LiveWebPrivacyCounters.get(context).recordLinkCleaned(original, cleaned)
+                },
+                openOut = { link ->
+                    val settings = LiveWebPrivacyStore.get(context).settings.value
+                    openLinkOutsideWebView(context, link, clean = settings.cleanOutgoingLinks)
                 },
             )
         }

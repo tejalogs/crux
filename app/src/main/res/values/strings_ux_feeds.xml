@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Feeds: posts the publisher marks as adverts -->
+    <string name="feeds_hide_sponsored_title">Leave out sponsored posts</string>
+    <string name="feeds_hide_sponsored_description">Skips posts a feed itself marks as sponsored. Adverts nobody marked can still appear.</string>
+    <!-- The reader in Pages mode -->
+    <string name="reader_page_hint_title">Turning pages</string>
+    <string name="reader_page_hint_body">Tap the right side for the next page and the left side to go back. Tap the middle to show or hide the bar at the top.</string>
+</resources>

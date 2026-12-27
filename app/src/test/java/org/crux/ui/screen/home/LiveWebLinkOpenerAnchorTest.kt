@@ -5,6 +5,8 @@ import android.content.Intent
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import org.crux.ui.common.InternalDeeplinkToken
+import org.crux.ui.route.DeeplinkRoute
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -69,5 +71,27 @@ class LiveWebLinkOpenerAnchorTest {
         // A private address in the anchor is never trusted: the cookie-less lookup runs instead.
         assertEquals(listOf("https://t.co/AbC123xyz"), lookedUp)
         assertNull(lookups.pendingLink)
+    }
+
+    @Test
+    fun aSiteLinkStillOpensInCruxAndAMailAddressInTheMailApp() {
+        fun startedBy(link: String): Intent {
+            openLinkOutsideWebView(context, link, clean = true, openInReader = false, openInCrux = true)
+            return nextStartedIntent()!!
+        }
+        val site = startedBy("https://x.com/someone/status/1")
+        assertEquals(DeeplinkRoute.OpenLinkDirectly("https://x.com/someone/status/1"), DeeplinkRoute.parse(site.dataString!!))
+        assertTrue(InternalDeeplinkToken.isAllowedForIntent(site.dataString!!, site))
+        assertEquals("mailto:someone@example.com", startedBy("mailto:someone@example.com").dataString)
+    }
+
+    @Test
+    fun aWebViewThatCannotKeepAPageApartLeavesLinksToThePhone() {
+        // The JVM has no WebView at all, so Crux's own browser is not offered here either.
+        openLinkOutsideWebView(context, "https://example.com/shop?utm_source=x", clean = true, openInReader = false, openInCrux = true)
+        val intent = nextStartedIntent()!!
+        assertEquals("https://example.com/shop", intent.dataString)
+        assertNull(intent.`package`)
+        assertNull("one tap opens one thing", nextStartedIntent())
     }
 }

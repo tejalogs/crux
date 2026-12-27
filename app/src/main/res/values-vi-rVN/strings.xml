@@ -343,8 +343,6 @@
     <string name="article_content_gate_subscription_description_with_fee">Bài viết này chỉ dành cho người ủng hộ từ ¥%1$d. Mở trong trình duyệt để ủng hộ người sáng tạo và đọc toàn bộ nội dung.</string>
     <string name="deeplink_account_selection_save_default">Luôn mở theo cách này</string>
     <string name="settings_link_open_defaults_title">Mở liên kết</string>
-    <string name="settings_link_open_defaults_description">Chọn mặc định cho liên kết được hỗ trợ theo máy chủ</string>
-    <string name="settings_link_open_default_ask_every_time">Luôn hỏi</string>
     <string name="creator_supported_title">Đang hỗ trợ</string>
     <string name="recommended_creators_title">Nhà sáng tạo được đề xuất</string>
     <string name="gallery_bookmarks">Dấu trang</string>

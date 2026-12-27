@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="web_tweak_group_ads">Ads</string>
+    <string name="web_tweak_group_short_video">Reels and video</string>
+    <string name="web_tweak_group_suggestions">Suggestions</string>
+    <string name="web_tweak_group_prompts">Prompts and AI</string>
+    <string name="web_tweak_instagram_reels_description">Hides the Reels tab and the Reels page. A Reel someone sends you still opens, and swiping doesn\'t lead to the next one. Reels by people you follow stay in the feed, unless \"Hide video and Reel posts in feed\" is on too.</string>
+    <string name="web_tweak_instagram_open_on_following">Open on Following</string>
+    <string name="web_tweak_instagram_open_on_following_description">Instagram starts on posts from accounts you follow, newest first. Some accounts still get the usual feed. Stories are on Instagram\'s own Home page: tap its Home button.</string>
+    <string name="web_tweak_x_open_on_following">Open on Following</string>
+    <string name="web_tweak_x_open_on_following_description">X starts on posts from accounts you follow, newest first. If it still opens on For you, tap Following once. X remembers this choice. To go back, turn this and \"Hide the \"For you\" tab\" off, then tap For you.</string>
+    <string name="web_tweak_x_paid_partnerships">Hide paid partnerships</string>
+    <string name="web_tweak_x_paid_partnerships_description">Hides posts X labels as a paid partnership: adverts an account posts itself.</string>
+    <string name="web_tweak_x_video_viewer">Stop the endless video viewer</string>
+    <string name="web_tweak_x_video_viewer_description">A video you tap still opens and plays. Swiping doesn\'t lead to the next one. This also turns off Auto-advance in X\'s video viewer. X remembers that, so to go back, turn it on again there too.</string>
+    <string name="web_tweak_linkedin_suggested_description">These are found by LinkedIn\'s English labels. If you use LinkedIn in another language, most of them still show.</string>
+</resources>

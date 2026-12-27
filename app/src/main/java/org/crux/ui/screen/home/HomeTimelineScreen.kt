@@ -145,6 +145,7 @@ import org.crux.ui.route.Route
 import org.crux.ui.route.Router
 import org.crux.ui.theme.isLightTheme
 import org.crux.ui.component.Text as CruxText
+import org.crux.ui.screen.crux.WhatChangedOnHome
 
 @OptIn(
     ExperimentalMaterial3Api::class,
@@ -257,6 +258,9 @@ internal fun HomeTimelineScreen(
                 }
             }
         }
+        state.tabState.onSuccess { tabs ->
+            if (tabs.any()) WhatChangedOnHome(onSite = false, onOpenRoute = onNavigate)
+        }
     } else {
         val topAppBarScrollBehavior =
             if (LocalGlobalAppearance.current.bottomBarBehavior == BottomBarBehavior.AlwaysShow) {
@@ -272,7 +276,7 @@ internal fun HomeTimelineScreen(
             Box(
                 modifier =
                     Modifier
-                        .size(44.dp)
+                        .size(DOCK_TOUCH_SIZE)
                         .clip(CircleShape)
                         .combinedClickable(
                             onClick = {
@@ -377,6 +381,11 @@ internal fun HomeTimelineScreen(
                     },
                     scrollBehavior = topAppBarScrollBehavior,
                     actions = {
+                        val site = tabs?.getOrNull(pagerState?.currentPage ?: 0)?.liveWebSite()
+                        val openSheet = bottomBarAccessory?.openSiteSheet
+                        if (site != null && openSheet != null) {
+                            SiteShieldButton(site = site, onClick = openSheet, adCount = { bottomBarAccessory.siteAdCount })
+                        }
                         FilledTonalIconButton(
                             onClick = {
                                 toTabSettings.invoke()
@@ -413,6 +422,23 @@ internal fun HomeTimelineScreen(
                         }
 
                         val currentIsLiveWeb = tabState.getOrNull(pagerState.currentPage)?.liveWebSite() != null
+                        if (tabState.any()) {
+                            // A Home of sites alone has no quieter tab to wait for.
+                            val hasQuietTab = tabState.any { it.liveWebSite() == null }
+                            WhatChangedOnHome(onSite = currentIsLiveWeb && hasQuietTab, onOpenRoute = onNavigate)
+                        }
+                        val siteExits =
+                            remember(pagerState, tabState, onNavigate, toTabSettings) {
+                                SiteExits(
+                                    leave = {
+                                        val quietTab = tabState.indexOfFirst { it.liveWebSite() == null }
+                                        if (quietTab >= 0) scope.launch { pagerState.switchToTab(tabState, quietTab) }
+                                        quietTab >= 0
+                                    },
+                                    openRoute = onNavigate,
+                                    editTabs = toTabSettings,
+                                )
+                            }
                         // The dock steps aside on a live tab's immersive page (Reels, Stories, messages).
                         val dockOnImmersivePage =
                             useBottomTabs && currentIsLiveWeb && bottomBarAccessory?.onImmersiveWebPage == true
@@ -434,6 +460,7 @@ internal fun HomeTimelineScreen(
                         // Not while typing: the handle would sit on the message field above the keyboard.
                         val imeShown = WindowInsets.ime.getBottom(LocalDensity.current) > 0
                         val showDockHandle = (dockHiddenForImmersive || dockHiddenByScroll) && !imeShown
+                        val handleRoom = rememberDockHandleRoom()
                         val immersiveBaseBottom =
                             immersiveBaseBottomPadding(
                                 scaffoldBottom = contentPadding.calculateBottomPadding(),
@@ -474,7 +501,7 @@ internal fun HomeTimelineScreen(
                                                     navigationBarBottom = navigationBarBottom,
                                                     kind = immersiveKind,
                                                     dockPeeked = bottomBarAccessory?.immersiveDockPeeked == true,
-                                                    handleReserve = if (imeShown) 0.dp else IMMERSIVE_HANDLE_TOUCH_HEIGHT,
+                                                    handleReserve = if (imeShown) 0.dp else handleRoom.reserve,
                                                 ),
                                         )
                                     } else if (useBottomTabs) {
@@ -493,7 +520,15 @@ internal fun HomeTimelineScreen(
                                     site = liveWebSite,
                                     isCurrentlyVisible = pagerState.currentPage == index,
                                     contentPadding = liveTabPadding,
+                                    exits = siteExits,
                                     dockOverlap = if (pagerState.currentPage == index) liveDockOverlapNow else 0.dp,
+                                    // The scaffold's own inset follows the dock on a Reel too, where the overlap is 0.
+                                    dockRoom =
+                                        if (useBottomTabs && pagerState.currentPage == index && !imeShown) {
+                                            contentPadding.calculateBottomPadding()
+                                        } else {
+                                            0.dp
+                                        },
                                 )
                             } else if (item != null) {
                                 val rssTarget = org.crux.ui.screen.rss.nativeRssTabTargetForId(item.id)
@@ -510,6 +545,8 @@ internal fun HomeTimelineScreen(
                         }
 
                         if (useBottomTabs && bottomBarAccessory != null && tabState.any()) {
+                            // The bar that draws the dock lies outside this screen and does not know its pages.
+                            val unreadFor = rememberDockUnreadFor()
                             val dockTabs: @Composable (() -> Unit) -> Unit = { onReselect ->
                                 ExpressiveHomeDockTabs(
                                     tabs = tabState,
@@ -527,6 +564,9 @@ internal fun HomeTimelineScreen(
                                     smartReplyAction = bottomBarAccessory.smartReply,
                                     bookmarkAction = bottomBarAccessory.bookmarkPost,
                                     onOpenBookmarks = toReadingList,
+                                    onOpenSiteSheet = bottomBarAccessory.openSiteSheet,
+                                    siteAdCount = { bottomBarAccessory.siteAdCount },
+                                    unreadFor = unreadFor,
                                     onCollapseDock =
                                         if (currentIsLiveWeb) {
                                             { bottomBarAccessory.webDockExpanded = false }
@@ -561,6 +601,8 @@ internal fun HomeTimelineScreen(
                                     Modifier
                                         .align(Alignment.BottomCenter)
                                         .padding(bottom = immersiveBaseBottom),
+                                // Only an immersive page leaves a strip below itself for the handle.
+                                overPage = !dockHiddenForImmersive,
                             )
                         }
                     }

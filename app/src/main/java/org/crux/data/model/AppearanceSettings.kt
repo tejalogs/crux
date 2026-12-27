@@ -10,7 +10,7 @@ import kotlinx.serialization.Serializable
 internal data class AppearanceSettings(
     val theme: Theme = Theme.SYSTEM,
     val dynamicTheme: Boolean = true,
-    val colorSeed: ULong = 0x02EBD2u,
+    val colorSeed: ULong = 0xFF4B3BFF00000000uL,
     val avatarShape: AvatarShape = AvatarShape.CIRCLE,
     @Deprecated(
         "Use postActionStyle instead",

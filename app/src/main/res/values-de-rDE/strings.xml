@@ -344,8 +344,6 @@
     <string name="article_content_gate_subscription_description_with_fee">Dieser Artikel ist nur für Unterstützer ab ¥%1$d verfügbar. Öffne ihn im Browser, um den Ersteller zu unterstützen und den vollständigen Inhalt zu lesen.</string>
     <string name="deeplink_account_selection_save_default">Immer so öffnen</string>
     <string name="settings_link_open_defaults_title">Linköffnung</string>
-    <string name="settings_link_open_defaults_description">Standardwerte für unterstützte Links nach Host auswählen</string>
-    <string name="settings_link_open_default_ask_every_time">Jedes Mal fragen</string>
     <string name="creator_supported_title">Unterstützt</string>
     <string name="recommended_creators_title">Empfohlene Ersteller</string>
     <string name="clear_search">Suche löschen</string>

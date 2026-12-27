@@ -27,7 +27,7 @@
     <string name="settings_storage_title">Storage</string>
     <string name="settings_storage_subtitle">Manage cached files, logs, and backups</string>
     <string name="settings_about_title">About</string>
-    <string name="settings_about_subtitle">Learn more about Crux</string>
+    <string name="settings_about_subtitle">Version, updates, license and credits</string>
     <string name="settings_local_filter_title">Local Filters</string>
     <string name="settings_local_filter_description">Hide posts that contain chosen keywords in Local History</string>
     <string name="settings_local_history_title">Local History</string>
@@ -36,7 +36,7 @@
     <string name="settings_app_logging_clear">Clear logs</string>
     <string name="settings_app_logging_enable_network_logging">Log network requests</string>
     <string name="settings_ai_config_title">AI</string>
-    <string name="settings_ai_config_description">Set up AI providers and summarization</string>
+    <string name="settings_ai_config_description">The model on this phone, and summaries</string>
     <string name="settings_ai_config_server">Server URL</string>
     <string name="settings_ai_config_server_hint">Enter a base URL</string>
     <string name="settings_ai_config_server_url_requirement">The URL must end with a trailing slash and support a compatible v1/chat/completions API.</string>
@@ -62,7 +62,7 @@
     <string name="settings_ai_config_extra_body">Extra Body</string>
     <string name="settings_ai_config_enable_tldr">Enable AI summaries</string>
     <string name="settings_ai_config_tldr_description">Summarize long posts with AI. Available for posts longer than 500 characters.</string>
-    <string name="settings_ai_config_tldr_prompt">Summary Prompt</string>
+    <string name="settings_ai_config_tldr_prompt">Instructions for summaries</string>
     <string name="settings_language_title">Language</string>
     <string name="settings_language_description">Change Crux\'s app language</string>
 
@@ -389,8 +389,6 @@
     <string name="gallery_detail_expand_content_description">Expand</string>
     <string name="deeplink_account_selection_save_default">Always open this way</string>
     <string name="settings_link_open_defaults_title">Link opening</string>
-    <string name="settings_link_open_defaults_description">Choose defaults for supported links by host</string>
-    <string name="settings_link_open_default_ask_every_time">Ask every time</string>
     <string name="creator_supported_title">Supporting</string>
     <string name="recommended_creators_title">Recommended creators</string>
     <string name="clear_search">Clear search</string>
@@ -479,16 +477,8 @@
     <!-- Web Screen Toasts & Labels -->
     <string name="linkedin_reading_list_removed">Removed from Reading List</string>
     <string name="linkedin_reading_list_saved">Saved to Reading List</string>
-    <string name="linkedin_session_cleared">LinkedIn session cleared</string>
-    <string name="linkedin_logout_title">Log out of LinkedIn?</string>
-    <string name="linkedin_logout_description">This will clear all cookies, local cache, and saved session tokens for LinkedIn.</string>
-    <string name="linkedin_logout_confirm">Log Out</string>
     <string name="action_cancel">Cancel</string>
-    <string name="web_privacy_dialog_title">Feed connection</string>
-    <string name="web_privacy_dialog_description">Crux loads your feed inside this view and reads your home timeline to show posts in your unified feed. Your password is never stored by Crux.</string>
     <string name="web_open_in_browser">Open in browser</string>
-    <string name="web_clear_session">Clear session</string>
-    <string name="web_privacy_info">Privacy info</string>
     <string name="web_overflow_menu">More options</string>
 
     <!-- Settings Sections -->
@@ -510,8 +500,7 @@
     <string name="omni_scribe_next_slide">Next slide</string>
 
     <!-- Storage & OmniScribe Toasts -->
-    <string name="storage_purge_success">Purged %1$d timeline entries &amp; %2$d statuses in %3$dms</string>
-    <string name="storage_purge_failed">Cache prune failed: %1$s</string>
+    <string name="storage_purge_failed">The old posts could not be removed: %1$s</string>
     <string name="omni_scribe_slides_saved">Saved %1$d high-res slides to Pictures/Crux Carousels</string>
 
     <!-- Daily Brief / Catch up strings -->

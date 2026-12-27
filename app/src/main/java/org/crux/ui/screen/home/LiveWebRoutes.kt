@@ -2,6 +2,8 @@ package org.crux.ui.screen.home
 
 import org.crux.ui.route.DeeplinkRoute
 import org.crux.ui.route.Route
+import org.crux.ui.screen.browser.hostOf
+import org.crux.ui.screen.browser.isTooLongToOpen
 import java.net.URI
 
 private val INSTAGRAM_LINK_HOSTS = setOf("instagram.com", "www.instagram.com", "m.instagram.com")
@@ -80,6 +82,7 @@ internal fun resolveLinkTarget(
     val link = raw.trim()
     if (link.isEmpty()) return LinkTarget.Invalid
     if (DeeplinkRoute.isDeeplink(link)) return LinkTarget.InternalDeepLink(link)
+    if (isTooLongToOpen(link)) return LinkTarget.Invalid
     val uri =
         runCatching { URI(link) }.getOrNull()
             ?: return if (LENIENT_WEB_LINK.matches(link)) LinkTarget.SystemBrowser(link) else LinkTarget.Invalid
@@ -88,13 +91,10 @@ internal fun resolveLinkTarget(
     if (scheme !in WEB_SCHEMES) {
         return if (scheme in SAFE_EXTERNAL_SCHEMES) LinkTarget.SystemBrowser(link) else LinkTarget.Invalid
     }
-    if (uri.host.isNullOrEmpty()) return LinkTarget.Invalid
+    // Not uri.host: java.net.URI knows none for my_blog.example.com or münchen.example.
+    if (hostOf(link) == null) return LinkTarget.Invalid
     val target = if (clean) cleanOutgoingLink(link) else link
-    val targetUri = runCatching { URI(target) }.getOrNull()
-    val targetScheme = targetUri?.scheme?.lowercase()
-    if (targetScheme !in WEB_SCHEMES || targetUri?.host.isNullOrEmpty()) {
-        return LinkTarget.Invalid
-    }
+    if (hostOf(target) == null) return LinkTarget.Invalid
     liveWebLinkRoute(target)?.let { return LinkTarget.LiveWebScreen(it) }
     return LinkTarget.SystemBrowser(target)
 }

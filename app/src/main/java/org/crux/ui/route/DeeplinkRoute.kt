@@ -8,6 +8,7 @@ import kotlinx.serialization.encodeToHexString
 import kotlinx.serialization.protobuf.ProtoBuf
 import org.crux.model.AccountType
 import org.crux.model.MicroBlogKey
+import org.crux.ui.screen.browser.secureAddress
 
 public const val APPSCHEMA: String = "crux"
 
@@ -192,6 +193,15 @@ public sealed class DeeplinkRoute {
         val url: String,
     ) : DeeplinkRoute()
 
+    /**
+     * A web page in Crux's own browser. Only Crux itself may ask for it: neither another app nor a
+     * link inside a post can (see InternalDeeplinkToken and [isSafeFromContent]).
+     */
+    @Serializable
+    public data class Browser(
+        val url: String,
+    ) : DeeplinkRoute()
+
     @Serializable
     public data class EditUserList(
         val accountKey: MicroBlogKey,
@@ -262,6 +272,7 @@ public sealed class DeeplinkRoute {
             // in-app links as trusted. A wrapped in-app link would skip [isSafeFromContent], so the
             // wrapper may only point outside the app.
             if (route is OpenLinkDirectly && isInternalLink(route.url)) return null
+            if (route is Browser && secureAddress(route.url) == null) return null
             return route
         }
 

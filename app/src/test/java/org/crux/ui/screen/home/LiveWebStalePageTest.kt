@@ -30,10 +30,34 @@ class LiveWebStalePageTest {
             "https://www.reddit.com/r/android/submit",
             "https://x.com/i/flow/login",
             "https://www.instagram.com/accounts/login/",
+            "https://www.instagram.com/accounts/scraping_warning/",
+            "https://www.instagram.com/consent/?flow=ad_free_subscription",
+            "https://www.instagram.com/accounts/password/change/",
+            "https://www.instagram.com/accounts/edit/",
+            "https://www.instagram.com/create/details/",
+            "https://accountscenter.instagram.com/password_and_security/",
+            "https://www.facebook.com/privacy/consent/",
+            "https://auth.meta.com/",
+            "https://www.linkedin.com/checkpoint/challenge/abc",
+            "https://www.linkedin.com/mypreferences/d/account",
+            "https://x.com/account/access",
+            "https://x.com/intent/post?text=a",
+            "https://chat.reddit.com/",
+            "https://mastodon.social/publish",
+            "https://example.org/",
             "about:blank",
             null,
         ).forEach { assertFalse(it.toString(), mayReloadUnasked(it)) }
-        assertTrue(mayReloadUnasked("https://www.reddit.com/r/android/"))
+        listOf(
+            "https://www.reddit.com/r/android/",
+            "https://old.reddit.com/r/android/",
+            "https://www.instagram.com/some.potter_1/?q=a b|c",
+            "https://www.instagram.com/?variant=following",
+            "https://x.com/home",
+            "https://twitter.com/home",
+            "https://www.linkedin.com/feed/",
+            "https://mastodon.social/",
+        ).forEach { assertTrue(it, mayReloadUnasked(it)) }
     }
 
     @Test

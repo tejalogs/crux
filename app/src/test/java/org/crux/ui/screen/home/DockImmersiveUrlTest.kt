@@ -32,6 +32,8 @@ class DockImmersiveUrlTest {
         assertEquals(DockImmersiveKind.Messages, dockImmersiveKind("https://chat.reddit.com/room/123"))
         assertEquals(DockImmersiveKind.Media, dockImmersiveKind("https://x.com/nasa/status/12345/photo/1"))
         assertEquals(DockImmersiveKind.Media, dockImmersiveKind("https://x.com/i/web/status/12345/video/1"))
+        assertEquals(DockImmersiveKind.Media, dockImmersiveKind("https://x.com/nasa/status/12345/mediaviewer"))
+        assertEquals(DockImmersiveKind.Media, dockImmersiveKind("https://x.com/i/mediaviewer/nasa/12345"))
     }
 
     @Test
@@ -98,7 +100,7 @@ class DockImmersiveUrlTest {
                 navigationBarBottom = 24.dp,
                 kind = DockImmersiveKind.Media,
                 dockPeeked = false,
-                handleReserve = IMMERSIVE_HANDLE_TOUCH_HEIGHT,
+                handleReserve = 20.dp,
             ),
         )
         assertEquals(
@@ -108,7 +110,7 @@ class DockImmersiveUrlTest {
                 navigationBarBottom = 24.dp,
                 kind = DockImmersiveKind.Messages,
                 dockPeeked = false,
-                handleReserve = IMMERSIVE_HANDLE_TOUCH_HEIGHT,
+                handleReserve = 20.dp,
             ),
         )
         // The keyboard hides the handle, so nothing is reserved while typing.

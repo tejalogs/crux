@@ -344,8 +344,6 @@
     <string name="article_content_gate_subscription_description_with_fee">Тази статия е достъпна само за поддръжници от ¥%1$d. Отворете я в браузъра, за да подкрепите автора и да прочетете цялото съдържание.</string>
     <string name="deeplink_account_selection_save_default">Винаги отваряй така</string>
     <string name="settings_link_open_defaults_title">Отваряне на връзки</string>
-    <string name="settings_link_open_defaults_description">Изберете подразбирания за поддържани връзки по хост</string>
-    <string name="settings_link_open_default_ask_every_time">Питай всеки път</string>
     <string name="creator_supported_title">Подкрепям</string>
     <string name="recommended_creators_title">Препоръчани автори</string>
     <string name="gallery_bookmarks">Отметки</string>

@@ -7,18 +7,18 @@ import org.junit.Test
 
 class OpensAsTopLevelTest {
     private val topLevel: Set<Route> =
-        setOf(Route.Settings.Main, Route.Settings.Accounts, Route.Settings.PrivacyTweaks, Route.ReadingList)
+        setOf(Route.Settings.Main, Route.Settings.Accounts, Route.Settings.PrivacyTweaks(), Route.ReadingList)
 
     @Test
     fun fromSettingsASettingsPageOpensOnTopSoBackReturnsToSettings() {
         assertFalse(opensAsTopLevel(Route.Settings.Accounts, Route.Settings.Main, topLevel))
-        assertFalse(opensAsTopLevel(Route.Settings.PrivacyTweaks, Route.Settings.Privacy, topLevel))
+        assertFalse(opensAsTopLevel(Route.Settings.PrivacyTweaks(), Route.Settings.Privacy, topLevel))
     }
 
     @Test
     fun fromOutsideSettingsSidePanelPagesStayTopLevel() {
         assertTrue(opensAsTopLevel(Route.Settings.Accounts, Route.ReadingList, topLevel))
-        assertTrue(opensAsTopLevel(Route.Settings.PrivacyTweaks, null, topLevel))
+        assertTrue(opensAsTopLevel(Route.Settings.PrivacyTweaks(), null, topLevel))
     }
 
     @Test

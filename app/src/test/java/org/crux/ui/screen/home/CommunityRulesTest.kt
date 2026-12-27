@@ -111,7 +111,7 @@ class CommunityRulesTest {
     @Test
     fun upwardMayClimbToASelector() {
         val rule =
-            parse(LiveWebSite.Reddit, "reddit.com##a[href\$=\"/cookie-notice\"]:upward(section > div[style^=\"opacity\"])")
+            parse(LiveWebSite.Reddit, "reddit.com##a[href\$=\"/app-notice\"]:upward(section > div[style^=\"opacity\"])")
                 .procedural
                 .single()
         assertEquals(ProceduralOp.UpTo("section > div[style^=\"opacity\"]"), rule.ops.single())

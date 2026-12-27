@@ -10,6 +10,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.Message
 import android.provider.Browser
+import android.util.Log
 import android.webkit.WebView
 import android.widget.Toast
 import androidx.core.net.toUri
@@ -18,10 +19,13 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import org.crux.R
 import org.crux.data.network.PublicUrlValidator
-import org.crux.ui.common.InternalDeeplinkToken
-import org.crux.ui.route.DeeplinkRoute
 import org.crux.ui.route.Route
-import org.crux.ui.route.toUri
+import org.crux.ui.screen.browser.LinkChoices
+import org.crux.ui.screen.browser.PhoneSites
+import org.crux.ui.screen.browser.hostOf
+import org.crux.ui.screen.browser.isTooLongToOpen
+import org.crux.ui.screen.browser.linkWays
+import org.crux.ui.screen.browser.openFirstWay
 import java.net.URI
 
 private val NON_READER_DOMAINS =
@@ -265,7 +269,9 @@ internal fun isReaderEligibleUrl(url: String): Boolean {
  * real target, cleaned, with a short notice naming both sites. A link to another social site goes to
  * Crux's own screen for it, through the app's crux:// link so the home navigation shows it. When
  * [openInReader] is true, eligible HTTP(S) article links open in Crux's distraction-free reader;
- * otherwise links go to the phone's default browser with tracking removed when [clean] is set.
+ * with [openInCrux] other links open in the app that claims them or in Crux's own browser; without
+ * it they go to the phone's default browser. [linkWays] holds that order in one place. Tracking is
+ * removed when [clean] is set. [tapped] is false for a page that moves on by itself.
  * With [clean] set, a shortener link ([isShortLinkUrl]) is expanded before it opens: from
  * [anchorExpansion] when the page already printed the full address for it (X's t.co links, see
  * [expandedShortLinkFromAnchor]), so nothing is fetched; otherwise off the main thread with a
@@ -281,11 +287,13 @@ internal fun openLinkOutsideWebView(
     anchorExpansion: String? = null,
     shortLinkLookups: PendingShortLinks = appShortLinkLookups,
     checkForwarding: Boolean = false,
+    openInCrux: Boolean = LiveWebPrivacyStore.get(context).settings.value.openLinksInCrux,
+    tapped: Boolean = true,
 ) {
     when (val plan = planOutboundOpen(url, clean, anchorExpansion, checkForwarding)) {
         is OutboundOpen.Now -> {
             shortLinkLookups.cancel()
-            openLinkNow(context, plan.url, clean, openInReader, countedFrom = plan.countedFrom)
+            openLinkNow(context, plan.url, linkChoices(clean, openInReader, openInCrux), tapped, countedFrom = plan.countedFrom)
         }
 
         is OutboundOpen.AfterLookup -> {
@@ -306,11 +314,24 @@ internal fun openLinkOutsideWebView(
                 lookupOverride = forwardLookup,
             ) { target ->
                 notice?.let { showForwardNotice(appContext, it) }
-                openLinkNow(appContext, target, clean = true, openInReader = openInReader, countedFrom = plan.countedFrom)
+                openLinkNow(appContext, target, linkChoices(clean = true, openInReader, openInCrux), tapped, countedFrom = plan.countedFrom)
             }
         }
     }
 }
+
+/** Crux's browser keeps nothing because it has a store of its own; a WebView without profiles cannot give it one. */
+private fun linkChoices(
+    clean: Boolean,
+    openInReader: Boolean,
+    openInCrux: Boolean,
+): LinkChoices =
+    LinkChoices(
+        clean = clean,
+        inReader = openInReader,
+        inCrux = openInCrux && multiProfileSupported,
+        phoneSites = PhoneSites.hosts,
+    )
 
 /** What a tapped outbound link needs before it can open. */
 internal sealed interface OutboundOpen {
@@ -423,19 +444,32 @@ private val ANCHOR_TRUSTED_PAGE_DOMAINS = setOf("x.com", "twitter.com")
 internal fun WebView.openTappedLinkOutsideWebView(
     url: String,
     clean: Boolean,
-    openInReader: Boolean,
     hasGesture: Boolean,
 ) {
     val pageContext = context
+    // Read with the tap, so a changed choice counts at once and no open page has to load again for it.
+    val settings = LiveWebPrivacyStore.get(pageContext).settings.value
+
+    fun openNow(anchorText: String?) =
+        openLinkOutsideWebView(
+            pageContext,
+            url,
+            clean,
+            openInReader = settings.openLinksInReader,
+            anchorExpansion = anchorText,
+            checkForwarding = hasGesture,
+            openInCrux = settings.openLinksInCrux,
+            tapped = hasGesture,
+        )
     if (!clean || !isShortLinkUrl(url) || !anchorExpansionTrustedOn(this.url)) {
-        openLinkOutsideWebView(pageContext, url, clean, openInReader, checkForwarding = hasGesture)
+        openNow(null)
         return
     }
     var opened = false
     fun open(anchorText: String?) {
         if (opened) return
         opened = true
-        openLinkOutsideWebView(pageContext, url, clean, openInReader, anchorExpansion = anchorText, checkForwarding = hasGesture)
+        openNow(anchorText)
     }
     val mainLooper = Looper.getMainLooper()
     val replies =
@@ -517,53 +551,25 @@ internal fun isForegroundImportance(importance: Int): Boolean =
     importance <= ActivityManager.RunningAppProcessInfo.IMPORTANCE_VISIBLE
 
 /**
- * Opens [url] now. [countedFrom] is the link the user actually tapped, so an expanded shortener
- * counts as one removed tracking redirect in the privacy counters.
+ * Opens [url] now, in the first of its [linkWays] that works. [countedFrom] is the link the user
+ * actually tapped, so an expanded shortener counts as one removed tracking redirect in the privacy
+ * counters.
  */
 private fun openLinkNow(
     context: Context,
     url: String,
-    clean: Boolean,
-    openInReader: Boolean,
+    choices: LinkChoices,
+    tapped: Boolean,
     countedFrom: String = url,
 ) {
-    val intent =
-        when (val target = resolveLinkTarget(url, clean)) {
-            is LinkTarget.LiveWebScreen -> {
-                val link = target.route.initialLink() ?: url
-                InternalDeeplinkToken.stamp(
-                    Intent(Intent.ACTION_VIEW, DeeplinkRoute.OpenLinkDirectly(link).toUri().toUri())
-                        .setPackage(context.packageName),
-                )
-            }
-
-            is LinkTarget.SystemBrowser -> {
-                if (openInReader && isReaderEligibleUrl(target.url)) {
-                    InternalDeeplinkToken.stamp(
-                        Intent(
-                            Intent.ACTION_VIEW,
-                            DeeplinkRoute.Rss.Detail(url = target.url).toUri().toUri(),
-                        ).setPackage(context.packageName),
-                    )
-                } else {
-                    Intent(Intent.ACTION_VIEW, target.url.toUri())
-                        .putExtra(Browser.EXTRA_APPLICATION_ID, context.packageName)
-                }
-            }
-
-            is LinkTarget.InternalDeepLink, LinkTarget.Invalid -> {
-                return
-            }
-        }
-    intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-    try {
-        context.startActivity(intent)
-        if (clean) LiveWebPrivacyCounters.get(context).recordLinkCleaned(countedFrom.trim(), cleanOutgoingLink(url.trim()))
-    } catch (_: ActivityNotFoundException) {
+    val ways = linkWays(url, choices, tapped)
+    // What no page or app could mean is dropped without a word; a real link that is far too long is not.
+    if (ways.isEmpty() && !isTooLongToOpen(url)) return
+    if (!openFirstWay(context, ways)) {
         Toast.makeText(context, R.string.unable_to_open_link, Toast.LENGTH_SHORT).show()
-    } catch (_: SecurityException) {
-        Toast.makeText(context, R.string.unable_to_open_link, Toast.LENGTH_SHORT).show()
+        return
     }
+    if (choices.clean) LiveWebPrivacyCounters.get(context).recordLinkCleaned(countedFrom.trim(), cleanOutgoingLink(url.trim()))
 }
 
 internal fun Route.initialLink(): String? =
@@ -574,7 +580,6 @@ internal fun Route.initialLink(): String? =
         else -> null
     }
 
-/** The explicit "open in browser" buttons: the page's own URL goes to the default browser, never back into Crux. */
 private const val SYSTEM_PICKER_PACKAGE = "android"
 
 /**
@@ -604,16 +609,18 @@ private fun withoutCruxAsHandler(
         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 }
 
+/**
+ * The explicit "open in browser" buttons: the page's own URL goes to the default browser, never back
+ * into Crux. False when nothing could open it, which the person has been told.
+ */
 internal fun openInSystemBrowser(
     context: Context,
     url: String,
-) {
+): Boolean {
     val link = cleanOutgoingLink(url.trim())
-    val parsed = runCatching { URI(link) }.getOrNull()
-    val scheme = parsed?.scheme?.lowercase()
-    if ((scheme != "https" && scheme != "http") || parsed.host.isNullOrBlank()) {
+    if (hostOf(link) == null) {
         Toast.makeText(context, R.string.unable_to_open_link, Toast.LENGTH_SHORT).show()
-        return
+        return false
     }
     try {
         val view =
@@ -622,9 +629,15 @@ internal fun openInSystemBrowser(
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         context.startActivity(withoutCruxAsHandler(context, view))
         LiveWebPrivacyCounters.get(context).recordLinkCleaned(url.trim(), link)
+        return true
     } catch (_: ActivityNotFoundException) {
         Toast.makeText(context, R.string.unable_to_open_link, Toast.LENGTH_SHORT).show()
-    } catch (_: SecurityException) {
+    } catch (
+        @Suppress("TooGenericExceptionCaught") e: RuntimeException,
+    ) {
+        // An app that keeps itself private, or an address too long for Android to pass on.
+        Log.w("LiveWebLinkOpener", "a link could not be handed on", e)
         Toast.makeText(context, R.string.unable_to_open_link, Toast.LENGTH_SHORT).show()
     }
+    return false
 }

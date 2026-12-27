@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Shown for a moment when the app turned back from Instagram's own page of nothing but Reels. -->
+    <string name="ux_instagram_reels_off">Reels are off.</string>
+    <string name="ux_instagram_reels_show_for_now">Show for 10 minutes</string>
+
+    <!-- After Instagram showed a notice about the person's account, or asked for proof that it is them. -->
+    <string name="ux_instagram_care_title">Crux has stepped back from Instagram</string>
+    <string name="ux_instagram_care_warning">Instagram is showing a notice about your account. Please read it and answer it there yourself. After that, Crux hides nothing on Instagram\'s pages until %1$s, so ads, Reels and suggested posts show again. We cannot tell whether Crux had anything to do with the notice.</string>
+    <string name="ux_instagram_care_data_filters">The two switches that take ads out of Instagram\'s data are off now. They stay off until you turn them on again.</string>
+    <string name="ux_instagram_care_check">Instagram wants to make sure that it is you. Please answer on its page yourself. After that, Crux hides nothing on Instagram\'s pages until %1$s, so ads, Reels and suggested posts show again.</string>
+    <string name="ux_instagram_care_ok">OK</string>
+
+    <!-- The end of the feed on the ranked Home, where nobody can say that the person has seen every post. -->
+    <string name="ux_instagram_only_suggested_left">Only suggested posts are left here.</string>
+</resources>

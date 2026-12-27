@@ -62,6 +62,7 @@ class LiveWebSiteReportsTest {
                     siteFixesOn = true,
                     siteFixesVersion = "2026-12-16.1",
                     leaksThisSession = 4,
+                    spot = AdSpot.Post,
                 ),
             )
         assertTrue(url.startsWith("https://github.com/tejalogs/crux/issues/new?title="))
@@ -72,6 +73,13 @@ class LiveWebSiteReportsTest {
         assertTrue(decoded.contains("Get site fixes: on, 2026-12-16.1"))
         assertTrue(decoded.contains("this session: 4"))
         assertTrue(url.length < 2_000)
+    }
+
+    @Test
+    fun theWatcherSeesTheAdsOfBothOfXsClients() {
+        val cases = LiveWebXPages.run("leaks.js")
+        assertEquals(6, cases.size)
+        cases.forEach { (name, problem) -> assertNull("$name: $problem", problem) }
     }
 
     @Test

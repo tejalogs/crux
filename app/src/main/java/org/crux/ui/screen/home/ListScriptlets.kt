@@ -143,6 +143,8 @@ internal class ScriptletCatalog(
         // nearest the browser, so it edits a response before the calls after it see the result.
         val needed = LinkedHashSet<String>()
         known.forEach { (scriptlet, _) -> needed.addAll(scriptlet.needs) }
+        val adQueries = known.mapNotNull { (_, args) -> args.firstOrNull() }.filter { it in AD_ROW_QUERIES }.distinct()
+        val counting = functions[JSON_PATH]?.source?.takeIf { adQueries.isNotEmpty() }?.let(::withAdCount)
         // Runs once per page: the fallback for old WebViews runs this again after every load. As in
         // the engine, the mark is a per-install random name, and a document-start run leaves none.
         val ranKey = JsonPrimitive(PageMarkers.prop("scriptlets")).toString()
@@ -151,7 +153,11 @@ internal class ScriptletCatalog(
                 .append("const ranKey=Symbol.for(").append(ranKey).append(");if(self[ranKey])return;")
                 .append("if(document.readyState!=='loading'){try{Object.defineProperty(self,ranKey,{value:true});}catch(e){}}\n")
                 .append("const scriptletGlobals={};\n")
-        needed.forEach { name -> functions[name]?.let { code.append(it.source).append('\n') } }
+        if (counting != null) code.append(adCounter(adQueries)).append('\n')
+        needed.forEach { name ->
+            val source = functions[name]?.source ?: return@forEach
+            code.append(if (name == JSON_PATH && counting != null) counting else source).append('\n')
+        }
         known.forEach { (scriptlet, args) ->
             val fn = functions[scriptlet.needs.last()]?.fn ?: return@forEach
             val argList = JsonArray(args.map(::JsonPrimitive)).toString()
@@ -206,6 +212,59 @@ internal class ScriptletCatalog(
         private fun JsonObject.string(key: String): String = getValue(key).jsonPrimitive.content
     }
 }
+
+/** The function every json-edit scriptlet finds and removes things with. */
+private const val JSON_PATH = "jsonpath.fn"
+
+/** Stands where this page's count message starts until [withAdsRemovedBridge] fills it in; till then nothing is sent. */
+private const val ADS_REMOVED_MESSAGE = "adMessage=null;"
+
+/**
+ * The built-in data rules that take one ad out at every place they find. Threads left empty by them are
+ * no ads, and Instagram's story and Reels rule drops whole lists, so neither is counted.
+ */
+private val AD_ROW_QUERIES: Set<String> by lazy {
+    X_AD_ROW_QUERIES + INSTAGRAM_FEED_AD_SCRIPTLETS.map { parseScriptletArgs(it)[1] }
+}
+
+/**
+ * uBlock Origin's JSONPath with two short additions, so the removals it makes anyway can be counted
+ * without looking a second time: a query remembers whether it is one of the ad rules, and every
+ * row taken out of a list by such a query is one ad. Null when either place is not there exactly once
+ * (a later uBlock Origin may write it differently): then nothing is counted and the filter is
+ * uBlock Origin's own, unchanged.
+ */
+internal fun withAdCount(jsonPathSource: String): String? =
+    listOf(
+        "jsonp.compile(query);" to "jsonp.compile(query);\n        jsonp.countsAds = adQueries.has(query);",
+        "obj.splice(key, 1);" to "obj.splice(key, 1);\n                if ( this.countsAds ) { adRemoved(); }",
+    ).fold(jsonPathSource as String?) { source, (place, withCount) ->
+        source?.takeIf { it.indexOf(place) >= 0 && it.indexOf(place) == it.lastIndexOf(place) }?.replace(place, withCount)
+    }
+
+/**
+ * Adds up what is removed and tells the app a little later, with the browser's own console and timer
+ * as they were before the page could change them: bound here, because a later `.call` is a function the
+ * page can replace, and the message carries this page's secret. Only a number leaves, and nothing here can throw
+ * into the page's own reading of its data.
+ */
+private fun adCounter(queries: List<String>): String =
+    """
+    const adQueries=new Set(${JsonArray(queries.map(::JsonPrimitive))});
+    const adRemoved=(function(){
+      const $ADS_REMOVED_MESSAGE
+      const say=console.debug.bind(console),later=self.setTimeout.bind(self);
+      let gone=0;
+      const tell=function(){const n=gone;gone=0;try{say(adMessage+n);}catch(e){}};
+      return function(){try{if(adMessage&&++gone===1)later(tell,900);}catch(e){}};
+    })();
+    """.trimIndent()
+
+/** A site's scriptlets for one page: the script is built once, and each page has a token of its own. */
+internal fun withAdsRemovedBridge(
+    script: String,
+    bridgeToken: String,
+): String = script.replace(ADS_REMOVED_MESSAGE, "adMessage=${JsonPrimitive(bridgeAdsRemovedPrefix(bridgeToken) + ":")};")
 
 /**
  * The catalog shipped with the app, read once (about 260 KB of JSON). [init] runs when the app
@@ -283,7 +342,7 @@ internal fun scriptletScript(
             else ->
                 community.scriptlets.filterNot { call ->
                     neverRuns(call) || (xDataOff && touchesNetwork(call)) ||
-                        (protection == ProtectionLevel.Standard && blocksRequests(call))
+                        ((protection == ProtectionLevel.Standard || site in REQUESTS_LEFT_ALONE) && blocksRequests(call))
                 }
         }
     val calls = (builtIn + listed).distinct()
@@ -299,6 +358,13 @@ internal fun scriptletScript(
  * (INSTAGRAM_STORY_REEL_AD_SCRIPTLETS and INSTAGRAM_FEED_AD_SCRIPTLETS); they run as built-ins.
  */
 private val HIDE_ONLY_SITES = setOf(LiveWebSite.Instagram, LiveWebSite.LinkedIn)
+
+/**
+ * Sites where no list may stop or change a request, not even on Strict. X puts a notice about ad
+ * blockers in the place of "For you" when its own usage requests to api.x.com (session/update.json,
+ * viewer_context.json) do not get through.
+ */
+private val REQUESTS_LEFT_ALONE = setOf(LiveWebSite.X)
 
 /** Scriptlets that refuse a page's own fetch or XMLHttpRequest calls; only Strict sites run them. */
 private val REQUEST_BLOCKERS = setOf("prevent-fetch", "prevent-xhr", "trusted-prevent-fetch", "trusted-prevent-xhr")

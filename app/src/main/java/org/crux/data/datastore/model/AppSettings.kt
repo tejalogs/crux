@@ -38,8 +38,9 @@ public data class AppSettings(
     val platformsReconciled: Boolean = false,
     // Crux: id of the home tab last selected, reopened on the next cold start while that tab still exists.
     val lastHomeTabId: String = "",
-    // Crux: unread dots on live-site dock tabs, from counts the sites' own open pages show.
-    val unreadDotsOnTabs: Boolean = true,
+    // Crux: unread numbers on live-site dock tabs, from counts the sites' own open pages show. Off unless
+    // the person asks for them: a number is a call to come back.
+    val unreadDotsOnTabs: Boolean = false,
 ) {
     public companion object {
         // Must be initialised before [default], which reads it through the constructor default.

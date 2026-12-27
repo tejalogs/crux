@@ -7,12 +7,10 @@ import java.io.InputStreamReader
 import java.util.Locale
 
 /**
- * Lightweight, zero-regex, domain-only ad & tracker blocker ("uBlock-lite") for Crux's Hardened
- * Browser. Backed by Peter Lowe's ~3,500-host ad/tracker list bundled in `assets/ublock_lite_hosts.txt`
- * plus [GLOBAL_TRACKER_HOSTS].
- *
- * Uses O(labels) suffix lookup (typically 2-4 HashSet probes per request, <0.001ms) and never
- * touches the 4 signed-in social WebView profiles.
+ * Blocks ads and trackers in Crux's own browser by host alone, while Brave's engine is not there:
+ * before its lists are fetched, or when something is wrong with it. Peter Lowe's list of about 3,500
+ * hosts, bundled in `assets/ublock_lite_hosts.txt`, plus [GLOBAL_TRACKER_HOSTS]. Never used in the
+ * tabs of the five sites.
  */
 internal class UBlockLiteFilter private constructor(
     private val blockedHosts: Set<String>,
@@ -23,29 +21,6 @@ internal class UBlockLiteFilter private constructor(
 
     companion object {
         internal const val ASSET_NAME = "ublock_lite_hosts.txt"
-
-        /**
-         * Minimal generic cosmetic CSS injected at document start in the Hardened Browser only,
-         * collapsing standard ad containers (`adsbygoogle`, Google Ad iframes, Taboola, Outbrain).
-         */
-        internal val COSMETIC_SCRIPT: String =
-            """
-            (function(){
-              var css='ins.adsbygoogle,[id^="google_ads_iframe"],[id^="div-gpt-ad-"],[data-ad-slot],' +
-                '.taboola-container,#taboola-below-article-thumbnails,.trc_rbox_container,.OUTBRAIN,' +
-                '[data-widget-id*="outbrain"],[aria-label="Advertisement"],[data-testid="ad-slot"]' +
-                '{display:none!important}';
-              var add=function(){
-                try{
-                  var s=document.createElement('style');
-                  s.textContent=css;
-                  (document.head||document.documentElement).appendChild(s);
-                }catch(e){}
-              };
-              if(document.head||document.documentElement)add();
-              else document.addEventListener('DOMContentLoaded',add,{once:true});
-            })();
-            """.trimIndent()
 
         @Volatile
         private var instance: UBlockLiteFilter? = null

@@ -27,6 +27,9 @@ internal object SiteFixesRefresher {
 
     @Volatile private var allowed = false
 
+    /** False until setup is done: nothing may be fetched for the rules or lists before that. */
+    val isAllowed: Boolean get() = allowed
+
     /**
      * Onboarding finished, or this person finished it before (a replayed tour clears only
      * onboardingCompleted; liveWebTabsMigrated is set only once onboarding was completed).

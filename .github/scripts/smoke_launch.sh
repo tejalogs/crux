@@ -23,7 +23,8 @@ if [[ -z "$(adb shell pidof "$PACKAGE" | tr -d '\r')" ]]; then
 fi
 
 CRASH_LOG=$(adb logcat -b crash -d || true)
-if echo "$CRASH_LOG" | grep -q "FATAL EXCEPTION"; then
+# Only a crash in Crux counts: AndroidRuntime writes "Process: <package>" right after FATAL EXCEPTION.
+if echo "$CRASH_LOG" | grep -q "Process: $PACKAGE"; then
   echo "$CRASH_LOG" >&2
   fail "fatal exception during launch"
 fi

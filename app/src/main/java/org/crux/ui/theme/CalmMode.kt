@@ -10,6 +10,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalView
+import kotlin.math.pow
 
 /*
  * Crux "calm" modes. Feeds are tuned to be compelling and colour is a big part of that pull, so
@@ -26,6 +27,12 @@ private val PaperDarkRaised = Color(0xFF25221E)
 private val PaperDarkSunken = Color(0xFF151311)
 private val InkDark = Color(0xFFE8E1D4)
 
+/** Edges on paper: the strong one marks what can be tapped, the soft one only parts things. */
+private val EdgeLight = Color(0xFF857B6B)
+private val EdgeLightSoft = Color(0xFFD3CABA)
+private val EdgeDark = Color(0xFF7F776B)
+private val EdgeDarkSoft = Color(0xFF433E37)
+
 internal fun ColorScheme.withPaperTint(dark: Boolean): ColorScheme =
     if (dark) {
         copy(
@@ -40,6 +47,8 @@ internal fun ColorScheme.withPaperTint(dark: Boolean): ColorScheme =
             surfaceContainerHighest = Color(0xFF2E2A25),
             onBackground = InkDark,
             onSurface = InkDark,
+            outline = EdgeDark,
+            outlineVariant = EdgeDarkSoft,
         )
     } else {
         copy(
@@ -54,12 +63,19 @@ internal fun ColorScheme.withPaperTint(dark: Boolean): ColorScheme =
             surfaceContainerHighest = Color(0xFFFCF9F3),
             onBackground = InkLight,
             onSurface = InkLight,
+            outline = EdgeLight,
+            outlineVariant = EdgeLightSoft,
         )
     }
 
-private fun Color.toGray(): Color {
-    val l = 0.299f * red + 0.587f * green + 0.114f * blue
-    return Color(l, l, l, alpha)
+/**
+ * The grey that is exactly as bright as this colour, so text stays as readable as it was in colour.
+ * (The usual quick mix of red, green and blue makes strong blues and reds too dark for that.)
+ */
+internal fun Color.toGray(): Color {
+    val light = luminance()
+    val l = if (light <= 0.0031308f) light * 12.92f else 1.055f * light.pow(1 / 2.4f) - 0.055f
+    return l.coerceIn(0f, 1f).let { Color(it, it, it, alpha) }
 }
 
 /**

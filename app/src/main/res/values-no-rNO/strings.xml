@@ -344,8 +344,6 @@
     <string name="article_content_gate_subscription_description_with_fee">Denne artikkelen er bare tilgjengelig for støttespillere fra ¥%1$d. Åpne den i nettleseren for å støtte skaperen og lese hele innholdet.</string>
     <string name="deeplink_account_selection_save_default">Åpne alltid på denne måten</string>
     <string name="settings_link_open_defaults_title">Åpning av lenker</string>
-    <string name="settings_link_open_defaults_description">Velg standarder for støttede lenker etter vert</string>
-    <string name="settings_link_open_default_ask_every_time">Spør hver gang</string>
     <string name="creator_supported_title">Støtter</string>
     <string name="recommended_creators_title">Anbefalte skapere</string>
     <string name="clear_search">Tøm søk</string>

@@ -43,7 +43,7 @@ import org.crux.ui.theme.item
 import org.crux.ui.theme.last
 
 /**
- * Hardware backend, MTP, Ollama endpoint and summary prompt rows, shown under Advanced > AI engine.
+ * The chip, faster answers and the instructions for summaries, shown under Advanced > AI model.
  * Owns its presenter so the Advanced screen does not need one.
  */
 @Composable
@@ -53,9 +53,6 @@ internal fun AiEngineSettingsSection(modifier: Modifier = Modifier) {
     var textEditDialog by remember { mutableStateOf<TextEditDialogState?>(null) }
 
     val tldrPromptTitle = stringResource(id = R.string.settings_ai_config_tldr_prompt)
-    val onDeviceOllamaTitle = stringResource(id = R.string.settings_ai_config_on_device_ollama)
-    val onDeviceOllamaDesc = stringResource(id = R.string.settings_ai_config_on_device_ollama_desc)
-    val onDeviceOllamaHint = stringResource(id = R.string.settings_ai_config_on_device_ollama_hint)
 
     Column(
         modifier = modifier,
@@ -85,38 +82,6 @@ internal fun AiEngineSettingsSection(modifier: Modifier = Modifier) {
                 Switch(
                     checked = state.onDeviceMtpEnabled,
                     onCheckedChange = null,
-                )
-            },
-        )
-
-        SegmentedListItem(
-            modifier = Modifier.settingsSearchTarget("ollama"),
-            checked = textEditDialog?.field == AiConfigEditField.OnDeviceEndpoint,
-            onCheckedChange = { checked ->
-                if (checked) {
-                    textEditDialog =
-                        TextEditDialogState(
-                            field = AiConfigEditField.OnDeviceEndpoint,
-                            title = onDeviceOllamaTitle,
-                            placeholder = onDeviceOllamaHint,
-                            value = state.onDeviceLocalhostEndpoint,
-                            hint = onDeviceOllamaDesc,
-                            onConfirm = { newValue ->
-                                state.setOnDeviceLocalhostEndpoint(newValue)
-                            },
-                        )
-                } else if (textEditDialog?.field == AiConfigEditField.OnDeviceEndpoint) {
-                    textEditDialog = null
-                }
-            },
-            shapes = ListItemDefaults.item(),
-            content = {
-                Text(text = onDeviceOllamaTitle)
-            },
-            supportingContent = {
-                Text(
-                    text = state.onDeviceLocalhostEndpoint.ifBlank { onDeviceOllamaHint },
-                    style = MaterialTheme.typography.bodySmall,
                 )
             },
         )
@@ -191,14 +156,14 @@ private fun BackendRow(
         },
         supportingContent = {
             Text(
-                text = backend.label,
+                text = stringResource(id = R.string.ai_chip_text),
                 style = MaterialTheme.typography.bodySmall,
             )
         },
         trailingContent = {
             Box {
                 TextButton(onClick = { onExpandedChange(true) }) {
-                    Text(text = backend.name)
+                    Text(text = stringResource(id = backend.nameRes))
                 }
                 CruxDropdownMenu(
                     expanded = expanded,
@@ -206,7 +171,7 @@ private fun BackendRow(
                 ) {
                     OnDeviceHardwareBackend.entries.forEach { entry ->
                         DropdownMenuItem(
-                            text = { Text(text = entry.label) },
+                            text = { Text(text = stringResource(id = entry.nameRes)) },
                             onClick = {
                                 onExpandedChange(false)
                                 onSelect(entry.id)
@@ -218,6 +183,16 @@ private fun BackendRow(
         },
     )
 }
+
+/** The names the model's own code uses are for engineers. */
+private val OnDeviceHardwareBackend.nameRes: Int
+    get() =
+        when (this) {
+            OnDeviceHardwareBackend.Auto -> R.string.ai_chip_auto
+            OnDeviceHardwareBackend.Gpu -> R.string.ai_chip_gpu
+            OnDeviceHardwareBackend.Npu -> R.string.ai_chip_npu
+            OnDeviceHardwareBackend.Cpu -> R.string.ai_chip_cpu
+        }
 
 private data class TextEditDialogState(
     val field: AiConfigEditField,
@@ -231,7 +206,6 @@ private data class TextEditDialogState(
 
 private enum class AiConfigEditField {
     TldrPrompt,
-    OnDeviceEndpoint,
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

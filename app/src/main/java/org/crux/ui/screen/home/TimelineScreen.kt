@@ -26,6 +26,7 @@ import org.crux.ui.component.FAIcon
 import org.crux.ui.component.LocalGlobalAppearance
 import org.crux.ui.component.TabIcon
 import org.crux.ui.model.onSuccess
+import org.crux.ui.model.takeSuccess
 import org.crux.ui.presenter.home.HomeTabItemPresenter
 import org.crux.ui.presenter.invoke
 import org.crux.ui.route.Route
@@ -53,6 +54,8 @@ internal fun DeckTimelineScreen(
         } else {
             TopAppBarDefaults.enterAlwaysScrollBehavior()
         }
+    val site = state.tabItem.takeSuccess()?.liveWebSite()
+    val overPage = remember(site) { SiteOverPage() }
     CruxScaffold(
         topBar = {
             CruxTopAppBar(
@@ -68,6 +71,8 @@ internal fun DeckTimelineScreen(
                 },
                 scrollBehavior = topAppBarScrollBehavior,
                 actions = {
+                    // Several sites stand side by side here, so each has its own shield instead of the dock's.
+                    if (site != null) SiteShieldButton(site = site, onClick = { overPage.isSheetOpen = true })
                     IconButton(onClick = toTabSettings) {
                         FAIcon(
                             imageVector = FontAwesomeIcons.Solid.Sliders,
@@ -80,12 +85,14 @@ internal fun DeckTimelineScreen(
         modifier = Modifier.nestedScroll(topAppBarScrollBehavior.nestedScrollConnection),
     ) { contentPadding ->
         state.tabItem.onSuccess { tabItem ->
-            val site = tabItem.liveWebSite()
             if (site != null) {
                 LiveWebTab(
                     site = site,
                     isCurrentlyVisible = true,
                     contentPadding = contentPadding,
+                    // The other sites are on the screen as well, so there is nowhere to go: this one rests.
+                    exits = remember(onNavigate, toTabSettings) { SiteExits(leave = { false }, onNavigate, toTabSettings, takesBack = false) },
+                    over = overPage,
                 )
             } else {
                 val rssTarget = nativeRssTabTargetForId(tabItem.id)
@@ -125,6 +132,16 @@ internal fun TimelineScreen(
                 site = site,
                 isCurrentlyVisible = true,
                 contentPadding = contentPadding,
+                exits =
+                    remember(onBack, onNavigate) {
+                        SiteExits(
+                            leave = {
+                                onBack?.invoke()
+                                onBack != null
+                            },
+                            openRoute = onNavigate,
+                        )
+                    },
             )
         } else {
             val rssTarget = nativeRssTabTargetForId(tabItem.id)

@@ -118,6 +118,7 @@ internal fun EntryProviderScope<NavKey>.settingsSelectEntryBuilder(
                 navigate(Route.Settings.LinkOpenDefaults)
             },
             onBack = onBack,
+            toBrowser = { navigate(Route.Browser()) },
         )
     }
 
@@ -131,7 +132,7 @@ internal fun EntryProviderScope<NavKey>.settingsSelectEntryBuilder(
                 navigate(Route.Settings.PrivacyTrafficLog)
             },
             toPrivacyTweaks = {
-                navigate(Route.Settings.PrivacyTweaks)
+                navigate(Route.Settings.PrivacyTweaks())
             },
             toPrivacyCheckup = {
                 navigate(Route.Settings.PrivacyCheckup)
@@ -186,6 +187,7 @@ internal fun EntryProviderScope<NavKey>.settingsSelectEntryBuilder(
             toOpenSourceLicenses = {
                 navigate(Route.Settings.OpenSourceLicenses)
             },
+            toSiteRules = { navigate(Route.Settings.PrivacyTweaks()) },
         )
     }
 
@@ -247,16 +249,25 @@ internal fun EntryProviderScope<NavKey>.settingsSelectEntryBuilder(
         )
     }
 
-    entry<Route.Settings.PrivacyTweaks>(
+    entry<Route.Settings.Calm>(
         metadata = ListDetailSceneStrategy.detailPane(
             sceneKey = "Settings"
         )
     ) {
-        PrivacyTweaksScreen(
+        CalmSettingsScreen(
             onBack = onBack,
-            onOpenSiteUrl = { site, url ->
-                navigate(Route.LiveWeb(site = site.name, initialUrl = url))
-            },
+            onOpenRoute = navigate,
+        )
+    }
+
+    entry<Route.Settings.PrivacyTweaks>(
+        metadata = ListDetailSceneStrategy.detailPane(
+            sceneKey = "Settings"
+        )
+    ) { args ->
+        PrivacyTweaksScreen(
+            site = args.site,
+            onBack = onBack,
             onOpenRoute = navigate,
         )
     }

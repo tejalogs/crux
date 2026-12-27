@@ -344,8 +344,6 @@
     <string name="article_content_gate_subscription_description_with_fee">Ez a cikk csak ¥%1$d összegtől támogató felhasználók számára érhető el. Nyisd meg a böngészőben az alkotó támogatásához és a teljes tartalom elolvasásához.</string>
     <string name="deeplink_account_selection_save_default">Mindig így nyissa meg</string>
     <string name="settings_link_open_defaults_title">Linkek megnyitása</string>
-    <string name="settings_link_open_defaults_description">Válaszd ki a támogatott linkek alapértelmezéseit gazdagép szerint</string>
-    <string name="settings_link_open_default_ask_every_time">Kérdezzen rá minden alkalommal</string>
     <string name="creator_supported_title">Támogatva</string>
     <string name="recommended_creators_title">Ajánlott alkotók</string>
     <string name="gallery_bookmarks">Könyvjelzők</string>

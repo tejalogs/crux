@@ -82,6 +82,12 @@
 -dontwarn com.google.mediapipe.**
 
 # ------------------------------------------------------------------------------
+# Ad-block engine of Crux's own browser (native/adblock)
+# ------------------------------------------------------------------------------
+# The library finds these functions by the full name of their class.
+-keep class org.crux.data.adblock.AdblockNative { native <methods>; }
+
+# ------------------------------------------------------------------------------
 # Koin Dependency Injection
 # ------------------------------------------------------------------------------
 -keep class * extends org.koin.core.module.Module

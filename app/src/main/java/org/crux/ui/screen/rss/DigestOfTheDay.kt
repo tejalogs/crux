@@ -1,0 +1,139 @@
+package org.crux.ui.screen.rss
+
+import android.content.Context
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import org.crux.rss.RssArticle
+import org.crux.rss.RssDigestEntry
+import org.crux.rss.RssDigestRanker
+
+/** One story chosen for the day, by id: its text and read state always come from the feeds. */
+@Serializable
+internal data class DigestPick(
+    val articleId: String,
+    val reason: String,
+    val isExplore: Boolean = false,
+)
+
+/** The stories chosen for [day] (year, month and day as one number). */
+@Serializable
+internal data class DigestDay(
+    val day: Long,
+    val picks: List<DigestPick>,
+    /** The person asked for exactly these, so nothing but a new day replaces them by itself. */
+    val isChosen: Boolean = false,
+)
+
+/** A chosen story as the list shows it. */
+internal data class DigestStory(
+    val article: RssArticle,
+    val reason: String,
+    val isExplore: Boolean,
+)
+
+/**
+ * The digest has an end. The ranker always offers the best unread stories, so without this every story
+ * read would make room for another one and the list would never be finished. Once one of today's picks
+ * is read or judged the picks stay as they are until tomorrow, or until the person asks for others.
+ *
+ * @param judged stories with a thumb up or down: without them a thumb would reshuffle the list under it.
+ */
+internal fun nextDigestDay(
+    held: DigestDay?,
+    today: Long,
+    fresh: List<RssDigestEntry>,
+    articles: List<RssArticle>,
+    judged: Set<String> = emptySet(),
+): DigestDay {
+    val stories = held?.takeIf { it.day == today }?.stories(articles).orEmpty()
+    val isUnderWay = stories.any { it.article.isRead || it.article.id in judged }
+    val keepsHeld = held != null && stories.isNotEmpty() && (held.isChosen || isUnderWay)
+    return if (keepsHeld) held else digestDayOf(today, fresh)
+}
+
+internal fun digestDayOf(
+    today: Long,
+    fresh: List<RssDigestEntry>,
+    isChosen: Boolean = false,
+): DigestDay = DigestDay(today, fresh.map { DigestPick(it.article.id, it.reason, it.isExplore) }, isChosen)
+
+/** The picks that still exist, in the order they were chosen. */
+internal fun DigestDay.stories(articles: List<RssArticle>): List<DigestStory> {
+    val byId = articles.associateBy { it.id }
+    return picks.mapNotNull { pick -> byId[pick.articleId]?.let { DigestStory(it, pick.reason, pick.isExplore) } }
+}
+
+private val digestJson = Json { ignoreUnknownKeys = true }
+
+internal fun DigestDay.written(): String = digestJson.encodeToString(DigestDay.serializer(), this)
+
+/** Null for no note or one that cannot be read: the day then simply starts again. */
+internal fun digestDayFrom(text: String?): DigestDay? =
+    text?.let { runCatching { digestJson.decodeFromString(DigestDay.serializer(), it) }.getOrNull() }
+
+/** Remembers today's picks, so leaving the app and coming back does not deal a new hand. */
+internal class DigestDayStore(
+    context: Context,
+) {
+    private val preferences = context.applicationContext.getSharedPreferences("digest_of_the_day", Context.MODE_PRIVATE)
+
+    fun load(): DigestDay? = digestDayFrom(preferences.getString(KEY, null))
+
+    fun save(day: DigestDay) = preferences.edit().putString(KEY, day.written()).apply()
+
+    private companion object {
+        const val KEY = "day"
+    }
+}
+
+/** Holds today's stories steady while they are read. */
+@Stable
+internal class DigestKeeper(
+    private val store: DigestDayStore,
+) {
+    var day by mutableStateOf(store.load())
+        private set
+
+    /** The picks as the list shows them, with the newest state of each story. */
+    fun stories(articles: List<RssArticle>): List<DigestStory> = day?.stories(articles).orEmpty()
+
+    /** Takes the ranker's newest picks, unless today's are already being read. */
+    fun follow(
+        fresh: List<RssDigestEntry>,
+        articles: List<RssArticle>,
+        judged: Set<String>,
+    ) {
+        // Before the feeds are read there is nothing to compare with, and a kept day must survive that.
+        if (articles.isEmpty()) return
+        keep(nextDigestDay(day, RssDigestRanker.currentDaySeed(), fresh, articles, judged))
+    }
+
+    /** The person asked for other stories: these are today's now. */
+    fun replaceWith(fresh: List<RssDigestEntry>) = keep(digestDayOf(RssDigestRanker.currentDaySeed(), fresh, isChosen = true))
+
+    private fun keep(next: DigestDay) {
+        if (next == day) return
+        day = next
+        store.save(next)
+    }
+}
+
+@Composable
+internal fun rememberDigestKeeper(
+    fresh: List<RssDigestEntry>,
+    articles: List<RssArticle>,
+    judged: Set<String>,
+): DigestKeeper {
+    val context = LocalContext.current
+    val keeper = remember(context) { DigestKeeper(DigestDayStore(context)) }
+    LaunchedEffect(keeper, fresh, articles, judged) { keeper.follow(fresh, articles, judged) }
+    return keeper
+}

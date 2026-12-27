@@ -344,8 +344,6 @@
     <string name="article_content_gate_subscription_description_with_fee">Bu makale yalnızca ¥%1$d ve üzeri destekçilere açıktır. Oluşturucuyu desteklemek ve içeriğin tamamını okumak için tarayıcıda açın.</string>
     <string name="deeplink_account_selection_save_default">Her zaman bu şekilde aç</string>
     <string name="settings_link_open_defaults_title">Bağlantı açma</string>
-    <string name="settings_link_open_defaults_description">Desteklenen bağlantılar için ana makineye göre varsayılanları seçin</string>
-    <string name="settings_link_open_default_ask_every_time">Her seferinde sor</string>
     <string name="creator_supported_title">Destekleniyor</string>
     <string name="recommended_creators_title">Önerilen içerik üreticiler</string>
     <string name="gallery_bookmarks">Yer İşaretleri</string>

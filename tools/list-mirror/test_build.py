@@ -258,5 +258,109 @@ class CommitsHoldingFileTest(unittest.TestCase):
             self.assertNotIn(side, found)
 
 
+FILLER = ["! filler"] * 600
+
+
+def fake_read(overrides=None):
+    """Answers for the seven list addresses with made-up lists; a value that is an error is raised."""
+    texts = {}
+    for source_id, url, _, _ in build.SOURCES:
+        texts[url] = "\n".join(FILLER + rules("x.com", 20) + rules("linkedin.com", 15) + rules("reddit.com", 8) + rules("instagram.com", 2))
+    for source_id, url, _, _ in build.SWITCHED_SOURCES:
+        texts[url] = "\n".join(FILLER + [f"linkedin.com##.{source_id}", "linkedin.com##+js(set, a, b)", "example.com##.other"])
+    for source_id, value in (overrides or {}).items():
+        texts[next(s[1] for s in build.SOURCES + build.SWITCHED_SOURCES if s[0] == source_id)] = value
+
+    def read(url):
+        if isinstance(texts[url], Exception):
+            raise texts[url]
+        return texts[url]
+
+    return read
+
+
+class OldAppReader:
+    """How an app from before the AdGuard lists reads the file (CommunityListsUpdater.mirrorLines, 2.3.0)."""
+
+    @staticmethod
+    def read(text):
+        kept = []
+        for line in text.split("\n"):
+            if line.startswith("!") and len(kept) < 20:
+                kept.append(line)
+            elif build.for_our_sites(line):
+                kept.append(line)
+        stamp = next((l for l in kept[:20] if l.startswith("! Generated-At:")), None)
+        return stamp, [l for l in kept if not l.startswith(("!", "["))]
+
+
+class SwitchedListsTest(unittest.TestCase):
+    def test_their_lines_are_marked_and_their_scripts_left_out(self):
+        body = build.switched_body(fake_read(), None)
+        self.assertIn("!~ adguard-app-banners linkedin.com##.adguard-app-banners", body)
+        self.assertFalse(any("+js(" in line or "example.com" in line for line in body))
+
+    def test_a_list_that_cannot_be_read_keeps_its_live_lines_only(self):
+        live = "!~ adguard-app-banners x.com##.old\n!~ adguard-mobile-ads x.com##.other\nx.com##.plain"
+        body = build.switched_body(fake_read({"adguard-app-banners": OSError("down")}), live)
+        self.assertIn("!~ adguard-app-banners x.com##.old", body)
+        self.assertNotIn("!~ adguard-mobile-ads x.com##.other", body)
+        self.assertNotIn("x.com##.plain", body)
+
+    def test_an_error_page_counts_as_not_read(self):
+        body = build.switched_body(fake_read({"adguard-app-banners": "<html>x.com##.a</html>"}), None)
+        self.assertFalse(any(line.startswith("!~ adguard-app-banners") for line in body))
+
+    def test_one_of_the_four_main_lists_failing_stops_the_build(self):
+        with self.assertRaises(OSError):
+            build.main_body(fake_read({"easylist": OSError("down")}))
+
+    def test_they_never_hide_that_a_main_list_lost_a_site(self):
+        body = [l for l in build.main_body(fake_read()) if not l.startswith("linkedin.com")]
+        body += [f"!~ adguard-app-banners linkedin.com##.b-{i}" for i in range(50)]
+        with self.assertRaises(RuntimeError):
+            build.check_floors(body, None)
+
+    def test_a_change_in_them_is_a_change(self):
+        body = build.main_body(fake_read()) + build.switched_body(fake_read(), None)
+        live = "\n".join(build.header_lines(1000, build.COMMIT) + body)
+        self.assertTrue(build.live_is_current(live, body, 2000))
+        self.assertFalse(build.live_is_current(live, body + ["!~ adguard-mobile-ads x.com##.new"], 2000))
+        self.assertFalse(build.live_is_current(live, body, 1000 + build.REBUILD_HOURS * 3600))
+
+
+class HeaderTest(unittest.TestCase):
+    NOW = 1798156800  # 25 December 2026
+
+    def file(self):
+        body = build.main_body(fake_read()) + build.switched_body(fake_read(), None)
+        return "\n".join(build.header_lines(self.NOW, "abc") + body) + "\n"
+
+    def test_it_says_what_was_changed_when_and_from_what(self):
+        header = "\n".join(build.header_lines(self.NOW, "abc"))
+        self.assertIn("Modified by the Crux project on 2026-12-25", header)
+        for name in ("uBlock Origin", "Brave", "EasyList", "AdGuard", "GPL-3.0", "MPL-2.0", "CC BY-SA 3.0"):
+            self.assertIn(name, header)
+        self.assertIn("AdGuard's script and HTML lines were left out", header)
+        self.assertIn(f"over {build.MAX_LINE_CHARS} characters", header)
+
+    def test_it_is_short_comments_only_and_no_rule_of_any_kind(self):
+        header = build.header_lines(self.NOW, "abc")
+        self.assertLessEqual(len(header), build.MAX_HEADER_LINES)
+        self.assertTrue(all(line.startswith("! ") for line in header))
+        self.assertFalse(any(line.startswith(build.SWITCHED_MARK) or build.for_our_sites(line) for line in header))
+
+    def test_an_older_app_finds_the_stamp_and_reads_only_the_four_main_lists(self):
+        stamp, read = OldAppReader.read(self.file())
+        self.assertEqual(f"! Generated-At: {self.NOW}", stamp)
+        self.assertEqual([l for l in build.main_body(fake_read()) if not l.startswith("!")], read)
+
+
+class DomainTest(unittest.TestCase):
+    def test_a_bare_ending_names_no_site(self):
+        self.assertFalse(build.for_our_sites("com,jp##.header__banner"))
+        self.assertTrue(build.for_our_sites("com,x.com##.header__banner"))
+
+
 if __name__ == "__main__":
     unittest.main()

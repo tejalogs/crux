@@ -8,6 +8,7 @@ import org.crux.ui.screen.home.NativeBookmarkMode
 import org.crux.ui.screen.home.ProtectionLevel
 import org.crux.ui.screen.home.SiteTweak
 import org.crux.ui.screen.home.SiteWebSettings
+import org.crux.ui.screen.home.TWEAKS_FOLLOWING_AN_EARLIER_OFF
 import org.crux.ui.screen.home.WEB_PRIVACY_SCHEMA_VERSION
 import org.crux.ui.screen.home.WebPrivacySettings
 
@@ -33,6 +34,8 @@ internal data class SiteWebBackup(
     val offTweaks: List<String> = emptyList(),
     /** Null when the file does not say, so the local value is kept. */
     val blockAutoplay: Boolean? = null,
+    /** The site's one big switch; null in backups from before 2.5, so the local value is kept. */
+    val hiding: Boolean? = null,
 )
 
 /** Backup form of [WebPrivacySettings]. */
@@ -41,6 +44,7 @@ internal data class WebPrivacyBackup(
     val sites: Map<String, SiteWebBackup> = emptyMap(),
     val cleanOutgoingLinks: Boolean = WebPrivacySettings.Default.cleanOutgoingLinks,
     val openLinksInReader: Boolean? = null,
+    val openLinksInCrux: Boolean? = null,
     val blockThirdPartyCookies: Boolean = WebPrivacySettings.Default.blockThirdPartyCookies,
     val rememberTabPosition: Boolean? = null,
     val hideEngagementCounts: Boolean? = null,
@@ -58,8 +62,20 @@ internal data class WebPrivacyBackup(
     val schema: Int? = null,
 )
 
+/** The schema that brought the calm defaults (2.5.0). */
+private const val CALM_DEFAULTS_SCHEMA = 6
+
 /** Switches whose default became "on", with the schema that changed it: an older "off" was only the default. */
-private val TWEAKS_TURNED_ON_BY_SCHEMA = mapOf(SiteTweak.XFilterAdData to 4)
+private val TWEAKS_TURNED_ON_BY_SCHEMA =
+    mapOf(
+        SiteTweak.XFilterAdData to 4,
+        SiteTweak.InstagramSuggested to CALM_DEFAULTS_SCHEMA,
+        SiteTweak.LinkedInSuggested to CALM_DEFAULTS_SCHEMA,
+        SiteTweak.XHideForYou to CALM_DEFAULTS_SCHEMA,
+    )
+
+/** The same for "videos wait for a tap", per site. */
+private val TAP_TO_PLAY_BY_SCHEMA = mapOf(LiveWebSite.Instagram to CALM_DEFAULTS_SCHEMA, LiveWebSite.Mastodon to CALM_DEFAULTS_SCHEMA)
 
 internal fun PrivacySettings.toBackup(): PrivacyBackup =
     PrivacyBackup(
@@ -99,10 +115,12 @@ internal fun WebPrivacySettings.toBackup(): WebPrivacyBackup =
                         tweaks = value.tweaks.map { it.name }.sorted(),
                         offTweaks = SiteTweak.forSite(site).filter { it !in value.tweaks }.map { it.name }.sorted(),
                         blockAutoplay = value.blockAutoplay,
+                        hiding = value.hiding,
                     )
             },
         cleanOutgoingLinks = cleanOutgoingLinks,
         openLinksInReader = openLinksInReader,
+        openLinksInCrux = openLinksInCrux,
         blockThirdPartyCookies = blockThirdPartyCookies,
         rememberTabPosition = rememberTabPosition,
         hideEngagementCounts = hideEngagementCounts,
@@ -125,20 +143,36 @@ internal fun WebPrivacySettings.mergedWith(backup: WebPrivacyBackup): WebPrivacy
         val level = ProtectionLevel.entries.firstOrNull { it.name == saved.protection }
         val allowed = SiteTweak.forSite(site).associateBy { it.name }
         val on = saved.tweaks.mapNotNull { allowed[it] }.toSet()
-        val oldDefaults = TWEAKS_TURNED_ON_BY_SCHEMA.filterValues { (backup.schema ?: 0) < it }.keys
-        val off = saved.offTweaks.mapNotNull { allowed[it] }.toSet() - on - oldDefaults
+        val schema = backup.schema ?: 0
+        val oldDefaults = TWEAKS_TURNED_ON_BY_SCHEMA.filterValues { schema < it }.keys
+        val followingOff =
+            TWEAKS_FOLLOWING_AN_EARLIER_OFF
+                .filter { schema < it.schema && it.earlier.name in saved.offTweaks && it.earlier.name !in saved.tweaks }
+                .mapNotNull { allowed[it.tweak.name] }
+        // Every switch off meant "leave this site as it is", so switches added since stay off there too.
+        val leftAsItIs = schema < CALM_DEFAULTS_SCHEMA && saved.tweaks.isEmpty() && saved.offTweaks.isNotEmpty()
+        val off =
+            if (leftAsItIs) {
+                allowed.values.toSet()
+            } else {
+                (saved.offTweaks.mapNotNull { allowed[it] } + followingOff).toSet() - on - oldDefaults
+            }
+        // An older "videos may play by themselves" was only the default of its time.
+        val oldAutoplay = saved.blockAutoplay == false && schema < (TAP_TO_PLAY_BY_SCHEMA[site] ?: 0)
         next =
             next.updateSite(site) { local: SiteWebSettings ->
                 local.copy(
                     protection = if (level == ProtectionLevel.Strict) ProtectionLevel.Strict else local.protection,
                     tweaks = mergeTweaks(local.tweaks, on, off, allowed.values, knowsOff = saved.offTweaks.isNotEmpty()),
-                    blockAutoplay = saved.blockAutoplay ?: local.blockAutoplay,
+                    blockAutoplay = saved.blockAutoplay?.takeUnless { oldAutoplay } ?: local.blockAutoplay,
+                    hiding = saved.hiding ?: local.hiding,
                 )
             }
     }
     return next.copy(
         cleanOutgoingLinks = next.cleanOutgoingLinks || backup.cleanOutgoingLinks,
         openLinksInReader = backup.openLinksInReader ?: next.openLinksInReader,
+        openLinksInCrux = backup.openLinksInCrux ?: next.openLinksInCrux,
         blockThirdPartyCookies = next.blockThirdPartyCookies || backup.blockThirdPartyCookies,
         rememberTabPosition = backup.rememberTabPosition ?: next.rememberTabPosition,
         hideEngagementCounts = backup.hideEngagementCounts ?: next.hideEngagementCounts,

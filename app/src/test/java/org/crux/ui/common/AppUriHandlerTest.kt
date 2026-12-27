@@ -64,6 +64,20 @@ class AppUriHandlerTest {
     }
 
     @Test
+    fun aPageOpensTheWayThePersonChose() {
+        val out = mutableListOf<String>()
+        val handler =
+            AppUriHandler(
+                fallback = uriHandler { error("Must not go to the phone's browser by itself") },
+                openOut = { out.add(it) },
+            ) { error("Must open link") }
+
+        handler.openUri("https://example.com/post?utm_source=x&id=7")
+
+        assertEquals("cleaned, and once", listOf("https://example.com/post?id=7"), out)
+    }
+
+    @Test
     fun preservesOtherSchemesAndAppLinks() {
         val opened = mutableListOf<String>()
         val handler = AppUriHandler(uriHandler { opened.add(it) }) { error("Must open link") }

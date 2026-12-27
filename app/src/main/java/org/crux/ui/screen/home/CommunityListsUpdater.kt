@@ -22,11 +22,13 @@ import org.crux.update.isClockMovedBack
 /**
  * The public lists read for the five sites: four that Brave turns on by default (uBlock Origin's
  * filters and quick fixes, EasyList, Brave's own list; uBlock Origin turns on the first three too),
- * tested on these sites every day. Annoyance and AdGuard lists, off by default in uBlock Origin too, are left
- * out: on signed-in accounts they lifted Reddit's 18+ gate, collapsed X's timeline cells, hid an
- * Instagram style class and wrote site storage (December 2026 review). Social-widget lists are left
- * out on purpose: on a social site they hide the site's own Share button. They are fetched from
- * their publishers and never shipped inside the app.
+ * tested on these sites every day. Taken whole, annoyance and AdGuard lists did harm on signed-in
+ * accounts: they lifted Reddit's 18+ gate, collapsed X's timeline cells, hid an Instagram style class and
+ * wrote site storage (December 2026 review). Three small AdGuard ones now come through Crux's mirror,
+ * line by line under the person's own switches (see [SwitchedList]). Social-widget lists are left out on
+ * purpose: on a social site they hide the site's own Share button. Privacy lists are left out too: X
+ * held back the For you feed when one of them blocked a message to it. The lists are fetched from their
+ * publishers and never shipped inside the app.
  *
  * [trusted] is uBlock Origin's own rule: only its own lists may use the scriptlets it keeps for
  * trusted sources. A list is fetched again only after [everyHours]. The large ones ([wifiOnly],
@@ -113,8 +115,9 @@ internal fun listsWaitingForWifi(
         }
 
 /**
- * Crux's mirror of the four lists: only their lines for the five sites, rebuilt by Crux's website
- * build several times a day (tools/list-mirror). A few kilobytes instead of about 1.4 MB, so it is
+ * Crux's mirror of the four lists, and the only way the three of [SwitchedList] come: only their lines
+ * for the five sites, rebuilt by Crux's website build several times a day (tools/list-mirror). A few
+ * kilobytes instead of about 1.4 MB, so it is
  * checked on any network, and a fix uBlock Origin, Brave or EasyList publish reaches the app within
  * hours. Its lines are read like Crux's own file: they may hide things and run only
  * [OWN_FILE_SCRIPTLETS]. When it is missing or stale, the lists are read directly as before.
@@ -439,7 +442,7 @@ internal object CommunityListsUpdater {
 
     /**
      * The mirror's lines: its header, then only lines for the five sites. It must carry a build
-     * stamp and enough rules, or it is a broken build and the last good copy stays.
+     * stamp and enough rules of the four main lists, or it is a broken build and the last good copy stays.
      */
     internal fun mirrorLines(lines: Sequence<String>): List<String> {
         var chars = 0L
@@ -449,6 +452,8 @@ internal object CommunityListsUpdater {
             chars += line.length
             require(chars <= MAX_MIRROR_CHARS) { "Mirror is too large" }
             when {
+                // AdGuard's lines, marked as comments so that an older Crux leaves them alone.
+                line.length <= MAX_LINE_CHARS && readSwitchedLine(line)?.let { isForOurSites(it.line) } == true -> kept.add(line)
                 line.startsWith("!") && kept.size < HEADER_KEEP -> kept.add(line)
                 line.length <= MAX_LINE_CHARS && isForOurSites(line) -> {
                     kept.add(line)

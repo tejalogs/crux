@@ -1,0 +1,74 @@
+Instagram proc [{"b":"main > div div[style*=\"flex-direction: column;\"] > article > div","o":[{"t":"h","p":{"b":"> div:first-child span","o":[{"t":"x","r":"Ad$|Anzeige|Gesponsert|Sponsored|Geborg|Maksettu kumppanuus|Sponzorováno|Sponsoreret|Χορηγούμενη|Publicidad|Sponsoroitu|Sponsorisé|Bersponsor|Sponsorizzato|広告|광고|Ditaja|Sponset|Gesponsord|Sponsorowane|Patrocinado|Реклама|Sponsrad|ได้รับการสนับสนุน|May Sponsor|Sponsorlu|赞助内容|贊助|প্রযোজিত|પ્રાયોજિત|स्पॉन्सर्ड|Sponzorirano|ಪ್ರಾಯೋಜಿತ|സ്‌പോൺസർ ചെയ്‌തത്|पुरस्‍कृत|प्रायोजित|ਪ੍ਰਾਯੋਜਿਤ|මුදල් ගෙවා ප්‍රචාරය කරන ලදි|Sponzorované|விளம்பரதாரர்கள்|స్పాన్సర్ చేసింది|Được tài trợ|Спонсорирано|Commandité|Sponsorizat|Спонзорисано","f":""}]}}]}]
+Instagram proc [{"b":"div[style=\"max-height: inherit; max-width: inherit; display: none !important;\"]","o":[{"t":"h","p":{"b":"span","o":[{"t":"x","r":"Paid partnership with","f":""}]}}]}]
+Instagram proc [{"b":"div[style=\"max-height: inherit; max-width: inherit; display: none !important;\"]","o":[{"t":"h","p":{"b":"span","o":[{"t":"x","r":"Paid partnership","f":""}]}}]}]
+Instagram proc [{"b":"div[style=\"max-height: inherit; max-width: inherit;\"]","o":[{"t":"h","p":{"b":"span","o":[{"t":"x","r":"Paid partnership with","f":""}]}}]}]
+LinkedIn css .ad-banner-container
+LinkedIn css .feed-shared-update-v2:has(a[aria-label*="Anzeige"])
+LinkedIn css .feed-shared-update-v2:has(a[aria-label*="Patrocinado"])
+LinkedIn css .feed-shared-update-v2:has(a[aria-label*="Propagováno"])
+LinkedIn css .feed-shared-update-v2:has(a[aria-label*="Gepromoot"])
+LinkedIn css .feed-shared-update-v2:has(a[aria-label*="Gesponsert"])
+LinkedIn css .feed-shared-update-v2:has(a[aria-label*="Treść promowana"])
+LinkedIn css .feed-shared-update-v2:has(a[aria-label*="Dipromosikan"])
+LinkedIn css .feed-shared-update-v2:has(a[aria-label*="Nai-promote"])
+LinkedIn css .feed-shared-update-v2:has(a[aria-label*="Продвигается"])
+LinkedIn css .feed-shared-update-v2:has(a[aria-label*="Marknadsfört"])
+LinkedIn css .feed-shared-update-v2:has(a[aria-label*="促銷內容"])
+LinkedIn css .feed-shared-update-v2:has(a[aria-label*="프로모션"])
+LinkedIn css .feed-shared-update-v2:has(a[aria-label*="广告|プロモーション"])
+LinkedIn css .ad-banner
+LinkedIn css [componentkey*="urn:li:sponsoredContentV2"]
+LinkedIn css [data-sponsored-tracking-url]
+LinkedIn css article[data-is-sponsored]
+LinkedIn css iframe[componentkey$="_ad"]
+LinkedIn css iframe[height="250"][width="300"]
+LinkedIn css iframe[title="Advertisement"]
+LinkedIn css iframe[title="advertisement"]
+LinkedIn css li[data-is-sponsored="true"]
+LinkedIn proc [{"b":".feed-shared-update-v2","o":[{"t":"x","r":"Promoted","f":""}]}]
+LinkedIn proc [{"b":"div.feed-shared-update-v2","o":[{"t":"h","p":{"b":"span.update-components-actor__description","o":[{"t":"x","r":"Promoted","f":""}]}}]}]
+LinkedIn proc [{"b":".msg-conversation-listitem__link","o":[{"t":"x","r":"Sponsored","f":""}]}]
+LinkedIn proc [{"b":"[componentkey*=\"MAIN_FEED_RECENT\"] > [data-display-contents]","o":[{"t":"x","r":"Anzeige|Sponsored|Promoted|Dipromosikan|Propagováno|Promoveret|Gesponsert|Promocionado|促銷內容|Post sponsorisé|프로모션|Post sponsorizzato|广告|プロモーション|Treść promowana|Patrocinado|Promovat|Продвигается|Marknadsfört|Nai-promote|ได้รับการโปรโมท|Öne çıkarılan içerik|Gepromoot|الترويج","f":""}]}]
+LinkedIn proc [{"b":"[componentkey*=\"MAIN_FEED_RECENT\"] > div[role=\"listitem\"] > [data-display-contents]","o":[{"t":"x","r":"Anzeige|Sponsored|Promoted|Dipromosikan|Propagováno|Promoveret|Gesponsert|Promocionado|促銷內容|Post sponsorisé|프로모션|Post sponsorizzato|广告|プロモーション|Treść promowana|Patrocinado|Promovat|Продвигается|Marknadsfört|Nai-promote|ได้รับการโปรโมท|Öne çıkarılan içerik|Gepromoot|الترويج","f":""}]}]
+LinkedIn proc [{"b":"[componentkey*=\"MAIN_FEED_RELEVANCE\"] > [data-display-contents]","o":[{"t":"x","r":"Anzeige|Sponsored|Promoted|Dipromosikan|Propagováno|Promoveret|Gesponsert|Promocionado|促銷內容|Post sponsorisé|프로모션|Post sponsorizzato|广告|プロモーション|Treść promowana|Patrocinado|Promovat|Продвигается|Marknadsfört|Nai-promote|ได้รับการโปรโมท|Öne çıkarılan içerik|Gepromoot|الترويج","f":""}]}]
+LinkedIn proc [{"b":"[componentkey*=\"MAIN_FEED_RELEVANCE\"]> div[role=\"listitem\"] > [data-display-contents]","o":[{"t":"x","r":"Anzeige|Sponsored|Promoted|Dipromosikan|Propagováno|Promoveret|Gesponsert|Promocionado|促銷內容|Post sponsorisé|프로모션|Post sponsorizzato|广告|プロモーション|Treść promowana|Patrocinado|Promovat|Продвигается|Marknadsfört|Nai-promote|ได้รับการโปรโมท|Öne çıkarılan içerik|Gepromoot|الترويج","f":""}]}]
+LinkedIn proc [{"b":"div.feed-shared-update-v2","o":[{"t":"h","p":{"b":"span.update-components-actor__description","o":[{"t":"x","r":"Anzeige|Sponsored|Promoted|Dipromosikan|Propagováno|Promoveret|Gesponsert|Promocionado|促銷內容|Post sponsorisé|프로모션|Post sponsorizzato|广告|プロモーション|Treść promowana|Patrocinado|Promovat|Продвигается|Marknadsfört|Nai-promote|ได้รับการโปรโมท|Öne çıkarılan içerik|Gepromoot|الترويج","f":""}]}}]}]
+LinkedIn proc [{"b":"div.feed-shared-update-v2","o":[{"t":"h","p":{"b":"span.update-components-actor__sub-description--tla","o":[{"t":"x","r":"Anzeige|Sponsored|Promoted|Dipromosikan|Propagováno|Promoveret|Gesponsert|Promocionado|促銷內容|Post sponsorisé|프로모션|Post sponsorizzato|广告|プロモーション|Treść promowana|Patrocinado|Promovat|Продвигается|Marknadsfört|Nai-promote|ได้รับการโปรโมท|Öne çıkarılan içerik|Gepromoot|الترويج","f":""}]}}]}]
+LinkedIn proc [{"b":"div.feed-shared-update-v2","o":[{"t":"h","p":{"b":"span.update-components-actor__sub-description","o":[{"t":"x","r":"Anzeige|Sponsored|Promoted|Dipromosikan|Propagováno|Promoveret|Gesponsert|Promocionado|促銷內容|Post sponsorisé|프로모션|Post sponsorizzato|广告|プロモーション|Treść promowana|Patrocinado|Promovat|Продвигается|Marknadsfört|Nai-promote|ได้รับการโปรโมท|Öne çıkarılan içerik|Gepromoot|الترويج","f":""}]}}]}]
+LinkedIn proc [{"b":"div[data-testid=\"mainFeed\"] > div[data-display-contents=\"true\"]","o":[{"t":"h","p":{"b":"p","o":[{"t":"x","r":"Anzeige|Sponsored|Promoted|Dipromosikan|Propagováno|Promoveret|Gesponsert|Promocionado|促銷內容|Post sponsorisé|프로모션|Post sponsorizzato|广告|プロモーション|Treść promowana|Patrocinado|Promovat|Продвигается|Marknadsfört|Nai-promote|ได้รับการโปรโมท|Öne çıkarılan içerik|Gepromoot|الترويج","f":""}]}}]}]
+X css [id^="urt"]>ul>li:has([class*="data-ad-disclosure"])
+X css .promoted-account
+X css .promotion
+X css .stream-item-group-start[label="promoted"]
+X css .tweet:has(.promo)
+X css a[href*="src=promoted_trend_click"]
+X css a[href*="src=promoted_trend_click"] + div
+X css div[data-testid="UserCell"]:has(path[d$="10H8.996V8h7v7z"])
+X css div[data-testid="eventHero"]:has(path[d$="10H8.996V8h7v7z"])
+X css div[data-testid="trend"]:has(path[d$="10H8.996V8h7v7z"])
+X css [id^="urt"] > ul > li:has([class*="data-ad-disclosure"])
+X css [id^="urt"] > ul > li:has([target="_blank"][href*="?twclid="])
+X proc [{"b":"[data-testid=\"trend\"]","o":[{"t":"x","r":"Promoted|Gesponsert|Promocionado|Patrocinat|Sponsorisé|Sponsorizzato|Promowane|Promovido|Реклама|Uitgelicht|Sponsorlu|Promotert|Promoveret|Sponsrad|Mainostettu|Sponzorováno|Promovat|Ajánlott|Προωθημένο|Dipromosikan|Được quảng bá|推廣|推广|推薦|推荐|プロモーション|프로모션|ประชาสัมพันธ์|प्रचारित|বিজ্ঞাপিত|تشہیر شدہ|مُروَّج|تبلیغی|מקודם","f":""},{"t":"u","n":1}]}]
+X proc [{"b":"div[style^=\"transform\"] h2 > div[style^=\"-webkit-line-clamp\"] > span","o":[{"t":"x","r":"^(?:Promoted Post|Promowany Post|Post promovat|プロモポスト)$","f":""},{"t":"u","n":3}]}]
+X proc [{"b":"article[data-testid=\"tweet\"] a[href^=\"https://linkneverdiel.com\"]","o":[]}]
+X proc [{"b":"div[data-testid=\"cellInnerDiv\"] > div > div[class] > div[class][data-testid=\"placementTracking\"]","o":[]}]
+X proc [{"b":"div[data-testid=\"cellInnerDiv\"] a[aria-label=\"Follow the action\"]","o":[]}]
+X proc [{"b":"[id^=\"urt\"] > ul > li[data-index]:has(.x-link+button [href=\"#icon-more-dots-hor\"])","o":[]}]
+X proc [{"b":"div[role=\"article\"]:has([id$=\"-promoted\"])","o":[]}]
+X proc [{"b":"h2[role=\"heading\"]","o":[{"t":"x","r":"Promoted|Gesponsert|Promocionado|Sponsorisé|Sponsorizzato|Promowane|Promovido|Реклама|Uitgelicht|Sponsorlu|Promotert|Promoveret|Sponsrad|Mainostettu|Sponzorováno|Promovat|Ajánlott|Προωθημένο|Dipromosikan|Được quảng bá|推廣|推广|推薦|推荐|プロモーション|프로모션|ประชาสมพนธ|परचरत|বজঞপত|تشہیر شدہ|مروج|تبلیغی|מקודם","f":""}]}]
+Reddit css .size-compact.Post:has([class*="promoted"])
+Reddit css div[class][data-before-content="advertisement"]:not([id])
+Reddit css div[class][data-before-content="Werbung"]:not([id])
+Reddit css #credential_picker_container
+Reddit css #credential_picker_iframe
+Reddit css .promotedlink
+Reddit css div[data-before-content="advertisement"]
+Reddit css shreddit-comments-page-ad
+Reddit css xpromo-top-button
+Reddit css .promotedlink:not([style^="height: 1px;"])
+Reddit css [data-faceplate-tracking-context*="\"promoted\":true"]
+Reddit css shreddit-ad-post
+Reddit proc [{"b":"div[id*=\"sidebar\"][data-before-content=\"advertisement\"]","o":[{"t":"u","n":3}]}]
+Reddit proc [{"b":"[id^=\"t3\"].promotedlink","o":[{"t":"s","s":".rpBJOHq2PR60pnwJlUyP0 > div"}]}]
+Reddit proc [{"b":".adLinkBar","o":[{"t":"s","s":"article[style=\"z-index: 1;\"]"}]}]
+Reddit proc [{"b":"article.Post","o":[{"t":"h","p":{"b":"a[rel=\"nofollow noopener sponsored\"]","o":[]}}]}]

@@ -31,6 +31,35 @@ private fun capped(
     then: String = find,
 ): String = "$find{,$X_MAX_ADS_PER_ANSWER};\$$then"
 
+/** One step of the filter: what goes, in which answers, and whether every place it finds is one ad. */
+private data class XAdStep(
+    val query: String,
+    val matches: String,
+    val url: String = X_GRAPHQL,
+    val oneAdEach: Boolean = true,
+)
+
+private val X_AD_STEPS: List<XAdStep> =
+    run {
+        val emptyThread = "..entries[?.content.items.length==0]"
+        val adRow = "..$X_ROWS[?..$X_AD_MARK]"
+        val adEntry = "..entries[?..$X_AD_MARK]"
+        val marked = "/\"promoted_?[mM]etadata\":\\{/"
+        val header = "/\"entry_?[iI]d\":\"header-image-prompt-ad-/"
+        val replies = "/\"entry_?[iI]d\":\"conversationthread-/"
+        listOf(
+            XAdStep(capped(adRow), marked),
+            // Only a post's replies: elsewhere X can send an empty module of its own.
+            XAdStep(capped(emptyThread), replies, X_REPLIES, oneAdEach = false),
+            XAdStep(capped(adRow, capped(adEntry)), marked),
+            XAdStep(capped("..entries[?.entryId^=$X_HEADER_AD_ID]"), header),
+            XAdStep(capped("..entries[?.entry_id^=$X_HEADER_AD_ID]"), header),
+        )
+    }
+
+/** The steps whose every removal is one ad, by their query: these are counted (see [withAdCount]). */
+internal val X_AD_ROW_QUERIES: Set<String> = X_AD_STEPS.filter { it.oneAdEach }.map { it.query }.toSet()
+
 /**
  * Takes X's ads out of its data before the page draws them, with uBlock Origin's own json-edit
  * scriptlets (see [ScriptletCatalog]), the way Brave and uBlock Origin do. In order:
@@ -46,25 +75,10 @@ private fun capped(
  * it never changes, adds or blocks a request.
  */
 internal val X_AD_SCRIPTLETS: List<String> =
-    run {
-        val emptyThread = "..entries[?.content.items.length==0]"
-        val adRow = "..$X_ROWS[?..$X_AD_MARK]"
-        val adEntry = "..entries[?..$X_AD_MARK]"
-        val marked = "/\"promoted_?[mM]etadata\":\\{/"
-        val header = "/\"entry_?[iI]d\":\"header-image-prompt-ad-/"
-        val replies = "/\"entry_?[iI]d\":\"conversationthread-/"
+    X_AD_STEPS.flatMap { (query, matches, url) ->
         listOf(
-            Triple(capped(adRow), marked, X_GRAPHQL),
-            // Only a post's replies: elsewhere X can send an empty module of its own.
-            Triple(capped(emptyThread), replies, X_REPLIES),
-            Triple(capped(adRow, capped(adEntry)), marked, X_GRAPHQL),
-            Triple(capped("..entries[?.entryId^=$X_HEADER_AD_ID]"), header, X_GRAPHQL),
-            Triple(capped("..entries[?.entry_id^=$X_HEADER_AD_ID]"), header, X_GRAPHQL),
-        ).flatMap { (query, matches, url) ->
-            listOf(
-                "json-edit-fetch-response, '$query', propsToMatch, $url",
-                "json-edit-xhr-response, '$query', propsToMatch, $url",
-                "json-edit, '$query', matches, $matches",
-            )
-        }
+            "json-edit-fetch-response, '$query', propsToMatch, $url",
+            "json-edit-xhr-response, '$query', propsToMatch, $url",
+            "json-edit, '$query', matches, $matches",
+        )
     }

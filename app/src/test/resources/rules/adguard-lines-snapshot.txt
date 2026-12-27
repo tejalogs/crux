@@ -1,0 +1,97 @@
+! Real lines of AdGuard Mobile App Banners, Other Annoyances and Mobile Ads for Crux's five sites, as
+! tools/list-mirror/build.py marked them on 2026-12-25 from the lists of 2026-12-24. For tests only.
+! By AdGuard, GPL-3.0: https://github.com/AdguardTeam/AdguardFilters/blob/master/LICENSE
+!~ adguard-app-banners x.com##button.bg-modal:has(> span.text-secondary + img[width="160"][height="160"])
+!~ adguard-app-banners x.com##body > button.fixed:has(> img[src^="https://abs.twimg.com/x-web/x-web/assets/scan-to-get-app-qr-"])
+!~ adguard-app-banners instagram.com##.x1t2pt76 > div.html-div:has(> div[tabindex="-1"] > div.x1iyjqo2 div.xjbqb8w > a[href^="https://applink.instagram.com/"])
+!~ adguard-app-banners instagram.com##.x1t2pt76 > div.html-div:has(> div[tabindex="-1"] > div.x1iyjqo2 div.xjbqb8w > a[href*="play.google.com"])
+!~ adguard-app-banners reddit.com##span[data-part="get-app-btn"]
+!~ adguard-app-banners linkedin.com##.upsell-bottom > .upsell-content:has(> a[href^="https://www.linkedinmobileapp.com/?appType="])
+!~ adguard-app-banners instagram.com##main + div:not([class]) > div[data-visualcompletion="ignore"] > div._abpk
+!~ adguard-app-banners x.com##article[data-testid="tweet"] div[data-testid="card.wrapper"]:has(> div[data-testid="card.layoutLarge.media"] > a[href="https://itunes.apple.com/app/id6670324846"])
+!~ adguard-app-banners linkedin.com##.cta-modal.windows-app-upsell
+!~ adguard-app-banners instagram.com##main ~ div:not([style]) > div[class] > div[style="width: 100%;"]
+!~ adguard-app-banners linkedin.com##.promo-bottom-sheet:style(display: none !important;)
+!~ adguard-app-banners linkedin.com##.base-promo
+!~ adguard-app-banners linkedin.com##.apptivation-promo
+!~ adguard-app-banners linkedin.com##.core-nav:style(margin-top:0px!important;)
+!~ adguard-app-banners linkedin.com###smartbanner-wormhole:style(display:none!important;)
+!~ adguard-app-banners linkedin.com##.header-container:style(margin-top:0px!important;)
+!~ adguard-app-banners instagram.com##main ~ nav > div > section.x1rozsjd
+!~ adguard-app-banners instagram.com##section._aa41
+!~ adguard-app-banners instagram.com##section._aa9j
+!~ adguard-app-banners instagram.com##section._9arc7
+!~ adguard-app-banners instagram.com##a[href^="https://itunes.apple.com/app/instagram/id389801252?"][role="alert"]
+!~ adguard-app-banners instagram.com##a[role="alert"][href^="https://play.google.com/store/apps/details?id=com.instagram.android"]
+!~ adguard-app-banners instagram.com###react-root > section > nav > div > div > section.xZ2Xk
+!~ adguard-app-banners instagram.com##main[role="main"] .APQi1
+!~ adguard-app-banners instagram.com##a[href^="https://www.microsoft.com"][href*="/store/apps"]
+!~ adguard-app-banners twitter.com##header[role="banner"] > ._3oxnid3o._3f2NsD-H
+!~ adguard-app-banners twitter.com###layers div[class="css-1dbjc4n r-l5o3uw r-97e31f"]
+!~ adguard-app-banners twitter.com##.toast.client_prompt
+!~ adguard-app-banners linkedin.com##.no-scroll:style(overflow:visible!important;)
+!~ adguard-app-banners linkedin.com##.shared-modal-open:style(overflow:visible!important;)
+!~ adguard-app-banners reddit.com,reddittorjg6rue252oqsxryoxengawnmo46qy4kyii5wtqnwfj4ooad.onion###configured-xpromo-mweb3x_mid_funnel_blocking_v1_30s:style(display: none !important;)
+!~ adguard-app-banners reddit.com,reddittorjg6rue252oqsxryoxengawnmo46qy4kyii5wtqnwfj4ooad.onion##.configured-xpromo
+!~ adguard-app-banners reddit.com,reddittorjg6rue252oqsxryoxengawnmo46qy4kyii5wtqnwfj4ooad.onion##.rpl-scroll-lock:not(#style_important):style(overflow: auto !important;)
+!~ adguard-app-banners reddit.com,reddittorjg6rue252oqsxryoxengawnmo46qy4kyii5wtqnwfj4ooad.onion##.scroll-is-blocked:not(#style_important):style(overflow: auto !important; touch-action: auto !important;)
+!~ adguard-app-banners reddit.com,reddittorjg6rue252oqsxryoxengawnmo46qy4kyii5wtqnwfj4ooad.onion###app-upsell-blocking-bottom-sheet-direct:style(display: none !important;)
+!~ adguard-app-banners reddit.com,reddittorjg6rue252oqsxryoxengawnmo46qy4kyii5wtqnwfj4ooad.onion##[id^="xpromo-"]
+!~ adguard-app-banners reddit.com,reddittorjg6rue252oqsxryoxengawnmo46qy4kyii5wtqnwfj4ooad.onion##shreddit-async-loader[paint-group="xpromo"][bundlename="app_selector"]:style(display: none !important;)
+!~ adguard-app-banners reddit.com,reddittorjg6rue252oqsxryoxengawnmo46qy4kyii5wtqnwfj4ooad.onion##body:not([style^="overflow:"]):not([class="rpl-scroll-lock"]):style(pointer-events: auto !important; overflow: auto !important;)
+!~ adguard-app-banners reddit.com,reddittorjg6rue252oqsxryoxengawnmo46qy4kyii5wtqnwfj4ooad.onion###nsfw-qr-dialog:contains(Scan this QR code to download the app now)
+!~ adguard-app-banners reddit.com,reddittorjg6rue252oqsxryoxengawnmo46qy4kyii5wtqnwfj4ooad.onion##shreddit-app > div.sidebar-grid.pdp:style(filter: unset !important;)
+!~ adguard-app-banners reddit.com,reddittorjg6rue252oqsxryoxengawnmo46qy4kyii5wtqnwfj4ooad.onion##.mobile-web-redirect-bar
+!~ adguard-app-banners reddit.com,reddittorjg6rue252oqsxryoxengawnmo46qy4kyii5wtqnwfj4ooad.onion##shreddit-async-loader[bundlename="bottom_bar_xpromo"]
+!~ adguard-app-banners reddit.com,reddittorjg6rue252oqsxryoxengawnmo46qy4kyii5wtqnwfj4ooad.onion##shreddit-experience-tree:style(display: none !important;)
+!~ adguard-app-banners reddit.com,reddittorjg6rue252oqsxryoxengawnmo46qy4kyii5wtqnwfj4ooad.onion##.theme-beta .sidebar-grid.fixed:style(position: unset !important;)
+!~ adguard-app-banners reddit.com,reddittorjg6rue252oqsxryoxengawnmo46qy4kyii5wtqnwfj4ooad.onion##.XPromoPopup.m-active
+!~ adguard-app-banners reddit.com,reddittorjg6rue252oqsxryoxengawnmo46qy4kyii5wtqnwfj4ooad.onion##.XPromoPopupRpl.m-active
+!~ adguard-app-banners reddit.com,reddittorjg6rue252oqsxryoxengawnmo46qy4kyii5wtqnwfj4ooad.onion###AppRouter-main-content > div[class] > div[class^="_"]:has(> div[class^="_"] > img[alt="QR Code to get the Reddit app"])
+!~ adguard-app-banners reddit.com,reddittorjg6rue252oqsxryoxengawnmo46qy4kyii5wtqnwfj4ooad.onion##.m-blurred:style(filter: none !important;)
+!~ adguard-app-banners reddit.com,reddittorjg6rue252oqsxryoxengawnmo46qy4kyii5wtqnwfj4ooad.onion##.XPromoBlockingModal:style(display: none !important;)
+!~ adguard-app-banners reddit.com,reddittorjg6rue252oqsxryoxengawnmo46qy4kyii5wtqnwfj4ooad.onion##.XPromoBlockingModalRpl:style(display: none !important;)
+!~ adguard-app-banners reddit.com,reddittorjg6rue252oqsxryoxengawnmo46qy4kyii5wtqnwfj4ooad.onion##div[class^="_"] > button[class*=" "]:has(> i.icon-qr_code)
+!~ adguard-app-banners reddit.com,reddittorjg6rue252oqsxryoxengawnmo46qy4kyii5wtqnwfj4ooad.onion##div[class="NavFrame"] div.XPromoBottomBar:style(display: none !important;)
+!~ adguard-app-banners reddit.com###sticky-community-header-open-app-cta
+!~ adguard-app-banners x.com###react-root main[class^="css-"] div[data-testid="primaryColumn"] > div[aria-label][class^="css-"] > div[class^="css-"] > div[class^="css-"]:has(> a[href^="https://apps.apple.com/app"])
+!~ adguard-app-banners x.com###react-root main[class^="css-"] > div[class^="css-"] > div[class^="css-"]:has(> a[href^="https://apps.apple.com/app"])
+!~ adguard-app-banners x.com###react-root main[class^="css-"] > div[class^="css-"] > div[class^="css-"]:has(> a[href^="market://details?id=com.twitter.android&referrer"])
+!~ adguard-app-banners x.com##div[class^="css-"]:has(> div[class^="css-"][style] > a[href^="https://apps.apple.com/app/apple-store/id333903271?"])
+!~ adguard-app-banners x.com##main > div[class] > div[class] > div[style^="background-color:"]:has(> a[href^="https://apps.apple.com/app/"])
+!~ adguard-app-banners twitter.com##div[style^="transform"] > div > div > div > div[data-testid="inlinePrompt"]:has(> div > a[href^="https://twitter.app.link/"])
+!~ adguard-app-banners linkedin.com##div[data-tracking-id="get_app_omni_bottom"]
+!~ adguard-app-banners x.com##.one-col\:hidden > .flex > a[href^="https://m.x.com/"][href*="?launch_app_store=true"]
+!~ adguard-other-annoyances instagram.com##div[class]:has(> div[class]:first-child > a[href="/explore/people/"]):style(position: absolute !important; left: -3000px !important;)
+!~ adguard-other-annoyances instagram.com##div[style*="opacity"] > div > div[class]:has(> div[class] > div[style] > div[style] > div[aria-labelledby] > div[class]:last-child > button)
+!~ adguard-other-annoyances instagram.com##._aagw:empty
+!~ adguard-other-annoyances reddit.com##faceplate-tracker[noun="static_left_rail_banner"]
+!~ adguard-other-annoyances instagram.com##div[style="max-height: 100%; max-width: 100%; width: 100%;"] div[style^="padding-bottom:"] + div.x1ey2m1c.xtijo5x.x1o0tod.x10l6tqk.x13vifvy:empty
+!~ adguard-other-annoyances instagram.com##div[style^="display: flex; flex-direction: column; padding-bottom:"] div[style^="padding-bottom:"] + div.x1ey2m1c.xtijo5x.x1o0tod.x10l6tqk.x13vifvy:empty
+!~ adguard-other-annoyances x.com,twitter.com##section[aria-labelledby^="accessible-list"] div[style^="transform"]:has(div[data-testid="tweetText"] > a:is([href^="https://jp.cookie-food.com/"],[href^="https://jp.cookicway.com/"]))
+!~ adguard-other-annoyances x.com,twitter.com##section[aria-labelledby^="accessible-list"] div[style^="transform"]:has(div[data-testid="card.wrapper"] + a:contains(/bokepchudai[0-9A-z]+\.blogspot|jp\.cookie-food\.com|jp\.cookicway\.com|zennnews\.com/))
+!~ adguard-other-annoyances x.com,twitter.com##section[aria-labelledby][role="region"] > div[aria-label] > div[style] > div[style^="transform: translate"] article[data-testid="tweet"]:has(> div[class] > div[class] > div[class] a[href^="/i/topics"][dir="auto"])
+!~ adguard-other-annoyances x.com##div[class*="@container/post-actions"] > div.relative:has(> div.flex > a[href="/i/account_analytics"])
+!~ adguard-other-annoyances reddit.com##advertise-button
+!~ adguard-other-annoyances twitter.com,x.com##article[data-testid="tweet"]:has(path[d$="10H8.996V8h7v7z"])
+!~ adguard-other-annoyances reddit.com,reddittorjg6rue252oqsxryoxengawnmo46qy4kyii5wtqnwfj4ooad.onion##shreddit-async-loader[bundlename="feed_announcement"]
+!~ adguard-other-annoyances x.com,twitter.com##article[data-testid="tweet"] > div[class^="css-"] > div[class^="css-"] > div[class^="css-"] > div[class^="css-"]:has(> div[style^="background-color:"] > button ~ div[class^="css-"] > a[href="/i/account_analytics"])
+!~ adguard-other-annoyances linkedin.com##div[data-id^="urn:li:lyndaCourse:"]
+!~ adguard-other-annoyances x.com,twitter.com##aside[role="complementary"]:has(> a[href="/i/premium_sign_up"])
+!~ adguard-other-annoyances x.com,twitter.com##div[aria-label="Trending"] > div div:has(>aside[aria-label="Subscribe to Premium"])
+!~ adguard-other-annoyances twitter.com,x.com##div[data-testid="primaryColumn"] nav[aria-live][role="navigation"] + div[class]:has(> div > div[role="status"] > div > div > a[href="/i/premium_sign_up"][style^="text-overflow:"])
+!~ adguard-other-annoyances twitter.com,x.com##div[aria-label] > div[class]:only-child > div[class]:only-child > div[class]:not([class*=" "]):has(> div[style="display: none !important;"])
+!~ adguard-other-annoyances reddit.com,reddittorjg6rue252oqsxryoxengawnmo46qy4kyii5wtqnwfj4ooad.onion##.content > section.newsletterbar
+!~ adguard-other-annoyances x.com,twitter.com##div[data-testid="primaryColumn"] > div[tabindex="0"] > div[class^="css-"] > div[class^="css-"][class*=" r-"] > div[class^="css-"][class*=" r-"] > div[class^="css-"] > div[class^="css-"][class*=" r-"] > div[class^="css-"] > div[class^="css-"][class*=" r-"][style^="background-color: rgb("]
+!~ adguard-other-annoyances x.com,twitter.com##div[data-testid="profileAnalyticsUpsell"]
+!~ adguard-other-annoyances x.com,twitter.com##div[data-testid="verified_profile_upsell"]
+!~ adguard-other-annoyances reddit.com,reddittorjg6rue252oqsxryoxengawnmo46qy4kyii5wtqnwfj4ooad.onion##div[data-testid="frontpage-sidebar"] > div[class]:has(> div[class][data-redditstyle="false"] > div[class] > div[class] > button:contains(Try Now))
+!~ adguard-other-annoyances reddit.com,reddittorjg6rue252oqsxryoxengawnmo46qy4kyii5wtqnwfj4ooad.onion##.premium-banner-outer
+!~ adguard-other-annoyances reddit.com,reddittorjg6rue252oqsxryoxengawnmo46qy4kyii5wtqnwfj4ooad.onion##body > .footer-parent:style(height: calc(100%)!important; padding:0px!important;)
+!~ adguard-mobile-ads reddit.com,reddittorjg6rue252oqsxryoxengawnmo46qy4kyii5wtqnwfj4ooad.onion##article[id] > a[href^="https://alb.reddit.com/"] ~ *
+!~ adguard-mobile-ads reddit.com,reddittorjg6rue252oqsxryoxengawnmo46qy4kyii5wtqnwfj4ooad.onion##.BannerAd__320x50
+!~ adguard-mobile-ads linkedin.com##ol.feed-container > li.feed-item:has(> article[data-is-sponsored])
+!~ adguard-mobile-ads reddit.com,reddittorjg6rue252oqsxryoxengawnmo46qy4kyii5wtqnwfj4ooad.onion##.PostsList > div article:has(> .Post__header-wrapper .PostHeader__post-descriptor-line-overflow > span > .PostHeader__promoted-post-descriptor)
+!~ adguard-mobile-ads reddit.com,reddittorjg6rue252oqsxryoxengawnmo46qy4kyii5wtqnwfj4ooad.onion##.PostsList > div:not([class]):not([id]) > div:not([class]):not([id]) > article.Post:has(> .adLinkBar)
+!~ adguard-mobile-ads reddit.com,reddittorjg6rue252oqsxryoxengawnmo46qy4kyii5wtqnwfj4ooad.onion##.PostsList > span > article:has(> .adLinkBar)
+!~ adguard-mobile-ads reddit.com,reddittorjg6rue252oqsxryoxengawnmo46qy4kyii5wtqnwfj4ooad.onion##.CommentsPage > article[class][id]:has(> div[class] > a > div[class]:contains(Promoted))

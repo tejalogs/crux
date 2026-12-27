@@ -170,10 +170,8 @@ internal fun DataHousekeepingSection(modifier: Modifier = Modifier) {
                                 .makeText(
                                     context,
                                     context.applicationContext.getString(
-                                        R.string.storage_purge_success,
-                                        result.purgedTimelineEntries,
+                                        R.string.storage_old_posts_removed,
                                         result.purgedStatuses,
-                                        result.durationMs,
                                     ),
                                     Toast.LENGTH_SHORT,
                                 ).show()

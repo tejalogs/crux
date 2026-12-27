@@ -18,7 +18,7 @@ class LiveWebInstagramTweaksTest {
         val title = Regex(labelPattern(IG_SUGGESTED_BLOCK_LABELS), RegexOption.IGNORE_CASE)
         listOf("Suggested for you", "Suggested reels", "Suggested Reels").forEach { assertTrue(it, title.containsMatchIn(it)) }
         assertFalse(title.containsMatchIn("Suggested for you based on your activity today"))
-        assertFalse("off by default, so the default script has none of it", script(SiteWebSettings.defaultsFor(LiveWebSite.Instagram).tweaks).contains("igSuggestSeen"))
+        assertTrue("on by default", script(SiteWebSettings.defaultsFor(LiveWebSite.Instagram).tweaks).contains("igSuggestSeen"))
     }
 
     @Test
@@ -140,16 +140,14 @@ class LiveWebInstagramTweaksTest {
     }
 
     @Test
-    fun hideVideosHidesPostsWithVideoOrReelLinksButNeverOnAnOpenedPostOrReel() {
+    fun hideVideosWorksPostByPostOnTheHomeFeedOnly() {
+        val rule = SiteTweak.InstagramHideVideos.rule
+        assertEquals("igVideoPost(r)", rule.rowTest)
+        assertTrue("no CSS rule, so an opened post is never matched by a selector", rule.css.isEmpty())
         val js = script(setOf(SiteTweak.InstagramHideVideos))
-        assertTrue(js.contains("a.querySelector('video,a[href*=\"/reel/\"]')"))
-        assertTrue("skips an opened post's page", js.contains("postDetailId()!==null"))
-        assertTrue("skips the Reels pages", js.contains("isImmersive()"))
-        assertTrue(js.contains("reels?"))
-        assertTrue("home feed only", js.contains("if((location.pathname||'')!=='/')return;"))
-        assertTrue("never a post inside a dialog", js.contains("a.closest('[role=\"dialog\"]')"))
-        assertTrue(js.contains("if(hide(a,true))hiddenEls.add(a);"))
-        assertTrue("no CSS rule, so an opened post is never matched by a selector", SiteTweak.InstagramHideVideos.rule.css.isEmpty())
+        assertTrue("the feed is the home page and nothing else", js.contains("if((location.pathname||'')!=='/')return null;"))
+        assertTrue("never a post inside a dialog", js.contains("r.closest('[role=\"dialog\"]')"))
+        assertFalse("the end of the feed belongs to the switch for suggestions", js.contains("setCaughtUp(true)"))
     }
 
     @Test

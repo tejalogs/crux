@@ -170,6 +170,12 @@ class LiveWebRoutesTest {
     }
 
     @Test
+    fun aSiteWithAnUnderscoreInItsNameOpens() {
+        val link = "https://my_blog.example.com/post"
+        assertEquals(LinkTarget.SystemBrowser(link), resolveLinkTarget(link))
+    }
+
+    @Test
     fun linksWithUnescapedCharactersStillReachTheBrowser() {
         assertEquals(
             LinkTarget.SystemBrowser("https://example.com/a b|c"),

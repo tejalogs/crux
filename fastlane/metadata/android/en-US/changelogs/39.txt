@@ -1,0 +1,9 @@
+Instagram ads out of its data, links from other apps
+- Instagram story, Reels and feed ads Crux recognises leave its data. On by default; Instagram could notice.
+- LinkedIn and Reddit hide more promoted posts.
+- "Open in Crux" in the share sheet, and site links can open in Crux.
+- A crashed tab rebuilds once, then waits for Reload.
+- English only for now.
+- "I still see ads" opens a report you check first.
+- Site fixes are checked up to every 2 hours.
+- RSS skips known tracking pixels.

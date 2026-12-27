@@ -14,9 +14,9 @@ RepoType: git
 Repo: https://github.com/tejalogs/crux.git
 
 Builds:
-  - versionName: 2.3.0
-    versionCode: 38
-    commit: v2.3.0
+  - versionName: 2.4.0
+    versionCode: 39
+    commit: v2.4.0
     subdir: app
     sudo:
       - apt-get update
@@ -35,5 +35,5 @@ AntiFeatures:
 AutoUpdateMode: Version
 UpdateCheckMode: Tags
 UpdateCheckData: fdroid.properties|versionCode=(\d+)||
-CurrentVersion: 2.3.0
-CurrentVersionCode: 38
+CurrentVersion: 2.4.0
+CurrentVersionCode: 39

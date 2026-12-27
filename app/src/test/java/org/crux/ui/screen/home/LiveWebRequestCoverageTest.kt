@@ -38,6 +38,19 @@ class LiveWebRequestCoverageTest {
     }
 
     @Test
+    fun instagramAndLinkedInRequestsAreSeenAndNotStoppedUnlessThePersonAsks() {
+        listOf(LiveWebSite.Instagram to "connect.facebook.net", LiveWebSite.LinkedIn to "snap.licdn.com").forEach { (site, tracker) ->
+            val config = LiveWebConfig.defaultsFor(site)
+            assertEquals(ProtectionLevel.Standard, config.protection)
+            val before = counters.blockedRequestsBySite.value[site] ?: 0L
+            assertNull(siteRequestResponse(site, config, tracker, counters))
+            assertEquals(listOf(tracker), hostsOf(site).map { it.host })
+            assertEquals(0, hostsOf(site).single().blocked)
+            assertEquals(before, counters.blockedRequestsBySite.value[site] ?: 0L)
+        }
+    }
+
+    @Test
     fun strictSitesRefuseTrackersAndRecordTheBlock() {
         val config = LiveWebConfig.defaultsFor(LiveWebSite.Reddit)
         assertEquals(ProtectionLevel.Strict, config.protection)
@@ -50,6 +63,39 @@ class LiveWebRequestCoverageTest {
         val hosts = hostsOf(LiveWebSite.Reddit)
         assertEquals(1, hosts.first { it.host == "stats.g.doubleclick.net" }.blocked)
         assertEquals(0, hosts.first { it.host == "www.reddit.com" }.blocked)
+    }
+
+    @Test
+    fun theEmptyAnswerNamesThePageThatAskedSoCallsWithCookiesDoNotFail() {
+        val named = blockedTrackerResponse("https://www.reddit.com").responseHeaders
+        assertEquals("https://www.reddit.com", named["Access-Control-Allow-Origin"])
+        assertEquals("true", named["Access-Control-Allow-Credentials"])
+        // No page named, or something that is not a web address: anyone may read an empty answer, without cookies.
+        listOf(null, "", "null", "file://").forEach { origin ->
+            val open = blockedTrackerResponse(origin).responseHeaders
+            assertEquals("*", open["Access-Control-Allow-Origin"])
+            assertNull(open["Access-Control-Allow-Credentials"])
+        }
+    }
+
+    @Test
+    fun aStoppedRequestIsAnsweredForItsOwnPage() {
+        val request =
+            object : android.webkit.WebResourceRequest {
+                override fun getUrl() = android.net.Uri.parse("https://stats.g.doubleclick.net/r/collect")
+
+                override fun isForMainFrame() = false
+
+                override fun isRedirect() = false
+
+                override fun hasGesture() = false
+
+                override fun getMethod() = "POST"
+
+                override fun getRequestHeaders() = mapOf("origin" to "https://www.reddit.com")
+            }
+        val answer = siteRequestResponse(LiveWebSite.Reddit, LiveWebConfig.defaultsFor(LiveWebSite.Reddit), request, counters)
+        assertEquals("https://www.reddit.com", answer!!.responseHeaders["Access-Control-Allow-Origin"])
     }
 
     @Test

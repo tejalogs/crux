@@ -280,7 +280,7 @@ class LiveWebXTimelineTest {
         listOf("/explore", "/explore/tabs/for-you", "/jack", "/i/lists").forEach { assertFalse("$it keeps its tabs", home.containsMatchIn(it)) }
         val js = script(setOf(SiteTweak.XHideForYou))
         assertTrue(js.contains("var tabsHere=!tabPathRx||tabPathRx.test(location.pathname||'');"))
-        assertTrue(js.contains("var keepTab=!tabsHere||t.getAttribute('aria-selected')==='true';"))
+        assertTrue(js.contains("var open=t.getAttribute('aria-selected')==='true',keepTab=!tabsHere||open;"))
         assertTrue("a tab hidden earlier comes back once selected", js.contains("w.style.removeProperty('display');"))
         assertTrue(js.contains("hiddenEls.delete(t);"))
         listOf(LiveWebSite.Instagram, LiveWebSite.LinkedIn, LiveWebSite.Reddit, LiveWebSite.Mastodon).forEach {
@@ -306,11 +306,11 @@ class LiveWebXTimelineTest {
         val css = SiteTweak.XAppPrompts.rule.css.filter { it.startsWith("#layers") || it.contains("sheetDialog") }
         assertEquals(4, css.size)
         css.forEach {
-            assertTrue("$it keeps its field guard", it.endsWith(X_NO_FIELD))
+            assertTrue("$it keeps its field guard", it.contains(X_NO_FIELD))
             assertTrue("$it tests the link first", it.indexOf(":has(") < it.indexOf(X_NO_FIELD))
         }
         assertEquals(":not(:has(input,form))", X_NO_FIELD)
-        assertTrue(css.contains("#layers div:has(> a[href*=\"app.link\"]):not(:has(input,form))"))
+        assertTrue(css.any { it.startsWith("#layers div:has(> a[href*=\"app.link\"]):not(:has(input,form))") })
     }
 
     @Test

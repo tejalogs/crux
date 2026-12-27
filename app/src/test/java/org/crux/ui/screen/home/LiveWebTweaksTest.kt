@@ -32,10 +32,7 @@ class LiveWebTweaksTest {
         val off = SiteTweak.entries.filterNot { it in SiteWebSettings.defaultsFor(it.site).tweaks }.toSet()
         assertEquals(
             setOf(
-                SiteTweak.InstagramSuggested,
                 SiteTweak.InstagramStories,
-                SiteTweak.XHideForYou,
-                SiteTweak.LinkedInSuggested,
                 SiteTweak.RedditUnblurNsfw,
                 SiteTweak.XHideVideos,
                 SiteTweak.InstagramHideVideos,
@@ -46,12 +43,57 @@ class LiveWebTweaksTest {
     }
 
     @Test
-    fun everySiteHasTweaksAndOnlyXRedditAndLinkedInBlockAutoplayByDefault() {
-        val autoplayBlocked = setOf(LiveWebSite.X, LiveWebSite.Reddit, LiveWebSite.LinkedIn)
+    fun everySiteHasTweaksAndWaitsForATapBeforeVideoPlays() {
         LiveWebSite.entries.forEach { site ->
             assertTrue("$site has no tweaks", SiteTweak.forSite(site).isNotEmpty())
-            assertEquals("$site blockAutoplay default", site in autoplayBlocked, SiteWebSettings.defaultsFor(site).blockAutoplay)
+            assertTrue("$site plays video by itself", SiteWebSettings.defaultsFor(site).blockAutoplay)
+            assertTrue("$site is not hidden for", SiteWebSettings.defaultsFor(site).hiding)
         }
+    }
+
+    @Test
+    fun theWholeSiteSwitchShowsTheSiteAsItIsAndKeepsEveryChoice() {
+        val rules = CommunityRules(css = listOf(".ad"))
+        val chosen = WebPrivacySettings.Default.updateSite(LiveWebSite.Reddit) { it.withTweak(SiteTweak.RedditAi, false) }
+        val off = chosen.updateSite(LiveWebSite.Reddit) { it.withHiding(false) }
+        val config = off.configFor(LiveWebSite.Reddit, SiteRulesOverlay.Empty, rules)
+        assertTrue(config.tweaks.isEmpty())
+        assertTrue(config.communityRules.isEmpty)
+        assertEquals("nothing is blocked either", ProtectionLevel.Standard, config.protection)
+        assertTrue("video still waits for a tap", config.blockAutoplay)
+        assertEquals(chosen, off.updateSite(LiveWebSite.Reddit) { it.withHiding(true) })
+    }
+
+    @Test
+    fun listRulesThatBelongToASwitchFollowIt() {
+        val rules = CommunityRules(css = listOf(".ad"), bySwitch = mapOf(SiteTweak.LinkedInSuggested to CommunityRules(css = listOf(".course"))))
+        val on = WebPrivacySettings.Default.updateSite(LiveWebSite.LinkedIn) { it.withTweak(SiteTweak.LinkedInSuggested, true) }
+        val off = on.updateSite(LiveWebSite.LinkedIn) { it.withTweak(SiteTweak.LinkedInSuggested, false) }
+        val stopped = SiteRulesOverlay("1", mapOf(SiteTweak.LinkedInSuggested to TweakPatch(disable = true)))
+        val shown = ShownForNow(untilMs = 1, tweaks = setOf(SiteTweak.LinkedInSuggested))
+
+        fun css(
+            settings: WebPrivacySettings,
+            fixes: SiteRulesOverlay = SiteRulesOverlay.Empty,
+            forNow: ShownForNow? = null,
+        ) = settings.configFor(LiveWebSite.LinkedIn, fixes, rules, forNow).communityRules.css
+        assertEquals(listOf(".ad", ".course"), css(on))
+        assertEquals(listOf(".ad"), css(off))
+        assertEquals("a site fix turned the switch off", listOf(".ad"), css(on, fixes = stopped))
+        assertEquals("shown for ten minutes", listOf(".ad"), css(on, forNow = shown))
+    }
+
+    @Test
+    fun showForNowRestsOneSwitchOrTheWholeSite() {
+        val rules = CommunityRules(css = listOf(".ad"))
+        fun config(shown: ShownForNow?) = WebPrivacySettings.Default.configFor(LiveWebSite.Instagram, SiteRulesOverlay.Empty, rules, shown)
+        val usual = config(null)
+        val reels = config(ShownForNow(untilMs = 1, tweaks = setOf(SiteTweak.InstagramReels)))
+        assertEquals(usual.tweaks - SiteTweak.InstagramReels, reels.tweaks)
+        assertEquals("the ad lists stay on while Reels are shown", rules, reels.communityRules)
+        val everything = config(ShownForNow(untilMs = 1))
+        assertTrue(everything.tweaks.isEmpty())
+        assertTrue(everything.communityRules.isEmpty)
     }
 
     @Test
@@ -98,11 +140,10 @@ class LiveWebTweaksTest {
         assertTrue(igAll.contains("Sponsored"))
         assertTrue(igAll.contains("Suggested for you"))
         assertTrue(igAll.contains("play.google.com"))
-        // Default Instagram script keeps Suggested posts off to avoid hiding feed content during scroll.
-        assertFalse(all.contains("Suggested for you"))
+        assertTrue("suggested posts are hidden by default", all.contains("Suggested for you"))
 
         val noReels = script(LiveWebSite.Instagram, SiteWebSettings.defaultsFor(LiveWebSite.Instagram).tweaks - SiteTweak.InstagramReels)
-        assertFalse(noReels.contains("/reels/"))
+        assertFalse(noReels.contains("a[href=\\\"/reels/\\\"]"))
         assertTrue(noReels.contains("Sponsored"))
 
         val onlyAds = script(LiveWebSite.Instagram, setOf(SiteTweak.InstagramAds))
@@ -123,12 +164,12 @@ class LiveWebTweaksTest {
         assertTrue(all.contains("data-testid=\\\"trend\\\""))
         assertTrue(all.contains("Grok"))
         assertTrue(all.contains("premium_sign_up"))
-        assertFalse("For you tab is off by default", all.contains("For you"))
+        assertTrue("the For you tab is hidden by default", all.contains("For you"))
         assertFalse("BottomBar must not be hidden so X login works", all.contains("data-testid=\\\"BottomBar\\\""))
         assertFalse("Don't miss what's happening must not be in prompts to avoid hiding login bar", all.contains("Don['’]t miss what['’]s happening"))
 
-        val withForYou = script(LiveWebSite.X, SiteWebSettings.defaultsFor(LiveWebSite.X).tweaks + SiteTweak.XHideForYou)
-        assertTrue(withForYou.contains("For you"))
+        val withoutHideForYou = script(LiveWebSite.X, SiteWebSettings.defaultsFor(LiveWebSite.X).tweaks - SiteTweak.XHideForYou)
+        assertFalse(withoutHideForYou.contains("For you"))
 
         val noGrok = script(LiveWebSite.X, SiteWebSettings.defaultsFor(LiveWebSite.X).tweaks - SiteTweak.XPremiumGrok)
         assertFalse(noGrok.contains("Grok"))
@@ -514,11 +555,12 @@ class LiveWebTweaksTest {
     }
 
     @Test
-    fun openLinksInReaderDefaultsOffAndFollowsToggle() {
-        assertFalse(WebPrivacySettings.Default.openLinksInReader)
-        assertFalse(WebPrivacySettings.Default.configFor(LiveWebSite.X).openInReader)
-        val enabled = WebPrivacySettings.Default.copy(openLinksInReader = true)
-        assertTrue(enabled.configFor(LiveWebSite.X).openInReader)
+    fun choosingWhereLinksOpenLoadsNoPageAgain() {
+        val before = WebPrivacySettings.Default
+        assertFalse(before.openLinksInReader)
+        assertTrue(before.openLinksInCrux)
+        val changed = before.copy(openLinksInReader = true, openLinksInCrux = false)
+        LiveWebSite.entries.forEach { assertEquals(before.configFor(it), changed.configFor(it)) }
     }
 
     @Test
@@ -702,7 +744,7 @@ class LiveWebTweaksTest {
         assertTrue(xJs.contains(bridgePtrMessage(allow = false)))
         assertTrue(xJs.contains("canHide"))
         assertTrue("the tapped post stays in the closure", xJs.contains("if(p){tapPost=p;tapAt=Date.now();}"))
-        assertTrue("the bookmark script asks for it by event", xJs.contains("nListen.call(window,'${EngineMarks.tapEvent}',function(ev){"))
+        assertTrue("the bookmark script asks for it by event", xJs.contains("nListen('${EngineMarks.tapEvent}',function(ev){"))
         assertTrue(EXTRACT_BOOKMARK_POST_SCRIPT.contains("new CustomEvent('${EngineMarks.tapEvent}', { detail: tapAsk })"))
         assertFalse("no tap timestamp is written into the page", xJs.contains("String(Date.now())"))
         assertFalse(xJs.contains("LastTappedPost"))
@@ -907,7 +949,7 @@ class LiveWebTweaksTest {
         assertNotEquals(bridgeRedditNsfwNoteMessage("abc"), bridgeBookmarkMessage("abc"))
         listOf(SiteWebSettings.defaultsFor(LiveWebSite.Reddit).tweaks, SiteTweak.forSite(LiveWebSite.Reddit).toSet()).forEach { tweaks ->
             val js = requireNotNull(buildSiteScript(LiveWebSite.Reddit, tweaks, bridgeToken = "abc"))
-            assertTrue("the note is posted with or without the NSFW tweak", js.contains("nPost(\"${bridgeRedditNsfwNoteMessage("abc")}\");"))
+            assertTrue("the note is posted with or without the NSFW tweak", js.contains("nPost(nSay.nsfw);") && js.contains("nsfw:\"${bridgeRedditNsfwNoteMessage("abc")}\""))
             assertFalse(js.contains("__BRIDGE_NSFW_NOTE__"))
             assertTrue("once per URL", js.contains("if(qCollapsed&&keep.nsfwNoteUrl!==location.href){"))
             assertTrue("only on Reddit's own pages", js.contains("if(hasShadowDom){"))
@@ -1047,7 +1089,7 @@ class LiveWebTweaksTest {
         }
         val tokenJs = requireNotNull(buildSiteScript(LiveWebSite.LinkedIn, SiteWebSettings.defaultsFor(LiveWebSite.LinkedIn).tweaks, bridgeToken = "t1"))
         assertTrue(
-            tokenJs.contains("\"${bridgePtrMessage(allow = true, bridgeToken = "t1")}\":\"${bridgePtrMessage(allow = false, bridgeToken = "t1")}\""),
+            tokenJs.contains("ptrOn:\"${bridgePtrMessage(allow = true, bridgeToken = "t1")}\",ptrOff:\"${bridgePtrMessage(allow = false, bridgeToken = "t1")}\""),
         )
     }
 
@@ -1059,7 +1101,7 @@ class LiveWebTweaksTest {
             assertTrue(js.contains("var p=c.shadowRoot?c.shadowRoot.querySelectorAll('.prompt'):[];"))
             assertTrue("an ungated container is never collapsed", js.contains("if(!gated||qDeepMedia(c,0,was)){"))
             assertTrue("the grace period starts on screen", js.contains("if(!qInView(box)){qOff=true;return;}"))
-            assertTrue("an off-screen box is checked again on scroll", js.contains("nListen.call(window,'scroll',function(){schedule();},{capture:true,passive:true});"))
+            assertTrue("an off-screen box is checked again on scroll", js.contains("nListen('scroll',function(){schedule();},{capture:true,passive:true});"))
             assertTrue("the note goes only when a box was collapsed", js.contains("if(qCollapsed&&keep.nsfwNoteUrl!==location.href){"))
             assertFalse(js.contains("qGated&&"))
             assertTrue("a 1x1 pixel or hidden poster is not media", js.contains("var qSized=function(e){var r=e.getBoundingClientRect();return r.width>2&&r.height>2;};"))

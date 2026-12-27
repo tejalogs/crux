@@ -62,10 +62,17 @@ private val ROW_SCREENS: Set<Route.Settings> =
         Route.Settings.Storage,
         Route.Settings.About,
         Route.Settings.Advanced,
+        Route.Settings.Calm,
     )
 
+/** "Ads and distractions" has a route of its own for each site, and every one of them has rows. */
+private fun hasRows(route: Route.Settings): Boolean = route in ROW_SCREENS || route is Route.Settings.PrivacyTweaks
+
+/** A site's card opens and comes to the top because its route names the site, so it needs no request. */
+private val SITE_CARD_IDS: Set<String> = SITES_IN_ORDER.map(::siteSearchId).toSet()
+
 /** Whether opening this result should scroll to a row on its screen (it is a setting, not a screen). */
-internal fun SettingsSearchEntry.scrollsToRow(): Boolean = path.isNotEmpty() && route in ROW_SCREENS
+internal fun SettingsSearchEntry.scrollsToRow(): Boolean = path.isNotEmpty() && hasRows(route) && id !in SITE_CARD_IDS
 
 /** One pending request at a time: set by the search results, taken by the matching row. */
 internal object SettingsSearchFocus {

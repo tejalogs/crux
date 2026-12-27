@@ -1,0 +1,145 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The shield in the dock -->
+    <string name="site_shield">What Crux hid on %1$s</string>
+    <plurals name="site_shield_ads">
+        <item quantity="one">What Crux hid on %1$s, %2$d ad</item>
+        <item quantity="other">What Crux hid on %1$s, %2$d ads</item>
+    </plurals>
+    <string name="site_shield_off">What Crux hides on %1$s, turned off</string>
+    <string name="site_shield_shown">What Crux hides on %1$s, shown for now</string>
+    <string name="site_shield_stepped_back">What Crux hides on %1$s, paused after a notice about your account</string>
+
+    <!-- The sentence at the top. The list is made of the words below. -->
+    <!-- The only word below that names one thing. -->
+    <string name="site_sheet_hides_reels_tab">The Reels tab is hidden.</string>
+    <string name="site_sheet_hides_one">%1$s are hidden.</string>
+    <string name="site_sheet_hides_two">%1$s and %2$s are hidden.</string>
+    <string name="site_sheet_hides_three">%1$s, %2$s and %3$s are hidden.</string>
+    <string name="site_sheet_hides_parts">Some things are hidden. The switches below say which.</string>
+    <string name="site_sheet_hides_lists">Only what the public block lists catch is hidden.</string>
+    <string name="site_sheet_hides_paused">Nothing is hidden: the switches that hide things are paused for now.</string>
+    <string name="site_sheet_hides_nothing">Nothing is hidden: the switches that hide things are off.</string>
+    <string name="site_sheet_off">Nothing is hidden: %1$s shows as it is.</string>
+    <plurals name="site_sheet_all_shown">
+        <item quantity="one">Everything is shown for %1$d more minute.</item>
+        <item quantity="other">Everything is shown for %1$d more minutes.</item>
+    </plurals>
+    <!-- Asked for on a page that cannot change yet. site_sheet_starts_later stands above it and says when. -->
+    <string name="site_sheet_all_shown_later">Everything will be shown for a few minutes.</string>
+    <string name="site_sheet_all_shown_over">Everything is still shown. Hiding starts again when you leave %1$s.</string>
+    <plurals name="site_sheet_part_shown">
+        <item quantity="one">%1$s are shown for %2$d more minute.</item>
+        <item quantity="other">%1$s are shown for %2$d more minutes.</item>
+    </plurals>
+    <string name="site_sheet_part_shown_later">%1$s will be shown for a few minutes.</string>
+    <string name="site_sheet_part_shown_over">%1$s are still shown. Hiding starts again when you leave %2$s.</string>
+    <!-- Only "hides nothing": videos may still wait for a tap, and the switch for that is right below. -->
+    <string name="site_sheet_stepped_back">%1$s showed a notice about your account, so Crux hides nothing there until %2$s.</string>
+    <string name="site_sheet_thing_ads">ads</string>
+    <!-- Reels by people the person follows stay in the feed, so "Reels are hidden" would say too much. -->
+    <string name="site_sheet_thing_reels">the Reels tab</string>
+    <!-- While that switch rests, every Reel shows. -->
+    <string name="site_sheet_thing_reels_shown">Reels</string>
+    <string name="site_sheet_thing_videos">video posts</string>
+    <string name="site_sheet_thing_suggestions">suggestions</string>
+    <string name="site_sheet_thing_trends">trends</string>
+    <string name="site_sheet_thing_news">news items</string>
+    <string name="site_sheet_thing_prompts">app prompts</string>
+    <string name="site_sheet_thing_some">some things</string>
+    <string name="site_sheet_switch_label">Hide things on %1$s</string>
+    <string name="site_sheet_switch_spoken">%1$s. %2$s</string>
+    <string name="site_sheet_reloads">The page reloads when you close this.</string>
+    <!-- In a chat or over a half-written post, which a reload would lose. -->
+    <string name="site_sheet_starts_later">This starts after you open another page.</string>
+
+    <!-- What happened on the page -->
+    <string name="site_sheet_counts_title">On this page so far</string>
+    <string name="site_sheet_counts_none">Nothing to hide on this page so far.</string>
+    <plurals name="site_sheet_ads_hidden">
+        <item quantity="one">%1$d ad hidden</item>
+        <item quantity="other">%1$d ads hidden</item>
+    </plurals>
+    <plurals name="site_sheet_extras_hidden">
+        <item quantity="one">%1$d suggestion or prompt hidden</item>
+        <item quantity="other">%1$d suggestions and prompts hidden</item>
+    </plurals>
+    <plurals name="site_sheet_requests_stopped">
+        <item quantity="one">%1$d tracker request stopped</item>
+        <item quantity="other">%1$d tracker requests stopped</item>
+    </plurals>
+    <plurals name="site_sheet_swipes_stopped">
+        <item quantity="one">%1$d swipe to a next video stopped</item>
+        <item quantity="other">%1$d swipes to a next video stopped</item>
+    </plurals>
+    <string name="site_sheet_requests_shows">On %1$s, Crux only changes what the page shows. It leaves the page\'s requests alone.</string>
+    <string name="site_sheet_requests_reads">On %1$s, Crux only changes what the page reads and shows. It leaves the page\'s requests alone.</string>
+    <string name="site_sheet_requests_strict">Strict is on for %1$s, so requests to known trackers are stopped. That can raise the chance that your account is flagged.</string>
+
+    <!-- The two buttons -->
+    <string name="site_sheet_report">I still see an ad</string>
+    <string name="site_sheet_show_all">Show everything for %1$d minutes</string>
+    <string name="site_sheet_hide_again">Hide again</string>
+
+    <!-- The switches -->
+    <string name="site_sheet_switches">Switches</string>
+    <string name="site_sheet_switches_on">%1$d of %2$d on</string>
+    <string name="site_sheet_switch_on_site">%1$s, %2$s</string>
+    <string name="site_sheet_switches_all">Show all %1$d switches</string>
+    <string name="site_sheet_switches_few">Show fewer</string>
+    <string name="site_sheet_explain">What each switch does</string>
+    <string name="site_sheet_explain_less">Hide the explanations</string>
+    <string name="site_sheet_kept_off">Your other choices are kept. They count again when hiding is on.</string>
+    <string name="site_sheet_kept_shown">Your other choices are kept. They count again when the time is up.</string>
+    <string name="site_sheet_kept_stepped_back">Your choices count again after that, or when you turn hiding on yourself.</string>
+    <string name="site_sheet_paused">Paused until the rules catch up</string>
+    <string name="site_sheet_resting">Shown for a few minutes</string>
+    <string name="site_sheet_tap_to_play">Videos wait for a tap</string>
+    <string name="site_sheet_tap_to_play_description">Videos don\'t start by themselves as you scroll.</string>
+
+    <!-- The rules -->
+    <string name="site_sheet_changed">%1$s changed its pages. Some things may show until the rules catch up.</string>
+    <string name="site_sheet_rules_updated">Rules updated %1$s</string>
+    <string name="site_sheet_rules_version">Rules version %1$s</string>
+    <string name="site_sheet_rules_built_in">Crux uses the rules it came with.</string>
+    <string name="site_sheet_rules_off">\"Get site fixes\" is off, so Crux uses the rules it came with.</string>
+    <string name="site_sheet_rules_check">Check now</string>
+    <string name="site_sheet_rules_settings">Open settings</string>
+    <string name="site_sheet_rules_checking">Looking for newer rules</string>
+    <string name="site_sheet_rules_newest">You have the newest rules.</string>
+    <string name="site_sheet_rules_new">Newer rules are in. They start when you close this.</string>
+    <string name="site_sheet_rules_new_later">Newer rules are in. They start after you open another page.</string>
+    <!-- Where nothing is hidden, so no rule starts by closing the sheet. -->
+    <string name="site_sheet_rules_new_unused">Newer rules are in.</string>
+    <string name="site_sheet_rules_failed">Couldn\'t check just now. The rules you have still work.</string>
+
+    <!-- The ways on -->
+    <string name="site_sheet_edit_tabs">Edit tabs</string>
+    <string name="site_sheet_calm">Calm settings</string>
+    <string name="site_sheet_all_sites">All sites</string>
+    <string name="site_sheet_reset">Reset this site</string>
+    <string name="site_sheet_reset_nothing">Everything here is as it came.</string>
+    <string name="site_sheet_reset_done">%1$s is back to how it came.</string>
+    <string name="site_sheet_undo">Undo</string>
+
+    <!-- "I still see an ad" -->
+    <string name="site_report_back">Back</string>
+    <string name="site_report_spot_title">What was it?</string>
+    <string name="site_report_spot_post">A post in the feed</string>
+    <string name="site_report_spot_between">Between stories or Reels</string>
+    <string name="site_report_spot_replies">In the replies</string>
+    <string name="site_report_spot_prompt">A prompt or pop-up</string>
+    <string name="site_report_spot_other">Something else</string>
+    <string name="site_report_text_title">What will be sent</string>
+    <string name="site_report_text_note">No name, no address and nothing from the page is in it. It leaves the phone only when you tap one of these buttons.</string>
+    <string name="site_report_public">Opening it hands GitHub this text. It is public only once you submit it there.</string>
+    <string name="site_report_github">Open on GitHub</string>
+    <string name="site_report_copy">Copy</string>
+    <string name="site_report_copied">Copied</string>
+    <string name="site_report_share">Share</string>
+    <string name="site_report_no_app">No app found that can open this.</string>
+    <string name="site_report_rules_old">Newer rules may already hide it.</string>
+    <string name="site_report_rules_off">\"Get site fixes\" is off. Newer rules may already hide it.</string>
+    <string name="site_report_rules_new">Newer rules are in. Close this and look again before you report it.</string>
+    <string name="site_report_rules_new_later">Newer rules are in. Open another page and look again before you report it.</string>
+</resources>

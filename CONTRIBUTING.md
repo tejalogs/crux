@@ -10,6 +10,7 @@ Search open and closed issues first. If nothing matches, file a new one at https
 
 - JDK 17 or newer
 - Android SDK
+- Rust, and for release builds an Android NDK, for the ad-block engine ([native/adblock/README.md](native/adblock/README.md)). Without Rust its tests are skipped.
 
 ## Code style
 

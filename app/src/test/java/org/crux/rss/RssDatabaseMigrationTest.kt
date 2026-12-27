@@ -137,9 +137,9 @@ class RssDatabaseMigrationTest {
         val db = RssDatabase(context, dbName).also { rssDb = it }
 
         val sql = db.writableDatabase
-        assertEquals(3, sql.version)
+        assertEquals(4, sql.version)
         val columns = columnNames(sql)
-        listOf("comments_url", "comment_count", "score", "word_count").forEach { assertTrue(it, it in columns) }
+        listOf("comments_url", "comment_count", "score", "word_count", "sponsored").forEach { assertTrue(it, it in columns) }
         assertTrue(hasCommentsIndex(sql))
 
         assertEquals(1, db.getAllFeeds().size)
@@ -162,8 +162,8 @@ class RssDatabaseMigrationTest {
         val sql = db.writableDatabase
         val before = columnNames(sql)
 
-        db.onUpgrade(sql, 2, 3)
-        db.onUpgrade(sql, 1, 3)
+        db.onUpgrade(sql, 2, 4)
+        db.onUpgrade(sql, 1, 4)
 
         assertEquals(before, columnNames(sql))
         assertTrue(hasCommentsIndex(sql))
@@ -171,13 +171,57 @@ class RssDatabaseMigrationTest {
     }
 
     @Test
-    fun freshInstallCreatesVersion3Schema() {
+    fun version3PostsKeepEverythingAndGetTheirMark() {
+        createVersion2Database()
+        val raw = context.openOrCreateDatabase(dbName, Context.MODE_PRIVATE, null)
+        listOf("comments_url TEXT", "comment_count INTEGER", "score INTEGER", "word_count INTEGER").forEach {
+            raw.execSQL("ALTER TABLE rss_articles ADD COLUMN $it")
+        }
+        raw.execSQL(
+            "INSERT INTO rss_articles (id, feed_id, title, link, snippet, published_at, is_read, cached_full_html, fetched_at, score) VALUES " +
+                "('a2', 1, '[Sponsor] Five tools', 'https://example.org/tools', 's', 4000, 0, NULL, 4000, 7), " +
+                "('a3', 1, 'Rain tomorrow', 'https://example.org/rain', 's', 3000, 1, '<p>rain</p>', 3000, 9)",
+        )
+        raw.version = 3
+        raw.close()
+
+        val db = RssDatabase(context, dbName).also { rssDb = it }
+
+        val all = db.getRecentArticles()
+        assertEquals(listOf("a1", "a2", "a3"), all.map { it.id })
+        assertEquals(listOf(false, false, true), all.map { it.isRead })
+        assertEquals(listOf("<p>cached</p>", null, "<p>rain</p>"), all.map { it.cachedFullHtml })
+        assertEquals(listOf(null, 7, 9), all.map { it.score })
+        assertEquals(listOf("a1", "a3"), db.getRecentArticles(hideSponsored = true).map { it.id })
+        assertEquals(RssSignalType.MORE_LIKE_THIS, db.getAllSignals().single().type)
+        assertEquals("https://example.org/feed", db.getAllFeeds().single().url)
+    }
+
+    /** Only the feed itself knows a post's categories, and with the old marks its server would answer "nothing new". */
+    @Test
+    fun afterTheUpgradeEveryFeedIsReadWholeOnce() {
+        createVersion2Database()
+        val raw = context.openOrCreateDatabase(dbName, Context.MODE_PRIVATE, null)
+        raw.execSQL("UPDATE rss_feeds SET etag = 'e1', last_modified = 'Fri, 25 Dec 2026 10:00:00 GMT', last_synced_at = 9")
+        raw.version = 3
+        raw.close()
+
+        val db = RssDatabase(context, dbName).also { rssDb = it }
+
+        val feed = db.getAllFeeds().single()
+        assertNull(feed.etag)
+        assertNull(feed.lastModified)
+        assertEquals("nothing else about the feed changes", 9L, feed.lastSyncedAt)
+    }
+
+    @Test
+    fun freshInstallCreatesVersion4Schema() {
         val db = RssDatabase(context, dbName).also { rssDb = it }
         val sql = db.writableDatabase
-        assertEquals(3, sql.version)
+        assertEquals(4, sql.version)
         // PRAGMA can read an empty schema on a fresh WAL database under Robolectric; the table itself cannot.
         val freshColumns = sql.rawQuery("SELECT * FROM rss_articles LIMIT 0", null).use { it.columnNames.toSet() }
-        assertTrue(freshColumns.toString(), freshColumns.containsAll(listOf("comments_url", "comment_count", "score", "word_count")))
+        assertTrue(freshColumns.toString(), freshColumns.containsAll(listOf("comments_url", "comment_count", "score", "word_count", "sponsored")))
         assertTrue(hasCommentsIndex(sql))
         assertFalse(db.getAllFeeds().isNotEmpty())
     }
