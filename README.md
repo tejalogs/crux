@@ -121,7 +121,7 @@ They overlap. [Nora](https://github.com/nonbili/Nora) covers more networks (incl
 
 ## How do I install Crux on Android?
 
-Crux runs on **Android 8.0 (API 26)** and newer. The APK is about 17 MB.
+Crux runs on **Android 8.0 (API 26)** and newer. The APK is about 20 MB.
 
 1. **[Download the latest Crux APK](https://github.com/tejalogs/crux/releases/latest/download/app-release.apk)** from GitHub ([all releases](https://github.com/tejalogs/crux/releases)).
 2. Allow your browser or files app to install it when Android asks.

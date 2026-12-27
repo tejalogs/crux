@@ -1,0 +1,8 @@
+Fewer ads, less short video, calmer by default
+- Links open in Crux's own browser with Brave's ad blocker.
+- Reels and X videos don't lead to the next one, and wait for a tap.
+- Instagram and X open on Following.
+- A pause before feeds, a check after 15 minutes, a stop after 30 posts. Change it in Settings > Calm.
+- A shield shows what was hidden.
+- Clearer home, settings and setup.
+- Back up first: going back to an older version means clearing Crux's data.
