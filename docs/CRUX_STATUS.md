@@ -1,9 +1,9 @@
-# Crux status — 26 Dec 2026
+# Crux status — 27 Dec 2026
 
 **Repository:** `https://github.com/tejalogs/crux` (`main` branch, AGPL-3.0, fork of Flare)
 **Website:** `https://tejalogs.github.io/crux/`
-**Latest release:** `v2.4.0` (`versionCode=39`, 20 Dec 2026), signed `app-release.apk` (about 17.4 MB, ARM only) plus `SHA256SUMS`.
-**Release history:** 39 releases from `v1.0.0` (8 Nov 2026) to `v2.4.0`. Their notes are in `fastlane/metadata/android/en-US/changelogs/<versionCode>.txt` (none for 19, 20, 23 and 24) and on GitHub Releases.
+**Latest release:** `v2.5.1` (`versionCode=41`, 27 Dec 2026), signed `app-release.apk` (about 20.2 MB, ARM only) plus `SHA256SUMS`.
+**Release history:** 40 releases from `v1.0.0` (8 Nov 2026) to `v2.5.1`, and the test version `v2.5.0-rc1`. Their notes are in `fastlane/metadata/android/en-US/changelogs/<versionCode>.txt` (none for 19, 20, 23 and 24) and on GitHub Releases.
 
 ## Distribution and updates
 - **GitHub Releases** is the official channel. CI (`.github/workflows/android.yml`) builds, tests, signs with the Crux release key (SHA-256 `572ecc66…1c7c`) and publishes on every `v*` tag. The release text is that version's changelog.
@@ -12,8 +12,8 @@
 - **F-Droid:** the first request was closed on 8 Nov 2026. The earliest new request is about 8 Feb 2027. See `docs/FDROID_RELEASE.md`.
 - **Play Store:** not planned.
 
-## New in 2.5.0 (21–26 Dec, test version `v2.5.0-rc1`)
-Two branches, one on top of the other: `ux/fix-first` (pull request 43: the 16 fixes from the UX audit) and `feat/blocker-and-calm` (pull request 44), which holds everything below and the last three commits of v2.4.0. The test version `v2.5.0-rc1` (`versionCode=40`) is there to try it on a phone, which has not been done yet.
+## New in 2.5.1 (21–27 Dec)
+Pull request 43 (the 16 fixes from the UX audit) and pull request 44 (everything below, and the last three commits of v2.4.0), both merged on 27 Dec. The app code is the same as in the test version `v2.5.0-rc1` (`versionCode=40`); there is no full release called 2.5.0. The new rules for Reels, X's viewer and Instagram's feed were tested on copies of the pages and still need a check on a phone with signed-in accounts.
 - **Updating from 2.4.0:** the settings step that brings the calm defaults is schema 6, because 2.4.0 already used 5. The feed database goes to version 4, which an older Crux cannot open.
 - **Calm by default** (`docs/CALM_RULES.md`): a pause before a feed, a check after 15 minutes, an end after 30 posts, on Instagram also where only suggested posts are left, video on tap on every site; a daily limit and quiet nights on request. Instagram's suggested posts, LinkedIn's suggested posts and X's For you tab are hidden, and Instagram and X open on Following. People who update get these defaults once and are told what changed.
 - **Short video:** an opened Reel, or a video in X's full-screen viewer, stays on its own. The page for endless Reels opens Home instead, with "Show for 10 minutes".
@@ -51,7 +51,7 @@ Android only. **Five sites in live web tabs**, each with its own browser profile
 - **Ad addresses** (since 2.3.0): when you tap a bare domain that redirects to another company's page as an ad address, Crux opens the real page directly. Known ones are also labelled in the feed.
 
 ## Testing and release gate
-- `./gradlew :app:testDebugUnitTest` (1,399 tests at v2.4.0, 2,731 at v2.5.0-rc1) and `./gradlew :app:assembleRelease`.
+- `./gradlew :app:testDebugUnitTest` (1,399 tests at v2.4.0, 2,731 at v2.5.1) and `./gradlew :app:assembleRelease`.
 - The unit tests also draw the main screens to `app/build/screens/`, and write what each site's page gets to `app/build/page-scripts/`, so both can be looked at without a phone.
 - Before tagging, regenerate the compat fixture: `python3 -I tools/site-rules-compat/extract.py <earlier tags…> HEAD` (see `docs/RELEASE_AND_PACKAGING.md`).
 - Before tagging: an independent review, CI green on the release commit, and a check of the APK's version, signer and that it is not debuggable.
