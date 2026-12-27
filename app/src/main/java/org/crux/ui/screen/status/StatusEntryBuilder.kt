@@ -4,8 +4,9 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.navigation3.runtime.EntryProviderScope
 import androidx.navigation3.runtime.NavKey
 import org.crux.ui.component.BottomSheetSceneStrategy
+import org.crux.ui.component.SheetDismissGuard
 import org.crux.ui.route.Route
-import org.crux.ui.screen.status.action.OmniScribeBottomSheet
+import org.crux.ui.screen.status.action.PostFromArticleSheet
 import org.crux.ui.screen.status.action.SmartReplyBottomSheet
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -13,22 +14,22 @@ internal fun EntryProviderScope<NavKey>.statusEntryBuilder(
     navigate: (Route) -> Unit,
     onBack: () -> Unit,
 ) {
-    entry<Route.Status.OmniScribe>(
+    // Shared by the sheet (swipe down, tap beside it) and its content, which asks before work is lost.
+    val postDismissGuard = SheetDismissGuard()
+    entry<Route.Status.PostFromArticle>(
         metadata =
             BottomSheetSceneStrategy.bottomSheet(
                 expandFully = true,
+                dismissGuard = postDismissGuard,
             ),
     ) { args ->
-        OmniScribeBottomSheet(
-            statusKey = args.statusKey,
-            accountType = args.accountType,
-            initialText = args.initialText,
-            authorName = args.authorName,
-            authorHandle = args.authorHandle,
-            articleTitle = args.articleTitle,
-            sourceUrl = args.sourceUrl,
+        PostFromArticleSheet(
+            requestKey = args.key,
+            title = args.title,
+            url = args.url,
             navigate = navigate,
             onBack = onBack,
+            dismissGuard = postDismissGuard,
         )
     }
 

@@ -1,6 +1,7 @@
 package org.crux.ui.screen.crux
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -8,6 +9,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilterChip
@@ -28,7 +30,6 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.crux.R
 import org.crux.rss.CuratedRssDirectory
@@ -74,29 +75,50 @@ private fun starterFeedsText(selected: List<CuratedRssDirectory.CuratedFeed>): S
     }
 }
 
+/**
+ * The list opens on what is already picked, which is all most people need to see; the rest is one topic
+ * at a time. There is no button for every feed at once: that would be far more than anybody reads.
+ */
 @Composable
 private fun StarterFeedList(feeds: StarterFeeds) {
-    var categoryIndex by rememberSaveable { mutableStateOf<Int?>(null) }
-    val categories = CuratedRssDirectory.categories
-    val shown = remember(categoryIndex) { categoryIndex?.let { categories[it].feeds } ?: CuratedRssDirectory.allFeeds }
-    val recommended = remember { starterFeedPicks() }
+    var topicIndex by rememberSaveable { mutableStateOf<Int?>(null) }
+    val recommended = starterFeedPicks()
+    // Kept while the group is open, so a feed that is unticked stays in its place and can be ticked again.
+    val shown =
+        remember(topicIndex) {
+            topicIndex?.let { CuratedRssDirectory.categories[it].feeds } ?: (recommended + feeds.selected).distinct()
+        }
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             ListAction(stringResource(R.string.crux_onboarding_rss_select_recommended, recommended.size)) { feeds.onReplace(recommended) }
-            ListAction(stringResource(R.string.crux_onboarding_rss_select_all)) { feeds.onReplace(CuratedRssDirectory.allFeeds) }
+            if (topicIndex != null) {
+                ListAction(stringResource(R.string.ux_rss_starter_select_topic)) { feeds.onReplace((feeds.selected + shown).distinct()) }
+            }
             ListAction(stringResource(R.string.crux_onboarding_rss_deselect_all)) { feeds.onReplace(emptyList()) }
         }
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            CategoryChip(stringResource(R.string.rss_curated_category_all), categoryIndex == null) { categoryIndex = null }
-            categories.forEachIndexed { index, category ->
-                CategoryChip(category.name, categoryIndex == index) { categoryIndex = index }
-            }
-        }
+        TopicChips(topicIndex, onPick = { topicIndex = it })
         Column {
             shown.forEach { feed ->
                 val isAdded = feed.url in feeds.alreadyAdded
                 FeedRow(feed, isPicked = isAdded || feed in feeds.selected, isAdded = isAdded) { feeds.onToggle(feed, it) }
             }
+        }
+    }
+}
+
+/** One line that scrolls sideways: wrapped, so many topics would push the feeds off the screen. */
+@Composable
+private fun TopicChips(
+    topicIndex: Int?,
+    onPick: (Int?) -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        CategoryChip(stringResource(R.string.ux_rss_starter_group_picked), topicIndex == null) { onPick(null) }
+        CuratedRssDirectory.categories.forEachIndexed { index, category ->
+            CategoryChip(category.name, topicIndex == index) { onPick(index) }
         }
     }
 }
@@ -151,8 +173,6 @@ private fun FeedRow(
                 text = if (isAdded) stringResource(R.string.crux_onboarding_rss_added) else feed.description,
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
             )
         }
     }

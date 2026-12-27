@@ -220,6 +220,13 @@ class DeeplinkRouteTest {
     }
 
     @Test
+    fun testPostFromArticle() {
+        val route = DeeplinkRoute.Status.PostFromArticle(key = "1f2e", title = "An essay", url = "https://example.com/essay")
+        assertEquals(route, DeeplinkRoute.parse(route.toUri()))
+        assertEquals(Route.Status.PostFromArticle(route.key, route.title, route.url), Route.parse(route.toUri()))
+    }
+
+    @Test
     fun testOpenLinkDirectly() {
         val route = DeeplinkRoute.OpenLinkDirectly(url = "https://direct.com")
         val uri = route.toUri()

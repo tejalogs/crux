@@ -23,6 +23,36 @@
     <string name="feed_digest_read_of">%1$d of %2$d read</string>
     <string name="feed_digest_hint">A thumb up or down shows it what you like. That stays on this phone.</string>
     <string name="feed_digest_others">Pick other stories</string>
+    <string name="feed_digest_no_others">There are no other stories to pick right now.</string>
+    <string name="feed_digest_none">Nothing was picked for now. Here are all your stories.</string>
+
+    <!-- Why a story was picked. It stands under the story, beside the name of its feed. -->
+    <string name="feed_why_also_in">Also in %1$s</string>
+    <string name="feed_why_also_in_more">Also in %1$s and %2$d more</string>
+    <string name="feed_why_topics">Matches your interest in %1$s</string>
+    <plurals name="feed_why_read_feed">
+        <item quantity="one">You read %1$d story from this feed lately</item>
+        <item quantity="other">You read %1$d stories from this feed lately</item>
+    </plurals>
+    <plurals name="feed_why_liked_feed">
+        <item quantity="one">You liked %1$d story from this feed</item>
+        <item quantity="other">You liked %1$d stories from this feed</item>
+    </plurals>
+    <string name="feed_why_discussed">Well discussed on %1$s</string>
+    <string name="feed_why_top_of_site">Among the top stories on %1$s</string>
+    <string name="feed_why_long">Long read</string>
+    <string name="feed_why_long_weekly">Long read from a feed that posts weekly</string>
+    <string name="feed_why_long_two_weeks">Long read from a feed that posts every two weeks</string>
+    <string name="feed_why_long_monthly">Long read from a feed that posts monthly</string>
+    <string name="feed_why_long_yearly">Long read from a feed that posts a few times a year</string>
+    <string name="feed_why_weekly">This feed posts about once a week</string>
+    <string name="feed_why_two_weeks">This feed posts about every two weeks</string>
+    <string name="feed_why_monthly">This feed posts about once a month</string>
+    <string name="feed_why_yearly">This feed posts a few times a year</string>
+    <string name="feed_why_long_form_feed">From a feed of long reads</string>
+    <string name="feed_why_short">A short read</string>
+    <string name="feed_why_newest">The newest from this feed</string>
+    <string name="feed_why_unread_feed">From a feed you have not read lately</string>
 
     <!-- A story -->
     <string name="feed_story_mark_read">Mark as read</string>

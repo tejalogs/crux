@@ -1,42 +1,36 @@
 package org.crux.ui.screen.status.action
 
-import org.crux.model.MicroBlogKey
+import org.crux.ui.screen.crux.CruxPlatform
 import org.crux.ui.screen.home.LiveWebSite
 
-/** What the primary button of the post sheet does for the chosen targets. */
-internal enum class CrossPostAction {
-    /** Nothing is selected. */
-    None,
-
-    /** Post directly through connected accounts. */
-    Accounts,
-
-    /** Copy the text and open the chosen sites (Instagram, LinkedIn, X, Reddit) to paste it. */
-    Sites,
-
-    /** Both of the above. */
-    Both,
-}
-
-/**
- * The chosen targets for one post: connected accounts (none remain in Crux) and the live web
- * sessions of Instagram, LinkedIn, X and Reddit.
- */
+/** What the walk-through of the chosen sites gets. Crux fills in the text; the person presses Post. */
 internal data class CrossPostPlan(
-    val apiAccountKeys: List<MicroBlogKey>,
-    val webSites: List<LiveWebSite>,
-    val attachCarousel: Boolean,
+    val sites: List<LiveWebSite>,
+    val text: String,
+    /** The link by itself, only when it is not in [text] or the site keeps the two apart. */
+    val link: String,
 ) {
-    val hasApiTargets: Boolean get() = apiAccountKeys.isNotEmpty()
-    val hasWebTargets: Boolean get() = webSites.isNotEmpty()
-    val totalTargetCount: Int get() = apiAccountKeys.size + webSites.size
-
-    val action: CrossPostAction
-        get() =
-            when {
-                hasApiTargets && hasWebTargets -> CrossPostAction.Both
-                hasWebTargets -> CrossPostAction.Sites
-                hasApiTargets -> CrossPostAction.Accounts
-                else -> CrossPostAction.None
+    companion object {
+        /**
+         * The walk-through adds the link below the text. A post from Crux ends in that link already, so it
+         * is taken off first, or it would be there twice.
+         */
+        fun of(
+            chosen: Set<LiveWebSite>,
+            text: String,
+            link: String,
+        ): CrossPostPlan {
+            val sites = CruxPlatform.shareTargets.mapNotNull { it.site }.filter { it in chosen }
+            val trimmed = text.trim()
+            val before = trimmed.removeSuffix(link)
+            val isLinkOnItsOwn = link.isNotBlank() && before.length < trimmed.length && before.endsWith("\n")
+            return when {
+                // Reddit takes the link as the post, and the text is copied for the first comment.
+                sites == listOf(LiveWebSite.Reddit) && link in trimmed -> CrossPostPlan(sites, trimmed, link)
+                // Instagram gets only the text, which must then name its source in full.
+                isLinkOnItsOwn && LiveWebSite.Instagram !in sites -> CrossPostPlan(sites, before.trim(), link)
+                else -> CrossPostPlan(sites, trimmed, "")
             }
+        }
+    }
 }

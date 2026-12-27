@@ -122,6 +122,7 @@ internal fun NativeRssFeedList(
     val allArticles by repo.articles.collectAsState()
     val signals by repo.signals.collectAsState()
     val dailyDigest by repo.dailyDigest.collectAsState()
+    val digestArticles by repo.digestArticles.collectAsState()
     val syncStatus by repo.syncStatus.collectAsState()
     val savedItems by readingListRepo.items.collectAsState()
     val savedLinks = remember(savedItems) { savedItems.mapTo(HashSet()) { it.id } }
@@ -131,7 +132,6 @@ internal fun NativeRssFeedList(
 
     var chosenFeedId by rememberSaveable(feedId, feedUrl) { mutableStateOf<Long?>(null) }
     var view by rememberSaveable(feedId, feedUrl) { mutableStateOf(if (singleFeedMode) RssFeedView.All else RssFeedView.Digest) }
-    var timesReshuffled by rememberSaveable { mutableStateOf(0L) }
     var searchQuery by rememberSaveable(feedId, feedUrl) { mutableStateOf("") }
     var toBookmark by remember { mutableStateOf<RssArticle?>(null) }
     var confirmMarkRead by remember { mutableStateOf(false) }
@@ -149,12 +149,17 @@ internal fun NativeRssFeedList(
                 .filter { it.type == RssSignalType.MORE_LIKE_THIS || it.type == RssSignalType.LESS_LIKE_THIS }
                 .associate { it.articleId to it.type }
         }
-    val digest = rememberDigestKeeper(fresh = dailyDigest, articles = allArticles, judged = reactions.keys)
-    val digestStories = remember(digest, allArticles, digest.day) { digest.stories(allArticles) }
+    // Saving or sharing a pick takes it out of tomorrow's choice, so it has to hold today's list like a thumb does.
+    val dealtWith = remember(signals) { signals.filter { it.type != RssSignalType.OPENED }.mapTo(HashSet()) { it.articleId } }
+    val digest = rememberDigestKeeper(fresh = dailyDigest, articles = digestArticles, judged = dealtWith)
+    val digestStories = remember(digest, digestArticles, digest.day) { digest.stories(digestArticles) }
     val isSearching = searchQuery.isNotBlank()
     val effectiveFeedId = if (singleFeedMode) resolvedFeed?.id ?: feedId else chosenFeedId
     // A search looks through every story, also while the digest is chosen.
     val showDigest = view == RssFeedView.Digest && !isSearching && digestStories.isNotEmpty()
+    LaunchedEffect(digest, digest.day, showDigest, isCurrentlyVisible) {
+        if (showDigest && isCurrentlyVisible) digest.markShown()
+    }
     val baseArticles =
         remember(allArticles, effectiveFeedId, singleFeedMode) {
             when {
@@ -339,13 +344,11 @@ internal fun NativeRssFeedList(
                         readCount = digestStories.count { it.article.isRead },
                         explainsThumbs = reactions.isEmpty(),
                         onPickOthers = {
-                            timesReshuffled += 1L
-                            scope.launch {
-                                repo.reshuffleDigest(timesReshuffled)
-                                digest.replaceWith(repo.dailyDigest.value)
-                            }
+                            val onScreen = digestStories.mapTo(HashSet()) { it.article.id }
+                            scope.launch { digest.replaceWith(repo.pickOtherStories(onScreen)) }
                         },
                         modifier = Modifier.padding(horizontal = screenHorizontalPadding),
+                        hasNoOthers = digest.hasNoOthers,
                     )
                 }
                 items(digestStories, key = { "digest_${it.article.id}" }, contentType = { "story" }) { pick ->
@@ -356,13 +359,18 @@ internal fun NativeRssFeedList(
                                 isSaved = pick.article.link in savedLinks,
                                 reaction = reactions[pick.article.id],
                                 isPick = true,
-                                reason = remember(pick) { reasonWorthSaying(pick.reason, pick.article.feedTitle) },
+                                reason = pick.reasonText(),
                             ),
                         onOpen = openStory,
                         actionsFor = storyActions,
                     )
                 }
             } else {
+                if (view == RssFeedView.Digest && !isSearching && !singleFeedMode && !syncStatus.syncing) {
+                    item(key = "rss_no_digest", contentType = "note") {
+                        RssNoDigestNote(modifier = Modifier.padding(horizontal = screenHorizontalPadding))
+                    }
+                }
                 items(listedArticles, key = { it.id }, contentType = { "story" }) { article ->
                     StoryItem(
                         story =

@@ -283,7 +283,11 @@ internal class RssDatabase(
                     summary_html = COALESCE(excluded.summary_html, rss_articles.summary_html),
                     snippet = CASE WHEN length(excluded.snippet) > 0 THEN excluded.snippet ELSE rss_articles.snippet END,
                     image_url = COALESCE(excluded.image_url, rss_articles.image_url),
-                    published_at = CASE WHEN excluded.published_at > 0 THEN excluded.published_at ELSE rss_articles.published_at END,
+                    published_at = CASE
+                        WHEN rss_articles.published_at > 0 AND excluded.published_at >= excluded.fetched_at - $UNDATED_WITHIN_MS
+                            THEN rss_articles.published_at
+                        WHEN excluded.published_at > 0 THEN excluded.published_at
+                        ELSE rss_articles.published_at END,
                     fetched_at = excluded.fetched_at,
                     comments_url = COALESCE(excluded.comments_url, rss_articles.comments_url),
                     comment_count = COALESCE(excluded.comment_count, rss_articles.comment_count),
@@ -303,7 +307,7 @@ internal class RssDatabase(
                 if (article.summaryHtml != null) stmt.bindString(6, article.summaryHtml) else stmt.bindNull(6)
                 stmt.bindString(7, article.snippet)
                 if (article.imageUrl != null) stmt.bindString(8, article.imageUrl) else stmt.bindNull(8)
-                stmt.bindLong(9, article.publishedAt)
+                stmt.bindLong(9, if (article.publishedAt > 0L) article.publishedAt else fetchedAt)
                 stmt.bindLong(10, fetchedAt)
                 if (article.commentsUrl != null) stmt.bindString(11, article.commentsUrl) else stmt.bindNull(11)
                 if (article.commentCount != null) stmt.bindLong(12, article.commentCount.toLong()) else stmt.bindNull(12)
@@ -314,6 +318,7 @@ internal class RssDatabase(
             }
             // Keep the newest MAX_ARTICLES_PER_FEED per feed so the database stays fast indefinitely. Posts
             // marked as sponsored are counted by themselves: nobody sees them, so they must not push others out.
+            // Stories that taste is learned from stay as well, or a busy feed would forget it in a few days.
             for (sponsored in 0..1) {
                 db.execSQL(
                     """
@@ -321,7 +326,7 @@ internal class RssDatabase(
                     WHERE feed_id = ?1 AND sponsored = ?2 AND id NOT IN (
                         SELECT id FROM rss_articles WHERE feed_id = ?1 AND sponsored = ?2
                         ORDER BY published_at DESC LIMIT $MAX_ARTICLES_PER_FEED
-                    )
+                    ) AND id NOT IN ($WITH_TASTE)
                     """.trimIndent(),
                     arrayOf<Any>(feedId, sponsored),
                 )
@@ -558,14 +563,18 @@ internal class RssDatabase(
         return out
     }
 
-    /** Drops old read articles; with [hideSponsored] sponsored ones too, which nobody can read while they are hidden. */
+    /**
+     * Drops old read articles; with [hideSponsored] sponsored ones too, which nobody can read while they are hidden.
+     * The newest ones the reader liked, disliked, saved, shared, posted about or read through stay: taste is
+     * learned from their words, and would be gone two weeks later without them.
+     */
     fun pruneArticlesOlderThan(
         cutoffEpochMs: Long,
         hideSponsored: Boolean = false,
     ): Int =
         writableDatabase.delete(
             "rss_articles",
-            "fetched_at < ? AND (is_read = 1" + (if (hideSponsored) " OR sponsored = 1" else "") + ")",
+            "fetched_at < ? AND (is_read = 1" + (if (hideSponsored) " OR sponsored = 1" else "") + ") AND id NOT IN ($WITH_TASTE)",
             arrayOf(cutoffEpochMs.toString()),
         )
 
@@ -575,9 +584,22 @@ internal class RssDatabase(
         private const val CREATE_COMMENTS_INDEX =
             "CREATE INDEX IF NOT EXISTS idx_rss_articles_comments ON rss_articles(comments_url)"
         private const val MAX_ARTICLES_PER_FEED = 150
+        private const val MAX_ARTICLES_WITH_TASTE = 300
+
+        /**
+         * A post without a date gets the time of the fetch from the parser. A date this close to the fetch is
+         * taken for one of those, and the time the post was first seen is kept, or it would look new every time.
+         */
+        private const val UNDATED_WITHIN_MS = 2 * 60 * 1000L
+
+        /** Ids of the stories with the newest signals that say something about taste. Opening one says nothing. */
+        internal val WITH_TASTE =
+            "SELECT article_id FROM rss_signals WHERE signal_type IN (" +
+                RssSignalType.entries.filter { it.weight != 0.0 }.joinToString(",") { "'${it.name}'" } +
+                ") GROUP BY article_id ORDER BY MAX(created_at) DESC LIMIT $MAX_ARTICLES_WITH_TASTE"
 
         /** Added to a WHERE: only posts not marked as sponsored, or everything. */
-        private fun shownOnly(hideSponsored: Boolean): String = if (hideSponsored) " AND sponsored = 0" else ""
+        internal fun shownOnly(hideSponsored: Boolean): String = if (hideSponsored) " AND sponsored = 0" else ""
     }
 }
 

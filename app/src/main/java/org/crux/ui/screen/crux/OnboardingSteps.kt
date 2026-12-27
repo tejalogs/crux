@@ -174,10 +174,29 @@ internal fun nextUnsignedPlatform(
     platforms.firstOrNull { it.site != null && !it.worksSignedOut && it !in signedIn }
         ?: platforms.firstOrNull { it.site != null && it !in signedIn }
 
-/** A small, varied starting set: the first two feeds of each category. */
-internal fun starterFeedPicks(): List<CuratedRssDirectory.CuratedFeed> =
-    CuratedRssDirectory.categories.flatMap {
-        it.feeds.take(STARTER_FEEDS_PER_CATEGORY)
-    }
+/**
+ * What a new reader starts with: one source for each kind of reading, named one by one, because the
+ * order of a topic's list says nothing about which of its feeds suits everybody. Left out on purpose:
+ * feeds that post many times a day, are partly paid or argue for one side, and Hacker News Best, which
+ * the privacy page says is off until someone adds it.
+ */
+private val STARTER_PICK_URLS: List<String> =
+    listOf(
+        "https://aeon.co/essays/feed.rss",
+        "https://www.quantamagazine.org/feed/",
+        "https://daily.jstor.org/feed/",
+        "https://ourworldindata.org/atom.xml",
+        "https://www.thedial.world/articles?format=rss",
+        "https://greatergood.berkeley.edu/rss",
+        "https://idronline.org/feed/",
+        "https://restofworld.org/feed/latest/",
+        "https://biographic.com/feed/",
+        "https://thecreativeindependent.com/feed.xml",
+        "https://sriramv.com/feed/",
+    )
 
-private const val STARTER_FEEDS_PER_CATEGORY = 2
+private val STARTER_PICKS: List<CuratedRssDirectory.CuratedFeed> =
+    STARTER_PICK_URLS.map { url -> CuratedRssDirectory.allFeeds.first { it.url == url } }
+
+/** The feeds setup ticks for a new reader, in the order they are shown. */
+internal fun starterFeedPicks(): List<CuratedRssDirectory.CuratedFeed> = STARTER_PICKS

@@ -4,29 +4,23 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedListItem
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -38,7 +32,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -56,9 +49,11 @@ import compose.icons.fontawesomeicons.Solid
 import compose.icons.fontawesomeicons.solid.CircleCheck
 import compose.icons.fontawesomeicons.solid.CircleXmark
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.crux.R
 import org.crux.data.network.PublicUrlValidator
 import org.crux.rss.CuratedRssDirectory
@@ -372,17 +367,12 @@ internal fun RssSourceEditSheet(
                     Text(stringResource(R.string.opml_import))
                 }
                 RssCuratedSourcesSection(
-                    existingUrls = feeds.map { it.url }.toSet(),
+                    feeds = feeds,
                     onQuickAdd = { curated ->
                         saveErrorRes = null
                         scope.launch {
                             try {
-                                repo.addFeed(
-                                    url = curated.url,
-                                    title = curated.title,
-                                    category = curated.category,
-                                    displayMode = curated.displayMode,
-                                )
+                                repo.addCurated(curated)
                             } catch (e: CancellationException) {
                                 throw e
                             } catch (e: Exception) {
@@ -390,6 +380,19 @@ internal fun RssSourceEditSheet(
                                 // The URL field is often scrolled off-screen, so say it out loud too.
                                 Toast.makeText(context, R.string.rss_source_save_failed, Toast.LENGTH_SHORT).show()
                             }
+                        }
+                    },
+                    onFollowTopic = { topic ->
+                        // One tap asked for all of them, so closing the sheet must not leave half.
+                        withContext(NonCancellable) {
+                            followTopic(
+                                topic = topic,
+                                followedUrls = {
+                                    repo.ensureLoaded()
+                                    repo.feeds.value.map { it.url }
+                                },
+                                add = { repo.addCurated(it) },
+                            )
                         }
                     },
                     onFillUrl = { curated ->
@@ -527,6 +530,9 @@ internal fun RssSourceEditSheet(
     }
 }
 
+private suspend fun RssRepository.addCurated(feed: CuratedRssDirectory.CuratedFeed): Long =
+    addFeed(url = feed.url, title = feed.title, category = feed.category, displayMode = feed.displayMode)
+
 @Composable
 private fun RssDisplayModePicker(
     selected: RssFeedDisplayMode,
@@ -564,106 +570,3 @@ private fun rssDisplayModeLabel(mode: RssFeedDisplayMode): String =
             RssFeedDisplayMode.OPEN_IN_BROWSER -> R.string.rss_sources_open_in_browser
         },
     )
-
-@Composable
-private fun RssCuratedSourcesSection(
-    existingUrls: Set<String>,
-    onQuickAdd: (CuratedRssDirectory.CuratedFeed) -> Unit,
-    onFillUrl: (CuratedRssDirectory.CuratedFeed) -> Unit,
-) {
-    var selectedCategoryIndex by remember { mutableStateOf<Int?>(null) }
-    val categories = remember { CuratedRssDirectory.categories }
-    val displayedFeeds =
-        remember(selectedCategoryIndex) {
-            if (selectedCategoryIndex == null) {
-                CuratedRssDirectory.allFeeds
-            } else {
-                categories[selectedCategoryIndex!!].feeds
-            }
-        }
-
-    Column(
-        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(
-                text = stringResource(R.string.rss_curated_sources_title),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-            )
-            Text(
-                text = stringResource(R.string.rss_curated_sources_subtitle),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-
-        Row(
-            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            FilterChip(
-                selected = selectedCategoryIndex == null,
-                onClick = { selectedCategoryIndex = null },
-                label = { Text(stringResource(R.string.rss_curated_category_all)) },
-            )
-            categories.forEachIndexed { index, cat ->
-                FilterChip(
-                    selected = selectedCategoryIndex == index,
-                    onClick = { selectedCategoryIndex = index },
-                    label = { Text(cat.name) },
-                )
-            }
-        }
-
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            displayedFeeds.forEach { feed ->
-                val alreadySubscribed = feed.url in existingUrls
-                val domain =
-                    feed.url
-                        .removePrefix("https://")
-                        .removePrefix("http://")
-                        .substringBefore("/")
-                Surface(
-                    onClick = { onFillUrl(feed) },
-                    shape = RoundedCornerShape(14.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(
-                                text = feed.title,
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                            Text(
-                                text = feed.description,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Text(
-                                text = domain,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.primary,
-                            )
-                        }
-                        FilledTonalButton(
-                            enabled = !alreadySubscribed,
-                            onClick = { onQuickAdd(feed) },
-                        ) {
-                            Text(if (alreadySubscribed) "Added" else "Add")
-                        }
-                    }
-                }
-            }
-        }
-    }
-}

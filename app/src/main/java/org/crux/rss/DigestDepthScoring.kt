@@ -1,28 +1,23 @@
 package org.crux.rss
 
 import java.util.Locale
-import kotlin.math.exp
 import kotlin.math.ln
 import kotlin.math.min
 
 /**
- * Pure scoring helpers that let the Daily Digest favour depth (long reads and well-discussed
- * stories) over churn. See [RssDigestRanker.buildDailyDigest] for how they combine:
- * `score = 0.70*p + recencyBoost + depthPrior + jitter`.
+ * Pure scoring helpers that let the Daily Digest favour depth (whole articles and well-discussed
+ * stories) over churn. [storyScore] is the part of the score that is the same for every reader; see
+ * [RssDigestRanker.buildDailyDigest] for what the reader's own taste adds.
  */
 internal object DigestDepthScoring {
-    const val MODEL_WEIGHT = 0.70
-    const val RECENCY_WEIGHT = 0.16
-    const val DEPTH_WEIGHT = 0.20
-    const val JITTER_RANGE = 0.06
-    const val FAST_TAU_HOURS = 36.0
-    const val SLOW_TAU_HOURS = 120.0
-    const val FAST_WINDOW_HOURS = 72L
-    const val SLOW_WINDOW_HOURS = 168L
+    private const val START_SHARE = 0.35
+    private const val DEPTH_SHARE = 0.30
+    private const val RARE_FEED_SHARE = 0.15
+    private const val FRESHNESS_SHARE = 0.20
 
-    /** Below this many words a piece earns no length credit. */
-    const val MIN_LENGTH_WORDS = 400
-    const val SATURATED_LENGTH_WORDS = 4_000
+    /** Length score by words, straight lines in between: a stub, a short piece, a full one, a transcript. */
+    private val LENGTH_ANCHORS = listOf(150 to 0.1, 600 to 0.7, 1_000 to 1.0, 4_000 to 1.0, 12_000 to 0.5)
+    const val UNKNOWN_WORDS_SCORE = 0.5
     const val UNKNOWN_WORDS_LONG_FORM_SCORE = 0.6
     const val UNKNOWN_COUNTS_CURATED_SCORE = 0.5
     const val COMMENT_SHARE = 0.7
@@ -37,15 +32,25 @@ internal object DigestDepthScoring {
     const val INFERRED_LONG_FORM_MEDIAN_WORDS = 1_500
     const val INFERRED_LONG_FORM_MIN_SAMPLES = 3
 
-    /** 0 below 400 words, then a log ramp reaching 1 at 4000 words. Unknown words: 0.6 for long-form feeds. */
+    /** A feed whose texts are nearly all shorter than this carries teasers, not articles. */
+    const val TEASER_WORDS = 150
+    private const val TEASER_SHARE = 0.8
+
+    /**
+     * Longer is better only up to a point: a 16,000-word transcript is not a better read than an essay.
+     * Unknown length (null) is neutral, or a little better in a feed known for long pieces.
+     */
     fun lengthScore(
         words: Int?,
         isLongFormFeed: Boolean,
     ): Double {
-        if (words == null) return if (isLongFormFeed) UNKNOWN_WORDS_LONG_FORM_SCORE else 0.0
-        if (words < MIN_LENGTH_WORDS) return 0.0
-        val ramp = ln(words.toDouble() / MIN_LENGTH_WORDS) / ln(SATURATED_LENGTH_WORDS.toDouble() / MIN_LENGTH_WORDS)
-        return ramp.coerceIn(0.0, 1.0)
+        if (words == null) return if (isLongFormFeed) UNKNOWN_WORDS_LONG_FORM_SCORE else UNKNOWN_WORDS_SCORE
+        val next = LENGTH_ANCHORS.indexOfFirst { words <= it.first }
+        if (next == 0) return LENGTH_ANCHORS.first().second
+        if (next < 0) return LENGTH_ANCHORS.last().second
+        val (fromWords, from) = LENGTH_ANCHORS[next - 1]
+        val (toWords, to) = LENGTH_ANCHORS[next]
+        return from + (to - from) * (words - fromWords) / (toWords - fromWords)
     }
 
     /** Saturating log curve: 0 at n = 0, 1 at n >= [saturation]. */
@@ -77,21 +82,21 @@ internal object DigestDepthScoring {
             SCORE_SHARE * saturate(score ?: 0, scoreSat)
     }
 
-    /** Either depth signal counts; both counts a little more. */
-    fun depthPrior(
+    /** Either depth signal counts; both count a little more. */
+    fun depth(
         length: Double,
         discussion: Double,
-    ): Double = DEPTH_WEIGHT * (1.0 - (1.0 - length) * (1.0 - discussion))
+    ): Double = 1.0 - (1.0 - length) * (1.0 - discussion)
 
-    fun recencyBoost(
-        ageHours: Double,
-        isSlowFeed: Boolean,
-    ): Double {
-        val tau = if (isSlowFeed) SLOW_TAU_HOURS else FAST_TAU_HOURS
-        return RECENCY_WEIGHT * exp(-ageHours.coerceAtLeast(0.0) / tau)
-    }
-
-    fun poolWindowMs(isSlowFeed: Boolean): Long = (if (isSlowFeed) SLOW_WINDOW_HOURS else FAST_WINDOW_HOURS) * 3_600_000L
+    /** How good an offer a story is for anyone, from 0 to 1. The kind of piece lowers everything else with it. */
+    fun storyScore(
+        type: ArticleType,
+        depth: Double,
+        rhythm: FeedRhythm,
+        ageDays: Double,
+    ): Double =
+        type.factor *
+            (START_SHARE + DEPTH_SHARE * depth + RARE_FEED_SHARE * rhythm.rareness + FRESHNESS_SHARE * rhythm.freshness(ageDays))
 
     private val SCHEME_REGEX = Regex("^[a-z][a-z0-9+.-]*://", RegexOption.IGNORE_CASE)
     private val DROPPED_PARAMS = setOf("ref", "source")
@@ -164,14 +169,28 @@ internal object DigestDepthScoring {
     fun inferLongFormFeeds(articles: List<RssArticle>): Set<Long> =
         articles
             .groupBy { it.feedId }
-            .filter { (_, items) -> isInferredLongForm(items.mapNotNull { it.wordCount }) }
+            .filterValues { items ->
+                val counts = items.mapNotNull { it.wordCount?.toDouble() }
+                counts.size >= INFERRED_LONG_FORM_MIN_SAMPLES && counts.median() >= INFERRED_LONG_FORM_MEDIAN_WORDS
+            }.keys
+
+    /**
+     * Feeds that carry a line or two of each article. Counts of pages read in full are left out: they say
+     * nothing about the feed. A blog of short notes has a longer post now and then, so nearly all have to be short.
+     */
+    fun teaserFeeds(articles: List<RssArticle>): Set<Long> =
+        articles
+            .groupBy { it.feedId }
+            .filterValues { items -> isTeaserFeed(items.filter { it.cachedFullHtml == null }.mapNotNull { it.wordCount }) }
             .keys
 
-    private fun isInferredLongForm(counts: List<Int>): Boolean {
-        if (counts.size < INFERRED_LONG_FORM_MIN_SAMPLES) return false
-        val sorted = counts.sorted()
-        val mid = sorted.size / 2
-        val median = if (sorted.size % 2 == 1) sorted[mid].toDouble() else (sorted[mid - 1] + sorted[mid]) / 2.0
-        return median >= INFERRED_LONG_FORM_MEDIAN_WORDS
-    }
+    fun isTeaserFeed(wordCounts: List<Int>): Boolean =
+        wordCounts.size >= INFERRED_LONG_FORM_MIN_SAMPLES &&
+            wordCounts.count { it < TEASER_WORDS } >= wordCounts.size * TEASER_SHARE
+
+    /** Words of the whole article, or null when only its teaser was counted. */
+    fun wordsOfWholePiece(
+        article: RssArticle,
+        isTeaserFeed: Boolean,
+    ): Int? = article.wordCount?.takeIf { !isTeaserFeed || article.cachedFullHtml != null || it >= FULL_BODY_MIN_WORDS }
 }

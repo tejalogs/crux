@@ -60,15 +60,15 @@ public sealed class DeeplinkRoute {
             val fixvxShareUrl: String? = null,
         ) : Status()
 
+        /**
+         * The sheet that makes a post from an article or a saved post. The text itself never travels in a
+         * route: [key] finds it in PostRequests, and [title] and [url] serve when it is gone from there.
+         */
         @Serializable
-        public data class OmniScribe(
-            val statusKey: MicroBlogKey,
-            val accountType: AccountType,
-            val initialText: String = "",
-            val authorName: String = "",
-            val authorHandle: String = "",
-            val articleTitle: String = "",
-            val sourceUrl: String = "",
+        public data class PostFromArticle(
+            val key: String,
+            val title: String = "",
+            val url: String = "",
         ) : Status()
 
         @Serializable

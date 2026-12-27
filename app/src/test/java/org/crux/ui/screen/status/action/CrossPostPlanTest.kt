@@ -1,83 +1,57 @@
 package org.crux.ui.screen.status.action
 
-import org.crux.model.MicroBlogKey
 import org.crux.ui.screen.home.LiveWebSite
+import org.crux.ui.screen.home.shareUrl
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.net.URLDecoder
 
 class CrossPostPlanTest {
-    private val key1 = MicroBlogKey(id = "user1", host = "example.com")
-    private val key2 = MicroBlogKey(id = "user2", host = "bsky.social")
+    private val link = "https://coast.example/harbour"
+    private val short = "“The boats never came back.”\n\nFrom Coast Letters\n$link"
+    private val long = "“The boats never came back.”\n\nFull article: $link"
 
     @Test
-    fun planWithApiAccountsOnly() {
-        val plan =
-            CrossPostPlan(
-                apiAccountKeys = listOf(key1, key2),
-                webSites = emptyList<LiveWebSite>(),
-                attachCarousel = true,
-            )
-        assertTrue(plan.hasApiTargets)
-        assertFalse(plan.hasWebTargets)
-        assertEquals(2, plan.totalTargetCount)
-        assertEquals(CrossPostAction.Accounts, plan.action)
+    fun theLinkIsNotThereTwice() {
+        val sites = listOf(LiveWebSite.X, LiveWebSite.LinkedIn, LiveWebSite.Mastodon)
+        listOf(short, long).forEach { text ->
+            val plan = CrossPostPlan.of(sites.toSet(), text, link)
+            sites.forEach { site ->
+                val filledIn = URLDecoder.decode(site.shareUrl(plan.text, plan.link)!!, "UTF-8")
+                assertEquals("$site gets one link", 2, filledIn.split(link).size)
+            }
+        }
     }
 
     @Test
-    fun planWithWebSitesOnly() {
-        val plan =
-            CrossPostPlan(
-                apiAccountKeys = emptyList<MicroBlogKey>(),
-                webSites = listOf(LiveWebSite.LinkedIn, LiveWebSite.Instagram),
-                attachCarousel = true,
-            )
-        assertFalse(plan.hasApiTargets)
-        assertTrue(plan.hasWebTargets)
-        assertEquals(2, plan.totalTargetCount)
-        assertEquals(CrossPostAction.Sites, plan.action)
+    fun theLinkIsTakenOffOnlyWhenItStandsAlone() {
+        val sites = setOf(LiveWebSite.X)
+        assertEquals("“The boats never came back.”\n\nFrom Coast Letters" to link, CrossPostPlan.of(sites, short, link).let { it.text to it.link })
+        assertEquals(long to "", CrossPostPlan.of(sites, long, link).let { it.text to it.link })
     }
 
     @Test
-    fun planWithBothApiAndWebSites() {
-        val plan =
-            CrossPostPlan(
-                apiAccountKeys = listOf(key1),
-                webSites = listOf(LiveWebSite.LinkedIn),
-                attachCarousel = false,
-            )
-        assertTrue(plan.hasApiTargets)
-        assertTrue(plan.hasWebTargets)
-        assertEquals(2, plan.totalTargetCount)
-        assertEquals(CrossPostAction.Both, plan.action)
+    fun instagramGetsTheWholeText() {
+        val plan = CrossPostPlan.of(setOf(LiveWebSite.Instagram, LiveWebSite.X), short, link)
+        assertEquals(short to "", plan.text to plan.link)
     }
 
     @Test
-    fun planWithSingleApiAccount() {
-        val plan =
-            CrossPostPlan(
-                apiAccountKeys = listOf(key1),
-                webSites = emptyList<LiveWebSite>(),
-                attachCarousel = false,
-            )
-        assertEquals(CrossPostAction.Accounts, plan.action)
+    fun redditAloneGetsALinkPost() {
+        val plan = CrossPostPlan.of(setOf(LiveWebSite.Reddit), long, link)
+        assertEquals(long to link, plan.text to plan.link)
     }
 
     @Test
-    fun planWithSingleWebSession() {
-        val plan =
-            CrossPostPlan(
-                apiAccountKeys = emptyList<MicroBlogKey>(),
-                webSites = listOf(LiveWebSite.LinkedIn),
-                attachCarousel = false,
-            )
-        assertEquals(CrossPostAction.Sites, plan.action)
+    fun aLinkThePersonTookOutStaysOut() {
+        LiveWebSite.entries.forEach { site ->
+            assertEquals("", CrossPostPlan.of(setOf(site), "Just my words", link).link)
+        }
     }
 
     @Test
-    fun planWithNoTargetsHasNoAction() {
-        val plan = CrossPostPlan(emptyList(), emptyList(), attachCarousel = false)
-        assertEquals(CrossPostAction.None, plan.action)
+    fun sitesComeInTheirUsualOrder() {
+        val plan = CrossPostPlan.of(linkedSetOf(LiveWebSite.Reddit, LiveWebSite.X), short, link)
+        assertEquals(listOf(LiveWebSite.X, LiveWebSite.Reddit), plan.sites)
     }
 }

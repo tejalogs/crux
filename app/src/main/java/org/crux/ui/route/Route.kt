@@ -18,15 +18,15 @@ import org.crux.ui.model.UiMedia
 internal sealed interface Route : NavKey {
     @Serializable
     sealed interface Status : Route {
+        /**
+         * The sheet that makes a post from an article or a saved post. The text itself never travels in a
+         * route: [key] finds it in PostRequests, and [title] and [url] serve when it is gone from there.
+         */
         @Serializable
-        data class OmniScribe(
-            val statusKey: MicroBlogKey,
-            val accountType: AccountType,
-            val initialText: String = "",
-            val authorName: String = "",
-            val authorHandle: String = "",
-            val articleTitle: String = "",
-            val sourceUrl: String = "",
+        data class PostFromArticle(
+            val key: String,
+            val title: String = "",
+            val url: String = "",
         ) : Status
 
         @Serializable
@@ -295,16 +295,8 @@ internal sealed interface Route : NavKey {
                     )
                 }
 
-                is DeeplinkRoute.Status.OmniScribe -> {
-                    Status.OmniScribe(
-                        statusKey = deeplinkRoute.statusKey,
-                        accountType = deeplinkRoute.accountType,
-                        initialText = deeplinkRoute.initialText,
-                        authorName = deeplinkRoute.authorName,
-                        authorHandle = deeplinkRoute.authorHandle,
-                        articleTitle = deeplinkRoute.articleTitle,
-                        sourceUrl = deeplinkRoute.sourceUrl,
-                    )
+                is DeeplinkRoute.Status.PostFromArticle -> {
+                    Status.PostFromArticle(key = deeplinkRoute.key, title = deeplinkRoute.title, url = deeplinkRoute.url)
                 }
 
                 is DeeplinkRoute.Status.SmartReply -> {

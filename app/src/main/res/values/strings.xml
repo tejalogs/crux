@@ -579,49 +579,11 @@
     <string name="settings_ai_section_features">AI features</string>
     <string name="privacy_hub_subtitle">App lock, clean links and cookies</string>
 
-    <!-- OmniScribe / Carousel -->
-    <string name="carousel_ai_review_title">On-device AI review</string>
-    <string name="carousel_ai_review_running">Reviewing your slides on this phone…</string>
-    <string name="carousel_ai_review_no_changes">Looks good. No fixes needed.</string>
-    <string name="carousel_ai_review_model_missing">Download an on-device model in Settings → AI to get a review. Your slides are ready without it.</string>
-    <string name="carousel_ai_review_failed">The review didn\'t work this time. Your slides are unchanged.</string>
-    <string name="carousel_ai_review_undo">Undo fixes</string>
-    <string name="carousel_ai_review_apply">Apply fixes</string>
-    <string name="carousel_ai_review_again">Review again</string>
-    <plurals name="carousel_ai_review_fixed">
-        <item quantity="one">Fixed %d slide</item>
-        <item quantity="other">Fixed %d slides</item>
-    </plurals>
-    <plurals name="carousel_ai_review_fixes_ready">
-        <item quantity="one">%d fix ready</item>
-        <item quantity="other">%d fixes ready</item>
-    </plurals>
-    <string name="omni_scribe_format_post">Format post and carousel</string>
-    <string name="omni_scribe_source_post">Source post</string>
-    <string name="omni_scribe_voice_style">Voice and style</string>
-    <string name="omni_scribe_export_pdf">LinkedIn PDF</string>
-    <string name="omni_scribe_save_pngs">Save PNGs</string>
-    <string name="omni_scribe_share">Share</string>
-    <string name="omni_scribe_composer">Composer</string>
-    <string name="omni_scribe_previous_slide">Previous slide</string>
-    <string name="omni_scribe_next_slide">Next slide</string>
-
-    <!-- Storage & OmniScribe Toasts -->
+    <!-- Storage -->
     <string name="storage_purge_failed">The old posts could not be removed: %1$s</string>
-    <string name="omni_scribe_slides_saved">Saved %1$d high-res slides to Pictures/Crux Carousels</string>
-    <string name="omni_scribe_broadcast_success">Posted with %1$d carousel slides to %2$d accounts</string>
 
     <!-- Daily Brief / Catch up strings -->
-    <string name="catch_up_sheet_title">Your catch-up</string>
-    <string name="catch_up_empty">No highlights in this catch-up</string>
-    <string name="catch_up_all_topics">All</string>
-    <string name="catch_up_overflow_menu">More options</string>
-    <string name="catch_up_make_carousel">Make a carousel</string>
     <string name="catch_up_close">Close</string>
-    <plurals name="catch_up_post_count">
-        <item quantity="one">%1$d post since %2$s</item>
-        <item quantity="other">%1$d posts since %2$s</item>
-    </plurals>
     <string name="reader_settings">Reading settings</string>
     <string name="reader_more">More options</string>
     <string name="reader_minutes">%d min read</string>
@@ -648,7 +610,6 @@
     <string name="live_share_next">Next</string>
     <string name="live_share_done">Done</string>
     <string name="live_share_slides_hint">Slides saved to your gallery. Attach them in the composer.</string>
-    <string name="live_share_post_article">Post this article</string>
     <!-- Crux: platforms -->
     <string name="crux_platform_x_tagline">News and conversation as it happens.</string>
     <string name="crux_platform_instagram_tagline">Photos and stories from people you follow.</string>
@@ -798,32 +759,8 @@
     <string name="storage_hours_ago">%1$dh ago</string>
     <string name="storage_never">Never</string>
     <string name="rss_create_post_title">Create post from this article</string>
-    <string name="rss_create_post_description">Draft a post or carousel from the article text</string>
-    <string name="omni_scribe_header_article">Article to social post • 4-slide carousel</string>
-    <string name="omni_scribe_header_standalone">Standalone post • Context and carousel</string>
-    <string name="omni_scribe_standalone">Standalone</string>
-    <string name="omni_scribe_format_compact">Compact (under 280 characters)</string>
-    <string name="omni_scribe_format_full">Full story</string>
-    <string name="omni_scribe_generated_in">Generated in %1$d ms</string>
-    <string name="omni_scribe_attach_carousel">Attach carousel images (%1$d) to the post</string>
-    <string name="omni_scribe_attach_carousel_desc">Sends your text and the rendered 4:5 slide images together</string>
-    <string name="omni_scribe_targets">Post to (%1$d selected)</string>
-    <string name="omni_scribe_sites_note">Your text is copied to the clipboard and %1$s opens so you can paste and post it there.</string>
-    <string name="omni_scribe_clipboard_label">Crux post</string>
-    <string name="omni_scribe_slide_alt">Carousel slide %1$d</string>
-    <string name="omni_scribe_posting">Posting…</string>
-    <string name="omni_scribe_posted">Done</string>
-    <string name="omni_scribe_action_none">Post</string>
-    <string name="omni_scribe_action_both">Post and open sites (%1$d)</string>
-    <string name="omni_scribe_studio_title">Carousel preview (%1$d slides • 1080×1350)</string>
-    <string name="omni_scribe_studio_subtitle">Swipe slides • Edit text • Export as PDF or save images</string>
-    <string name="omni_scribe_exporting">Exporting…</string>
+    <string name="rss_create_post_description">A short post and slides with its key lines, naming the source. You can change every word.</string>
     <string name="omni_scribe_saved">Saved</string>
-    <string name="omni_scribe_live_edit_slide">Edit slide %1$s of %2$s</string>
-    <string name="omni_scribe_slide_headline">Slide headline</string>
-    <string name="omni_scribe_slide_body">Slide text</string>
-    <string name="omni_scribe_slide_save_share">Save &amp; share</string>
-    <string name="omni_scribe_slide_swipe">Swipe →</string>
     <string name="reading_list_clear_title">Clear all bookmarks?</string>
     <string name="reading_list_clear_message">This removes all %1$d saved items. Cached images can still be managed in Storage settings.</string>
     <string name="reading_list_clear_all">Clear all</string>
@@ -919,14 +856,6 @@
     <string name="web_nav_expand">Show navigation controls</string>
     <string name="web_nav_collapse">Hide navigation controls</string>
     <string name="web_nav_site_protection">Site protection</string>
-    <plurals name="omni_scribe_action_sites">
-        <item quantity="one">Open %1$d site and paste</item>
-        <item quantity="other">Open %1$d sites and paste</item>
-    </plurals>
-    <plurals name="omni_scribe_action_accounts">
-        <item quantity="one">Post to %1$d account</item>
-        <item quantity="other">Post to %1$d accounts</item>
-    </plurals>
     <string name="appearance_tab_theme">Theme and colors</string>
     <string name="appearance_tab_layout">Layout and dock</string>
     <string name="appearance_tab_feeds">Feeds</string>
@@ -1082,9 +1011,6 @@
     <string name="privacy_web_session_sign_out">Sign out &amp; clear</string>
     <string name="privacy_web_session_clear_cd">Clear %1$s data</string>
     <string name="smart_reply_get_model_button">Get the on-device model</string>
-    <string name="omni_scribe_replace_edits_title">Replace your edits?</string>
-    <string name="omni_scribe_replace_edits_body">Changing the style rewrites the post, so the edits you made will be replaced.</string>
-    <string name="omni_scribe_replace_edits_confirm">Replace</string>
     <string name="privacy_web_session_clear_message_signed_out">This deletes %1$s\'s cookies and saved site data. Other sites are not touched.</string>
     <string name="privacy_web_session_sign_out_cd">Sign out &amp; clear %1$s</string>
     <string name="privacy_web_session_clear_message_shared_signed_in">This signs you out of %1$s and deletes its cookies and saved site data. This browser has no separate profiles, so only %1$s\'s own cookies and saved site data are cleared. Other sites are not touched.</string>

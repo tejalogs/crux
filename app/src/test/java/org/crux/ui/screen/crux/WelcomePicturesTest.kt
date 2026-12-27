@@ -4,6 +4,8 @@ import android.content.Context
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
@@ -12,8 +14,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ApplicationProvider
 import org.crux.R
+import org.crux.rss.CuratedRssDirectory
 import org.crux.ui.picture.PICTURE_SMALL_PHONE
 import org.crux.ui.picture.PICTURE_TALL_PHONE
 import org.crux.ui.picture.ScreenPictureTest
@@ -22,6 +26,7 @@ import org.crux.ui.screen.home.LiveWebPrivacyStore
 import org.crux.ui.screen.home.calm.CalmSettings
 import org.crux.ui.screen.home.calm.CalmSettingsStore
 import org.crux.ui.theme.CruxTheme
+import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
@@ -69,7 +74,39 @@ class WelcomePicturesTest : ScreenPictureTest() {
         show(OnboardingStep.Platforms, listOf(CruxPlatform.Rss))
         rule.onNode(hasText(context.getString(R.string.crux_onboarding_rss_choose)) and hasClickAction()).performClick()
         assertSays(R.string.crux_onboarding_rss_starter_title)
+        starterFeedPicks().forEach { assertSays(it.title) }
         rule.savePicture("welcome-starter-feeds")
+    }
+
+    /** Feeds an older build added by itself are ticked too, and only a list that shows them lets them go. */
+    @Test
+    fun everyTickedFeedIsInTheListThatOpens() {
+        val ticked = starterFeedPicks() + CuratedRssDirectory.starterFeeds
+        rule.setContent {
+            CruxTheme(darkTheme = false, dynamicColor = false) {
+                StarterFeedsPicker(StarterFeeds(ticked, emptySet(), { _, _ -> }, {}))
+            }
+        }
+        rule.onNode(hasText(context.getString(R.string.crux_onboarding_rss_choose)) and hasClickAction()).performClick()
+        ticked.forEach { assertSays(it.title) }
+    }
+
+    @Test
+    fun aWholeTopicIsAddedToThePicks() {
+        var picked = starterFeedPicks()
+        rule.setContent {
+            CruxTheme(darkTheme = false, dynamicColor = false) {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    StarterFeedsPicker(StarterFeeds(picked, emptySet(), { _, _ -> }, { picked = it }))
+                }
+            }
+        }
+        rule.onNode(hasText(context.getString(R.string.crux_onboarding_rss_choose)) and hasClickAction()).performClick()
+        val history = CuratedRssDirectory.categories.single { it.name == "History" }
+        rule.onNode(hasText(history.name) and hasClickAction()).performScrollTo().performClick()
+        rule.onNode(hasText(context.getString(R.string.ux_rss_starter_select_topic)) and hasClickAction()).performClick()
+        // JSTOR Daily is in both and must not be there twice.
+        assertEquals((starterFeedPicks() + history.feeds).distinct(), picked)
     }
 
     @Test

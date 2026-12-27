@@ -348,7 +348,7 @@ public object SmartReplyEngine {
         }
 
         // Drop whole sentences built around AI tropes; fall back to word removal if that empties it.
-        val tropeRegexes = OmniScribeEngine.BannedAiTropes.map { Regex("(?i)\\b" + Regex.escape(it) + "\\b") }
+        val tropeRegexes = BannedAiTropes.map { Regex("(?i)\\b" + Regex.escape(it) + "\\b") }
         val withoutTropes = sentences.filter { sentence -> tropeRegexes.none { it.containsMatchIn(sentence) } }
         sentences =
             withoutTropes.ifEmpty {

@@ -40,6 +40,8 @@ public data class PostBrief(
     /** The point that says the most; one of [points]. Null when nothing was good enough. */
     val mainPoint: KeyPoint? = null,
     val quote: PostQuote? = null,
+    /** The most words one post or one set of slides may take from the source, unchanged ones counted. */
+    val copiedWordLimit: Int = 90,
 ) {
     /** The kinds this source can fill honestly, best first. Never empty: a title and a link always work. */
     val kinds: List<PostKind>

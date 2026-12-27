@@ -488,30 +488,9 @@
     <string name="settings_ai_section_provider">Model provider</string>
     <string name="settings_ai_section_features">AI features</string>
 
-    <!-- OmniScribe / Carousel -->
-    <string name="omni_scribe_format_post">Format post and carousel</string>
-    <string name="omni_scribe_source_post">Source post</string>
-    <string name="omni_scribe_voice_style">Voice and style</string>
-    <string name="omni_scribe_export_pdf">LinkedIn PDF</string>
-    <string name="omni_scribe_save_pngs">Save PNGs</string>
-    <string name="omni_scribe_share">Share</string>
-    <string name="omni_scribe_composer">Composer</string>
-    <string name="omni_scribe_previous_slide">Previous slide</string>
-    <string name="omni_scribe_next_slide">Next slide</string>
-
-    <!-- Storage & OmniScribe Toasts -->
+    <!-- Storage -->
     <string name="storage_purge_failed">The old posts could not be removed: %1$s</string>
-    <string name="omni_scribe_slides_saved">Saved %1$d high-res slides to Pictures/Crux Carousels</string>
 
     <!-- Daily Brief / Catch up strings -->
-    <string name="catch_up_sheet_title">Your catch-up</string>
-    <string name="catch_up_empty">No highlights in this catch-up</string>
-    <string name="catch_up_all_topics">All</string>
-    <string name="catch_up_overflow_menu">More options</string>
-    <string name="catch_up_make_carousel">Make a carousel</string>
     <string name="catch_up_close">Close</string>
-    <plurals name="catch_up_post_count">
-        <item quantity="one">%1$d post since %2$s</item>
-        <item quantity="other">%1$d posts since %2$s</item>
-    </plurals>
 </resources>

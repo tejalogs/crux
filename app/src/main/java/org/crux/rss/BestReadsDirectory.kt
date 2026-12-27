@@ -2,7 +2,8 @@ package org.crux.rss
 
 /**
  * The "Best reads" curated category: long-form essays plus the best of Hacker News and Lobsters,
- * and the depth profile of each feed. The first two feeds are the fresh-install preselections.
+ * and the depth profile of each feed. Hacker News Best is never picked for anyone: the privacy page
+ * promises that it is off until someone adds it.
  */
 internal object BestReadsDirectory {
     const val CATEGORY_NAME = "Best reads"
@@ -10,85 +11,80 @@ internal object BestReadsDirectory {
     const val LOBSTERS_TOP_URL = "https://lobste.rs/top/1w.rss"
     const val HACKER_NEWS_MIN_REFRESH_MS = 30L * 60L * 1000L
 
-    private val longForm = FeedDepthProfile(isLongForm = true)
+    private val longForm = CuratedPace.longForm
     private val discussion = FeedDepthProfile(isCuratedDiscussion = true)
 
-    private data class Entry(
-        val title: String,
-        val url: String,
-        val description: String,
-        val profile: FeedDepthProfile,
-    )
-
-    private val entries: List<Entry> =
-        listOf(
-            Entry(
+    val category: CuratedRssDirectory.Category =
+        curatedTopic(
+            name = CATEGORY_NAME,
+            description = "Long essays and magazines, and the best of Hacker News and Lobsters",
+            CuratedEntry(
                 "Aeon Essays",
                 "https://aeon.co/essays/feed.rss",
                 "Free long-form essays on philosophy, science, and society",
                 longForm,
             ),
-            Entry(
+            CuratedEntry(
                 "Quanta Magazine",
                 "https://www.quantamagazine.org/feed/",
                 "Calm, careful science writing on math, physics, and biology",
                 longForm,
             ),
-            Entry(
+            CuratedEntry(
                 "Hacker News: Best (150+ points)",
                 HACKER_NEWS_BEST_URL,
                 "Hacker News's own best list, filtered on your device",
                 discussion.copy(minRefreshMs = HACKER_NEWS_MIN_REFRESH_MS),
             ),
-            Entry(
+            CuratedEntry(
                 "Lobsters: Top this week",
                 LOBSTERS_TOP_URL,
                 "The week's top stories on Lobsters",
                 discussion,
             ),
-            Entry(
+            CuratedEntry(
                 "Noema",
                 "https://www.noemamag.com/feed/",
                 "Full essays on technology, philosophy, and culture",
                 longForm,
             ),
-            Entry(
+            CuratedEntry(
                 "Works in Progress",
                 "https://worksinprogress.co/rss.xml",
                 "Essays on progress, science, and how things get built",
                 longForm,
             ),
-            Entry(
+            CuratedEntry(
                 "Longreads",
                 "https://longreads.com/feed/",
-                "Original features and the best long stories from around the web",
+                "Short recommendations of long stories elsewhere, some of them paid",
                 longForm,
             ),
-            Entry(
+            CuratedEntry(
                 "The Marginalian",
                 "https://www.themarginalian.org/feed/",
                 "Unhurried essays on books, art, and living well",
                 longForm,
             ),
-            Entry(
+            CuratedEntry(
                 "Psyche",
                 "https://psyche.co/feed.rss",
                 "Ideas on the mind and how to live, from the makers of Aeon",
                 longForm,
             ),
-            Entry(
+            CuratedEntry(
                 "Knowable Magazine",
                 "https://knowablemagazine.org/rss",
                 "Nonprofit science journalism that explains how things work",
                 longForm,
             ),
-            Entry(
+            CuratedEntry(
                 "The New Atlantis",
                 "https://www.thenewatlantis.com/feed",
                 "Essays on technology and society",
                 longForm,
             ),
-            Entry(
+            CuratedEntry(
                 "Asterisk",
                 "https://asteriskmag.com/feed",
                 "A quarterly magazine of ideas about the future",
@@ -96,26 +92,6 @@ internal object BestReadsDirectory {
             ),
         )
 
-    val category: CuratedRssDirectory.Category =
-        CuratedRssDirectory.Category(
-            name = CATEGORY_NAME,
-            description = "High-signal essays, long-form magazines, and the best of Hacker News and Lobsters.",
-            feeds =
-                entries.map {
-                    CuratedRssDirectory.CuratedFeed(
-                        title = it.title,
-                        url = it.url,
-                        description = it.description,
-                        category = CATEGORY_NAME,
-                        displayMode = RssFeedDisplayMode.FULL_CONTENT,
-                    )
-                },
-        )
-
-    private val profilesByUrl: Map<String, FeedDepthProfile> = entries.associate { normalize(it.url) to it.profile }
-
-    /** Depth profile for one of the Best reads feeds (trimmed, trailing slash ignored), else null. */
-    fun profileFor(url: String): FeedDepthProfile? = profilesByUrl[normalize(url)]
-
-    private fun normalize(url: String): String = url.trim().trimEnd('/')
+    /** Depth profile for a suggested feed of any topic (trimmed, trailing slash ignored), else null. */
+    fun profileFor(url: String): FeedDepthProfile? = CuratedRssDirectory.profileFor(url)
 }

@@ -214,4 +214,76 @@ class RssDatabaseTest {
         val many = ids + (1..1500).map { "ghost-$it" }
         assertEquals(ids.size, db.markArticlesRead(many, true).size)
     }
+
+    private fun post(
+        id: String,
+        publishedAt: Long,
+        words: Int? = null,
+    ) = ParsedArticle(
+        externalId = id, title = "Post $id", link = "https://example.org/$id", author = null, summaryHtml = "<p>Long text of $id</p>",
+        snippet = "", imageUrl = null, publishedAt = publishedAt, wordCount = words,
+    )
+
+    @Test
+    fun aPostWithoutADateKeepsTheTimeItWasFirstSeen() {
+        val feedId = db.upsertFeed(url = "https://example.org/feed", title = "Undated")
+        val firstLook = 1_800_000_000_000L
+        val nextDay = firstLook + 86_400_000L
+        // The parser stands in the time of the fetch, a moment before the fetch is stored.
+        db.upsertArticles(feedId, listOf(post("undated", firstLook - 500), post("none", 0L), post("moved", firstLook - 9_000_000)), fetchedAt = firstLook)
+        db.upsertArticles(feedId, listOf(post("undated", nextDay - 500), post("none", 0L), post("moved", firstLook + 5_000_000)), fetchedAt = nextDay)
+        val dates = db.getRecentArticles().associate { it.id to it.publishedAt }
+        assertEquals(firstLook - 500, dates["undated"])
+        assertEquals(firstLook, dates["none"])
+        assertEquals("a date the publisher corrected is taken over", firstLook + 5_000_000, dates["moved"])
+    }
+
+    @Test
+    fun storiesThatTasteIsLearnedFromStayWhenOthersArePruned() {
+        val feedId = db.upsertFeed(url = "https://example.org/feed", title = "Feed")
+        val posts = RssSignalType.entries.map { post(it.name, 1_000L) } + post("untouched", 1_000L)
+        db.upsertArticles(feedId, posts, fetchedAt = 2_000L)
+        db.markAllRead()
+        RssSignalType.entries.forEach { db.recordSignal(it.name, it) }
+        assertEquals(2, db.pruneArticlesOlderThan(3_000L))
+        val kept = db.getRecentArticles().map { it.id }.toSet()
+        assertEquals(RssSignalType.entries.map { it.name }.toSet() - RssSignalType.OPENED.name, kept)
+
+        // Nor does a busy feed push them out.
+        db.upsertArticles(feedId, (1..160).map { post("busy$it", 10_000L + it) }, fetchedAt = 20_000L)
+        assertEquals(kept, db.getRecentArticles(limit = 500).map { it.id }.filterNot { it.startsWith("busy") }.toSet())
+    }
+
+    @Test
+    fun atMostThreeHundredStoriesAreKeptForTaste() {
+        val feedId = db.upsertFeed(url = "https://example.org/feed", title = "Feed")
+        (1..310).chunked(100).forEach { part -> db.upsertArticles(feedId, part.map { post("p$it", 1_000L + it) }, fetchedAt = 2_000L).also { part.forEach { n -> db.recordSignal("p$n", RssSignalType.SAVED, createdAt = n.toLong()) } } }
+        db.markAllRead()
+        db.pruneArticlesOlderThan(3_000L)
+        val kept = db.rowsWithTaste().map { it.id }
+        assertEquals(300, kept.size)
+        assertTrue("the oldest went", "p1" !in kept && "p310" in kept)
+    }
+
+    @Test
+    fun busyFeedsLeaveRoomForAMagazineWithOneStory() {
+        val busy = (1..4).map { f -> db.upsertFeed(url = "https://busy$f.example/feed", title = "Busy $f").also { id -> db.upsertArticles(id, (1..150).map { post("b$f-$it", 1_000_000L + it) }, fetchedAt = 2L) } }
+        val magazine = db.upsertFeed(url = "https://slow.example/feed", title = "Slow")
+        db.upsertArticles(magazine, listOf(post("essay", 1_000L)), fetchedAt = 2L)
+        assertTrue("the newest of all lack it", db.getRecentArticles(limit = 500).none { it.id == "essay" })
+        val rows = db.newestRowsPerFeed(busy + magazine, hideSponsored = false)
+        assertTrue(rows.any { it.id == "essay" })
+        assertEquals(4 * 30 + 1, rows.size)
+    }
+
+    @Test
+    fun rowsForRankingCarryNoTextButTellWhetherThePageWasRead() {
+        val feedId = db.upsertFeed(url = "https://example.org/feed", title = "Feed")
+        db.upsertArticles(feedId, listOf(post("a", 1_000L), post("b", 900L)), fetchedAt = 2_000L)
+        db.cacheFullArticle("https://example.org/a", "<p>Everything</p>", byline = null, siteName = null, wordCount = 700)
+        val (a, b) = db.newestRowsPerFeed(listOf(feedId), hideSponsored = false)
+        assertEquals(listOf(null, "", 700), listOf(a.summaryHtml, a.cachedFullHtml, a.wordCount))
+        assertNull(b.cachedFullHtml)
+        assertEquals("<p>Everything</p>", db.articlesByIds(listOf("a", "gone")).single().cachedFullHtml)
+    }
 }

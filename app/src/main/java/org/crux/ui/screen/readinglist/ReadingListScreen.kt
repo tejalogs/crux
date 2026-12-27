@@ -2,10 +2,7 @@ package org.crux.ui.screen.readinglist
 
 import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -30,7 +27,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -94,9 +90,9 @@ import compose.icons.fontawesomeicons.solid.FolderPlus
 import compose.icons.fontawesomeicons.solid.LayerGroup
 import compose.icons.fontawesomeicons.solid.MagnifyingGlass
 import compose.icons.fontawesomeicons.solid.Pen
+import compose.icons.fontawesomeicons.solid.PenToSquare
 import compose.icons.fontawesomeicons.solid.Plus
 import compose.icons.fontawesomeicons.solid.TrashCan
-import compose.icons.fontawesomeicons.solid.WandMagicSparkles
 import compose.icons.fontawesomeicons.solid.Xmark
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.delay
@@ -109,15 +105,12 @@ import org.crux.data.readinglist.ReadingListItem
 import org.crux.data.readinglist.ReadingListLoadProblem
 import org.crux.data.readinglist.ReadingListRepository
 import org.crux.di.koinInject
-import org.crux.model.AccountType
-import org.crux.model.MicroBlogKey
 import org.crux.ui.component.BackButton
 import org.crux.ui.component.CruxScaffold
 import org.crux.ui.component.CruxTopAppBar
 import org.crux.ui.component.FAIcon
-import org.crux.ui.route.DeeplinkRoute
 import org.crux.ui.route.Route
-import org.crux.ui.route.toUri
+import org.crux.ui.screen.browser.linkToShare
 import org.crux.ui.screen.home.AuthorWithPlatformAvatar
 import org.crux.ui.screen.home.CreateBookmarkFolderDialog
 import org.crux.ui.screen.home.LiveWebSite
@@ -126,6 +119,8 @@ import org.crux.ui.screen.home.cleanOutgoingLink
 import org.crux.ui.screen.home.folderIconForName
 import org.crux.ui.screen.home.openLinkOutsideWebView
 import org.crux.ui.screen.home.platformDisplayName
+import org.crux.ui.screen.status.action.openPostSheet
+import org.crux.ui.screen.status.action.postRequestFor
 import java.net.URI
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -1090,8 +1085,9 @@ private fun ReadingListItemCard(
                 }
             }
 
-            // Actions row: Open in Platform, AI Remix, Mark Read, Delete
+            // Actions row: open on the site, make a post, mark read, delete
             val uriHandler = LocalUriHandler.current
+            val context = LocalContext.current
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -1117,22 +1113,11 @@ private fun ReadingListItemCard(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     TextButton(
                         onClick = {
-                            val uri =
-                                DeeplinkRoute.Status
-                                    .OmniScribe(
-                                        statusKey = MicroBlogKey(item.id.hashCode().toString(), item.platformId),
-                                        accountType = AccountType.Guest,
-                                        initialText = item.contentText,
-                                        authorName = item.authorName.takeIf { it.isNotBlank() } ?: item.authorHandle,
-                                        authorHandle = item.authorHandle,
-                                        articleTitle = item.title,
-                                        sourceUrl = item.sourceUrl,
-                                    ).toUri()
-                            uriHandler.openUri(uri)
+                            uriHandler.openPostSheet(postRequestFor(item, shownLink = linkToShare(context, item.sourceUrl)))
                         },
                     ) {
                         FAIcon(
-                            imageVector = FontAwesomeIcons.Solid.WandMagicSparkles,
+                            imageVector = FontAwesomeIcons.Solid.PenToSquare,
                             contentDescription = null,
                             modifier = Modifier.size(12.dp),
                             tint = MaterialTheme.colorScheme.primary,
@@ -1185,6 +1170,7 @@ private fun ReadingListDetailSheet(
     onOpenSource: () -> Unit,
 ) {
     val uriHandler = LocalUriHandler.current
+    val context = LocalContext.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scrollState = rememberScrollState()
     val scope = rememberCoroutineScope()
@@ -1359,25 +1345,14 @@ private fun ReadingListDetailSheet(
 
             Button(
                 onClick = {
-                    val uri =
-                        DeeplinkRoute.Status
-                            .OmniScribe(
-                                statusKey = MicroBlogKey(item.id.hashCode().toString(), item.platformId),
-                                accountType = AccountType.Guest,
-                                initialText = item.contentText,
-                                authorName = item.authorName.takeIf { it.isNotBlank() } ?: item.authorHandle,
-                                authorHandle = item.authorHandle,
-                                articleTitle = item.title,
-                                sourceUrl = item.sourceUrl,
-                            ).toUri()
-                    uriHandler.openUri(uri)
+                    uriHandler.openPostSheet(postRequestFor(item, shownLink = linkToShare(context, item.sourceUrl)))
                     onDismiss()
                 },
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(12.dp),
             ) {
                 FAIcon(
-                    imageVector = FontAwesomeIcons.Solid.WandMagicSparkles,
+                    imageVector = FontAwesomeIcons.Solid.PenToSquare,
                     contentDescription = null,
                     modifier = Modifier.size(15.dp),
                 )

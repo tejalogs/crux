@@ -2,6 +2,7 @@ package org.crux.ui.route
 
 import org.crux.model.AccountType
 import org.crux.model.MicroBlogKey
+import org.crux.ui.common.InternalDeeplinkToken
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -27,6 +28,14 @@ class DeeplinkContentSafetyTest {
     fun privilegedRoutesFromContentAreBlocked() {
         assertFalse(DeeplinkRoute.isSafeFromContent(DeeplinkRoute.BlockUser(account, user).toUri()))
         assertFalse(DeeplinkRoute.isSafeFromContent(DeeplinkRoute.OpenLinkDirectly("https://evil.example").toUri()))
+    }
+
+    @Test
+    fun aLinkInContentCannotOpenThePostSheet() {
+        val sheet = DeeplinkRoute.Status.PostFromArticle(key = "1f2e", title = "Written by somebody else", url = "https://evil.example").toUri()
+        assertFalse(DeeplinkRoute.isSafeFromContent(sheet))
+        assertNull(DeeplinkRoute.parse(DeeplinkRoute.OpenLinkDirectly(sheet).toUri()))
+        assertFalse(InternalDeeplinkToken.isAllowedDeeplink(sheet, isTrustedInternal = false), "nor can another app")
     }
 
     @Test

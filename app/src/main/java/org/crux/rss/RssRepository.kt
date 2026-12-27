@@ -39,6 +39,7 @@ internal class RssRepository internal constructor(
     private val network: RssNetworkClient = RssNetworkClient(),
     private val preferences: RssPreferences = RssPreferences.get(appContext),
     private val fetchFeed: suspend (url: String, etag: String?, lastModified: String?) -> FeedFetchResult = network::fetchFeed,
+    private val digestDesk: DigestDesk = DigestDesk(db, OfferedStories(appContext)),
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val syncMutex = Mutex()
@@ -57,6 +58,11 @@ internal class RssRepository internal constructor(
 
     private val _dailyDigest = MutableStateFlow<List<RssDigestEntry>>(emptyList())
     val dailyDigest: StateFlow<List<RssDigestEntry>> = _dailyDigest.asStateFlow()
+
+    private val _digestArticles = MutableStateFlow<List<RssArticle>>(emptyList())
+
+    /** The Digest's stories, today's earlier ones too. [articles] holds only the newest and may lack some. */
+    val digestArticles: StateFlow<List<RssArticle>> = _digestArticles.asStateFlow()
 
     private val _syncStatus = MutableStateFlow(RssSyncStatus())
     val syncStatus: StateFlow<RssSyncStatus> = _syncStatus.asStateFlow()
@@ -113,19 +119,22 @@ internal class RssRepository internal constructor(
         if (hideSponsored.value) syncMutex.unlock() else syncHoldingLock(force = true)
     }
 
+    /**
+     * One at a time, so that a slower earlier reload never overwrites a newer one. What the person just did
+     * shows at once; choosing the Digest anew takes longer and follows.
+     */
+    @Synchronized
     private fun reloadStateFromDb() {
         val hide = hideSponsored.value
         val loadedArticles = db.getRecentArticles(limit = 500, hideSponsored = hide)
         _feeds.value = db.getAllFeeds(hideSponsored = hide)
         val loadedSignals = db.getAllSignals()
+        _digestArticles.value = digestDesk.rowsFor(_dailyDigest.value)
         _articles.value = loadedArticles
         _signals.value = loadedSignals
-        _dailyDigest.value =
-            RssDigestRanker.buildDailyDigest(
-                articles = loadedArticles,
-                signals = loadedSignals,
-                feedProfiles = depthProfilesFor(_feeds.value),
-            )
+        val picks = digestDesk.pick(_feeds.value, loadedSignals, hideSponsored = hide)
+        _digestArticles.value = digestDesk.rowsFor(picks)
+        _dailyDigest.value = picks
     }
 
     suspend fun syncAll(force: Boolean = true) {
@@ -426,16 +435,16 @@ internal class RssRepository internal constructor(
         }
     }
 
-    suspend fun reshuffleDigest(seedOffset: Long) {
+    /** Call when the reader made a post or slides from the story at [link]. */
+    suspend fun recordPosted(link: String) = recordSignalByLink(link, RssSignalType.POSTED)
+
+    /** Stories in place of [onScreen] and of everything else shown today; empty when there are no others. */
+    suspend fun pickOtherStories(onScreen: Set<String>): List<RssDigestEntry> {
         ensureLoaded()
-        withContext(Dispatchers.Default) {
-            _dailyDigest.value =
-                RssDigestRanker.buildDailyDigest(
-                    articles = _articles.value,
-                    signals = _signals.value,
-                    daySeed = RssDigestRanker.currentDaySeed() + seedOffset,
-                    feedProfiles = depthProfilesFor(_feeds.value),
-                )
+        return withContext(Dispatchers.IO) {
+            val picks = digestDesk.pickOthers(_feeds.value, _signals.value, hideSponsored.value, onScreen)
+            _digestArticles.value = (_digestArticles.value + digestDesk.rowsFor(picks)).distinctBy { it.id }
+            picks
         }
     }
 
@@ -555,7 +564,7 @@ internal class RssRepository internal constructor(
             )
         }
         if (articleId != null && words != null) {
-            _articles.value = _articles.value.map { if (it.id == articleId) it.copy(wordCount = words) else it }
+            updateShownArticles { if (it.id == articleId) it.copy(wordCount = words) else it }
         }
     }
 
@@ -572,31 +581,22 @@ internal class RssRepository internal constructor(
         commentCount: Int?,
         score: Int?,
     ) {
-        _dailyDigest.value =
-            _dailyDigest.value.map { e ->
-                if (e.article.commentsUrl != commentsUrl) {
-                    e
-                } else {
-                    e.copy(
-                        article =
-                            e.article.copy(
-                                commentCount = commentCount ?: e.article.commentCount,
-                                score = score ?: e.article.score,
-                            ),
-                    )
-                }
+        updateShownArticles { article ->
+            if (article.commentsUrl != commentsUrl) {
+                article
+            } else {
+                article.copy(
+                    commentCount = commentCount ?: article.commentCount,
+                    score = score ?: article.score,
+                )
             }
-        _articles.value =
-            _articles.value.map { article ->
-                if (article.commentsUrl != commentsUrl) {
-                    article
-                } else {
-                    article.copy(
-                        commentCount = commentCount ?: article.commentCount,
-                        score = score ?: article.score,
-                    )
-                }
-            }
+        }
+    }
+
+    /** A story can stand in both lists, and both have to say the same about it. */
+    private fun updateShownArticles(change: (RssArticle) -> RssArticle) {
+        _articles.value = _articles.value.map(change)
+        _digestArticles.value = _digestArticles.value.map(change)
     }
 
     private fun discussionLabels(): DiscussionLabels {
@@ -610,11 +610,6 @@ internal class RssRepository internal constructor(
             readArticle = appContext.getString(R.string.rss_discussion_read_article),
         )
     }
-
-    private fun depthProfilesFor(feeds: List<RssFeed>): Map<Long, FeedDepthProfile> =
-        feeds
-            .mapNotNull { feed -> BestReadsDirectory.profileFor(feed.url)?.let { feed.id to it } }
-            .toMap()
 
     suspend fun clearArticleCache() {
         ensureLoaded()

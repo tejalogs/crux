@@ -7,7 +7,6 @@ import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
@@ -18,7 +17,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -27,7 +25,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
@@ -62,7 +59,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
@@ -95,16 +91,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.intl.Locale
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.eygraber.compose.placeholder.PlaceholderHighlight
 import com.eygraber.compose.placeholder.fade
 import compose.icons.FontAwesomeIcons
 import compose.icons.fontawesomeicons.Solid
-import compose.icons.fontawesomeicons.solid.ArrowRight
 import compose.icons.fontawesomeicons.solid.Bookmark
 import compose.icons.fontawesomeicons.solid.EllipsisVertical
 import compose.icons.fontawesomeicons.solid.Font
-import compose.icons.fontawesomeicons.solid.WandMagicSparkles
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
@@ -115,8 +108,6 @@ import org.crux.R
 import org.crux.common.OnDeviceAI
 import org.crux.data.readinglist.ReadingListRepository
 import org.crux.data.repository.SettingsRepository
-import org.crux.model.AccountType
-import org.crux.model.MicroBlogKey
 import org.crux.rss.RssArticleFailureReason
 import org.crux.rss.RssDocument
 import org.crux.rss.RssDocumentSource
@@ -137,15 +128,14 @@ import org.crux.ui.model.onError
 import org.crux.ui.model.onLoading
 import org.crux.ui.model.onSuccess
 import org.crux.ui.render.parseHtml
-import org.crux.ui.route.DeeplinkRoute
 import org.crux.ui.route.Route
-import org.crux.ui.route.toUri
 import org.crux.ui.screen.browser.linkToShare
 import org.crux.ui.screen.home.ExtractedSocialPost
 import org.crux.ui.screen.home.SaveToBookmarkFolderSheet
 import org.crux.ui.screen.home.openInSystemBrowser
+import org.crux.ui.screen.status.action.openPostSheet
+import org.crux.ui.screen.status.action.postRequestFor
 import org.crux.ui.theme.isLightTheme
-import org.crux.ui.theme.quietAccent
 import org.crux.ui.theme.screenHorizontalPadding
 import org.koin.compose.koinInject
 import java.net.URI
@@ -203,11 +193,6 @@ internal fun RssDetailScreen(
     val retryLabel = stringResource(R.string.rss_detail_retry)
     var tldrState by remember(url) { mutableStateOf<UiState<String>?>(null) }
 
-    LaunchedEffect(url) {
-        delay(20_000L)
-        rssRepo.recordSignalByLink(url, org.crux.rss.RssSignalType.READ_DEEPLY)
-    }
-
     LaunchedEffect(url, descriptionHtml, descriptionTitle, fallbackHtml, reloadKey) {
         docState = UiState.Loading()
         showingSavedCopy = false
@@ -261,6 +246,11 @@ internal fun RssDetailScreen(
             }
     }
 
+    val openPostSheet: (RssDocument) -> Unit = { document ->
+        uriHandler.openPostSheet(
+            postRequestFor(document, feedLink = url, shownLink = linkToShare(context, url), listTitle = descriptionTitle),
+        )
+    }
     val scope = rememberCoroutineScope()
     val readerSettings = rememberReaderSettings()
     val reader = readerSettings.value
@@ -271,6 +261,9 @@ internal fun RssDetailScreen(
     val positions = remember(context) { ReaderPositions(context.applicationContext) }
     val hasContent = docState.isSuccess
     var restored by remember(url) { mutableStateOf(false) }
+    RecordReadDeeply(url, document = loadedDoc, isSettled = restored, scrollState = scrollState) {
+        rssRepo.recordSignalByLink(url, org.crux.rss.RssSignalType.READ_DEEPLY)
+    }
     // Images load after the text, so the scroll range keeps growing. Re-apply the saved place at each
     // size until the range holds still, unless the reader has already moved on their own.
     LaunchedEffect(url, hasContent) {
@@ -432,21 +425,10 @@ internal fun RssDetailScreen(
                     ) {
                         if (loadedDoc != null) {
                             DropdownMenuItem(
-                                text = { Text(stringResource(R.string.live_share_post_article)) },
+                                text = { Text(stringResource(R.string.rss_create_post_title)) },
                                 onClick = {
                                     showMoreMenu = false
-                                    uriHandler.openUri(
-                                        DeeplinkRoute.Status
-                                            .OmniScribe(
-                                                statusKey = MicroBlogKey(url.hashCode().toString(), "rss"),
-                                                accountType = AccountType.Guest,
-                                                initialText = loadedDoc.textContent.ifBlank { loadedDoc.contentHtml },
-                                                authorName = loadedDoc.byline ?: loadedDoc.siteName.orEmpty(),
-                                                authorHandle = "rss",
-                                                articleTitle = loadedDoc.title,
-                                                sourceUrl = url,
-                                            ).toUri(),
-                                    )
+                                    openPostSheet(loadedDoc)
                                 },
                             )
                         }
@@ -775,77 +757,7 @@ internal fun RssDetailScreen(
                                     )
                                 }
                                 if (data.textContent.isNotBlank()) {
-                                    Surface(
-                                        onClick = {
-                                            uriHandler.openUri(
-                                                DeeplinkRoute.Status
-                                                    .OmniScribe(
-                                                        statusKey = MicroBlogKey(url.hashCode().toString(), "rss"),
-                                                        accountType = AccountType.Guest,
-                                                        initialText = data.textContent,
-                                                        authorName = data.byline ?: data.siteName.orEmpty(),
-                                                        authorHandle = "rss",
-                                                        articleTitle = data.title,
-                                                        sourceUrl = url,
-                                                    ).toUri(),
-                                            )
-                                        },
-                                        modifier = Modifier.fillMaxWidth(),
-                                        shape = RoundedCornerShape(14.dp),
-                                        color = MaterialTheme.colorScheme.quietAccent,
-                                        contentColor = MaterialTheme.colorScheme.onSurface,
-                                        border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
-                                    ) {
-                                        Row(
-                                            modifier =
-                                                Modifier
-                                                    .fillMaxWidth()
-                                                    .padding(horizontal = 14.dp, vertical = 10.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                        ) {
-                                            Row(
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                modifier = Modifier.weight(1f),
-                                            ) {
-                                                Box(
-                                                    modifier =
-                                                        Modifier
-                                                            .size(32.dp)
-                                                            .clip(CircleShape)
-                                                            .background(MaterialTheme.colorScheme.primary),
-                                                    contentAlignment = Alignment.Center,
-                                                ) {
-                                                    FAIcon(
-                                                        FontAwesomeIcons.Solid.WandMagicSparkles,
-                                                        contentDescription = null,
-                                                        tint = MaterialTheme.colorScheme.onPrimary,
-                                                        modifier = Modifier.size(14.dp),
-                                                    )
-                                                }
-                                                Spacer(modifier = Modifier.width(10.dp))
-                                                Column {
-                                                    Text(
-                                                        text = stringResource(R.string.rss_create_post_title),
-                                                        style = MaterialTheme.typography.titleSmall,
-                                                        fontWeight = FontWeight.Bold,
-                                                    )
-                                                    Text(
-                                                        text = stringResource(R.string.rss_create_post_description),
-                                                        style = MaterialTheme.typography.bodySmall,
-                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                        fontSize = 11.sp,
-                                                    )
-                                                }
-                                            }
-                                            FAIcon(
-                                                FontAwesomeIcons.Solid.ArrowRight,
-                                                contentDescription = null,
-                                                tint = MaterialTheme.colorScheme.primary,
-                                                modifier = Modifier.size(13.dp),
-                                            )
-                                        }
-                                    }
+                                    PostFromArticleCard(onClick = { openPostSheet(data) })
                                 }
                             }.onLoading {
                                 LoadingArticleBody(
