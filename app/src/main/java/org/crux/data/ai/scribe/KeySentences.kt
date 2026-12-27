@@ -42,6 +42,14 @@ internal object KeySentences {
     private const val ROUNDS = 30
     private const val TITLE_WORDS_NEEDED = 4
     private const val SURNAME_ALONE = 0.15
+    private const val REPORTS_A_CLAIM = 0.20
+    private const val AFTER_A_REPORT = 0.10
+
+    /** With more names than this a line reports what happened rather than what its writer holds. */
+    private const val MANY_NAMES = 5
+
+    /** A line about the title's subject may lead the post when it is nearly as good as the best. */
+    private const val NEARLY_AS_GOOD = 0.07
 
     // Sums to 1. Where a sentence stands and what the title says matter as much as centrality:
     // for news, centrality alone is hardly better than taking the opening lines.
@@ -52,13 +60,23 @@ internal object KeySentences {
     private const val LENGTH = 0.15
     private const val SUBSTANCE = 0.15
 
+    private val TalksToReader = Regex("^(?:You|Your|If you)\\b")
     private val CapitalWord = Regex("\\p{Lu}[\\p{L}’'-]+")
     private val Digit = Regex("\\p{Nd}")
+
+    /** Money, a share or a number of things: a year, a version or a file name says nothing by its digits. */
+    private val Amount =
+        Regex(
+            "[$£€₹¥]\\s?\\p{Nd}|(?<![\\p{L}\\p{Nd}.])(?!(?:1[5-9]|20)\\p{Nd}{2}\\b)\\p{Nd}[\\p{Nd},.]*(?:\\s?%|[\\s-]\\p{L}{2,})|" +
+                "\\b(?:half|twice|two[- ]thirds|a third|a quarter|doubled|tripled|halved)\\b",
+            RegexOption.IGNORE_CASE,
+        )
     private val Finding =
         Regex(
             "\\b(?:found|finds?|shows?|showed|shown|suggests?|means?|because|discovered|reveal(?:s|ed)?|concluded|" +
                 "the (?:main|key|biggest|real|most) |turns out|results? in|caus(?:e|es|ed)|led to|leads to|important|" +
-                "depends? on|requires?|without|rather than|instead of|only when|more than|less than|faster than|better than)\\b",
+                "depends? on|requires?|without|rather than|instead of|only when|more than|less than|faster than|better than|" +
+                "therefore|the (?:only )?reason|nothing more than|makes? it|isn[’']t|not (?:\\S+ ){1,8}but)\\b",
             RegexOption.IGNORE_CASE,
         )
 
@@ -76,7 +94,7 @@ internal object KeySentences {
                 CENTRALITY * central[place] + TITLE * overlap + POSITION * (positions[sentence.block] ?: 0.0) +
                     (if (sentence.placeInBlock == 0) OPENS_PARAGRAPH else 0.0) +
                     LENGTH * lengthValue(sentence.text) + SUBSTANCE * substance(sentence.text, article.isEnglish)
-            RankedSentence(sentence, place, central[place], worth, penalty(article, sentence), vectors[place])
+            RankedSentence(sentence, place, central[place], worth, penalty(article, sentence, place), vectors[place])
         }
     }
 
@@ -85,18 +103,27 @@ internal object KeySentences {
         article: Article,
         ranked: List<RankedSentence>,
     ): List<RankedSentence> {
-        val most = if (PostLimits.isShortArticle(article.words) && !article.isSocialPost) 1 else MOST
-        val good = ranked.filter { isOffered(article, it) && (article.isSocialPost || it.score >= WORTH_SHOWING) }
-        return chooseDifferent(good, most, article.copiedWordLimit).ifEmpty { listOfNotNull(ownVoice(article, ranked)) }
+        val most = if (PostLimits.isShortArticle(article.words)) 1 else MOST
+        val good = ranked.filter { isOffered(it) && it.score >= WORTH_SHOWING && it.words <= article.copiedWordLimit }
+        val main = mainOf(article, good) ?: return listOfNotNull(ownVoice(article, ranked))
+        return chooseDifferent(good - main, most, article.copiedWordLimit - main.words, listOf(main))
     }
 
-    private fun isOffered(
+    /** Somebody's claim leads only when there is nothing else, and what the title is about goes first. */
+    private fun mainOf(
         article: Article,
-        ranked: RankedSentence,
-    ): Boolean {
-        val isOwnText = isWritersOwn(ranked) || article.isSocialPost
-        return isOwnText && ranked.penalty < SentencePenalties.EXCLUDED && ranked.words <= PostLimits.QUOTE_WORDS
+        good: List<RankedSentence>,
+    ): RankedSentence? {
+        val title = contentWords(article.source.title, article.isEnglish).toSet()
+        val stated = good.filterNot { article.isEnglish && SetUps.reporter(it.sentence.text) != null }.ifEmpty { good }
+        val best = stated.maxByOrNull { it.score } ?: return null
+        return stated
+            .filter { it.score >= best.score - NEARLY_AS_GOOD && contentWords(it.sentence.text, article.isEnglish).any(title::contains) }
+            .maxByOrNull { it.score } ?: best
     }
+
+    private fun isOffered(ranked: RankedSentence): Boolean =
+        isWritersOwn(ranked) && ranked.penalty < SentencePenalties.EXCLUDED && ranked.words <= PostLimits.QUOTE_WORDS
 
     private fun isWritersOwn(ranked: RankedSentence): Boolean =
         ranked.sentence.kind != BlockKind.Quote && ranked.sentence.kind != BlockKind.Speech
@@ -111,7 +138,8 @@ internal object KeySentences {
         val hasWriter = personName(article.source).isNotEmpty()
         val limit = minOf(PostLimits.QUOTE_WORDS, article.copiedWordLimit)
         return ranked
-            .filter { isWritersOwn(it) && it.words <= limit && it.sentence.text !in without }
+            .filter { isWritersOwn(it) && it.words <= limit && it.sentence.text !in without && it.place !in article.disowned }
+            .filterNot { speaksOfPublisher(article, it.sentence) }
             .filter { (hasWriter || !SentencePenalties.needsItsWriter(it.sentence.text)) && '…' !in it.sentence.text }
             .filter { it.worth >= WORTH_SHOWING && !repeatsTitle(article, it.sentence.text) }
             .filter { SentencePenalties.brokenness(it.sentence.text) + SentencePenalties.contextLoss(it.sentence.text) == 0.0 }
@@ -120,7 +148,11 @@ internal object KeySentences {
 
     /** What makes a line worth quoting is the person in it more than a date or a figure. */
     private fun voiceValue(text: String): Double =
-        (if (SentencePenalties.speaksAsSomebody(text)) 0.1 else 0.0) - (if (Digit.containsMatchIn(text)) 0.15 else 0.0)
+        (if (SentencePenalties.givesOwnView(text)) 0.15 else 0.0) +
+            (if (SentencePenalties.needsItsWriter(text)) 0.05 else 0.0) -
+            (if (Digit.containsMatchIn(text)) 0.15 else 0.0) -
+            (if (TalksToReader.containsMatchIn(text)) 0.15 else 0.0) -
+            (if (CapitalWord.findAll(text).count() > MANY_NAMES) 0.1 else 0.0)
 
     /** Each next line has to be good and unlike those already taken (maximal marginal relevance). */
     private tailrec fun chooseDifferent(
@@ -143,14 +175,31 @@ internal object KeySentences {
     private fun penalty(
         article: Article,
         sentence: ArticleSentence,
+        place: Int,
     ): Double {
         // A teaser's one line often comes without its full stop.
         val text = if (isTeaserLine(article, sentence)) sentence.text + "." else sentence.text
         return when {
             repeatsTitle(article, text) -> 1.0
-            article.isSocialPost -> SocialPenalties.of(text)
-            speaksOfPublisher(article, sentence) -> SentencePenalties.EXCLUDED
-            else -> SentencePenalties.of(text, article.isEnglish) + if (usesSurnameAlone(article, text)) SURNAME_ALONE else 0.0
+            place in article.disowned || speaksOfPublisher(article, sentence) -> SentencePenalties.EXCLUDED
+            else ->
+                SentencePenalties.of(text, article.isEnglish) + (if (usesSurnameAlone(article, text)) SURNAME_ALONE else 0.0) +
+                    (if (article.isEnglish) reportPenalty(article, text, place) else 0.0)
+        }
+    }
+
+    /** "Holt claims that…" is Holt's claim, and the lines after it may still be his. */
+    private fun reportPenalty(
+        article: Article,
+        text: String,
+        place: Int,
+    ): Double {
+        val reporter = SetUps.reporter(text)
+        val last = article.sentences.getOrNull(place - 1)?.takeIf { it.block == article.sentences[place].block }
+        return when {
+            reporter != null && contentWords(reporter).none { it in contentWords(article.source.title) } -> REPORTS_A_CLAIM
+            reporter == null && last != null && SetUps.reporter(last.text) != null -> AFTER_A_REPORT
+            else -> 0.0
         }
     }
 
@@ -181,14 +230,20 @@ internal object KeySentences {
 
     private fun letters(text: String): String = text.filter(Char::isLetterOrDigit).lowercase()
 
-    /** "Example Institute conducts research for..." near the end is about the site, not the subject. */
+    /**
+     * "Example Institute conducts research for..." is about the site, not the subject. A site named with
+     * one plain word ("Nature") may be the subject, so that one only counts near the end.
+     */
     private fun speaksOfPublisher(
         article: Article,
         sentence: ArticleSentence,
     ): Boolean {
-        val site = article.source.siteName
-        return site.isNotBlank() && sentence.block * 10 > article.blocks.size * 7 &&
-            sentence.text.removePrefix("The ").startsWith(site, ignoreCase = true)
+        val site = article.source.siteName.trim()
+        if (site.isEmpty() || site in article.source.title) return false
+        val isPlainWord = ' ' !in site && site.drop(1).none(Char::isUpperCase)
+        val isNearTheEnd = sentence.block * 10 > article.blocks.size * 7
+        val text = sentence.text.removePrefix("The ")
+        return (isNearTheEnd || !isPlainWord) && (text.startsWith(site, ignoreCase = true) || text.startsWith("We at $site"))
     }
 
     private fun titleOverlap(
@@ -208,12 +263,15 @@ internal object KeySentences {
         }
     }
 
-    private fun substance(
+    fun substance(
         text: String,
         isEnglish: Boolean,
     ): Double =
-        (if (Digit.containsMatchIn(text)) 0.5 else 0.0) +
-            (if (isEnglish && Finding.containsMatchIn(text)) 0.5 else 0.0)
+        (if ((if (isEnglish) Amount else Digit).containsMatchIn(text)) 0.5 else 0.0) +
+            (if (isEnglish && states(text)) 0.5 else 0.0)
+
+    /** Whether [text] says what was found, what follows from what, or what sets two things apart. */
+    fun states(text: String): Boolean = Finding.containsMatchIn(text)
 
     /** How much each block's place in the article says for it: openings most, the very end nothing. */
     private fun positions(article: Article): Map<Int, Double> {
@@ -280,20 +338,4 @@ internal object KeySentences {
         val highest = ranks.max()
         return ranks.map { it / highest }
     }
-}
-
-/** A social post speaks as "I" and in fragments, and that is how it should be quoted. */
-internal object SocialPenalties {
-    private val NotForQuoting = Regex("https?://|www\\.|(?:^|\\s)#\\p{L}|^@|^(?:RT|via)\\b|\\bthread\\b|[\\u2190-\\u21FF\\u25B6-\\u25FF]")
-    private const val SHORTEST = 15
-
-    fun of(text: String): Double =
-        when {
-            NotForQuoting.containsMatchIn(text) || text.none(Char::isLetter) -> 1.0
-            text.length < SHORTEST && text.none(::isUnspacedScript) -> 1.0
-            ArticleBlocks.UNREADABLE in text -> 1.0
-            text.any { it.isSurrogate() } -> 0.2
-            text.endsWith("?") -> 0.1
-            else -> 0.0
-        }
 }

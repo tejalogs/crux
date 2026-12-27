@@ -71,6 +71,12 @@ class ArticleSentencesTest {
     }
 
     @Test
+    fun struckOutWordsAreGoneAndQuotedOnesKeepTheirMarks() {
+        val html = "<p>The law protects <del>every wolf</del> only the wolves <s>here</s> in what Holt calls <q>the quiet park</q>.</p>"
+        assertEquals("The law protects only the wolves in what Holt calls “the quiet park”.", ArticleBlocks.fromHtml(html).single().text)
+    }
+
+    @Test
     fun creditsSignUpLinesAndChapterListsAreNotTheArticle() {
         val text =
             listOf(

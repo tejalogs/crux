@@ -61,6 +61,26 @@ internal fun feedRhythmOf(publishedAt: List<Long>): FeedRhythm {
     return FeedRhythm(if (betweenIssues >= ISSUE_GAP_DAYS) maxOf(betweenPosts, betweenIssues) else betweenPosts)
 }
 
+/**
+ * Stories whose feed gives no dates, each with its place in the feed. All that were there at the first look
+ * got the time of that look, equal to the millisecond, while real dates come in whole seconds. A post that
+ * joins later stands alone with its time, and that one is right.
+ */
+internal fun placesOfUndated(articles: List<RssArticle>): Map<String, Int> =
+    articles
+        .filter { it.publishedAt % MS_PER_SECOND != 0L }
+        .groupBy { it.feedId to it.publishedAt }
+        .values
+        .filter { it.size > 1 }
+        .flatMap { together -> together.mapIndexed { place, story -> story.id to place } }
+        .toMap()
+
+/** Freshness of a story of unknown age: little, and less for each one its feed lists before it. */
+internal fun freshnessWithoutDate(place: Int): Double = UNDATED_FRESHNESS * 0.5.pow(place)
+
+private const val MS_PER_SECOND = 1_000L
+private const val UNDATED_FRESHNESS = 0.25
+
 private fun medianGapDays(newestFirst: List<Long>): Double = newestFirst.zipWithNext { newer, older -> (newer - older) / MS_PER_DAY }.median()
 
 /** The middle value; 0 for an empty list. */

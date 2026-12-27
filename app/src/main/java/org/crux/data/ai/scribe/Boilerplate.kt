@@ -19,7 +19,10 @@ internal object Boilerplate {
     /** Never part of an article's argument, wherever it stands. */
     private val Always =
         Regex(
-            "appeared first on|first appeared on|^read (?:on|more|next|the full|also)\\b|continue reading|click here|" +
+            "\\b(?:supporters|members|readers) like you\\b|\\bhas been your guide\\b|\\bget yours\\b|\\bconsider (?:supporting|donating|subscribing|" +
+            "joining|becoming)\\b|" +
+                "\\bthanks to (?:our|your) (?:supporters|members|readers|support|donations?)\\b|\\ball we need is you\\b|" +
+                "appeared first on|first appeared on|^read (?:on|more|next|the full|also)\\b|continue reading|click here|" +
                 "\\bsign up (?:for|to|here|now)\\b|" +
                 "\\bsubscribe (?:to|now|here|for|today)\\b|all rights reserved|getty images|shutterstock|" +
                 "\\b(?:image|photo|illustration|picture|cover art|photograph)s?(?: credits?)?(?: by|:| courtesy)|" +
@@ -39,7 +42,8 @@ internal object Boilerplate {
         Regex(
             "newsletter|\\bsubscrib|\\bpodcasts?\\b|\\bdonat(?:e|ion)|\\bsponsor|advertis|\\bdisclosure\\b|\\bcookies?\\b|" +
                 "support (?:us|our work|this)|join us|public library|available (?:now|on|for)\\b|\\bpre-?order\\b|" +
-                "share this|listen (?:to|on)|watch on|become a (?:member|patron|supporter)|\\[?email protected]?|" +
+                "share this|^listen (?:to|on|now)\\b|listen (?:on|to (?:this|our|the) (?:episode|article|story|podcast|interview|" +
+                "conversation|full|audio))\\b|watch on|become a (?:member|patron|supporter)|\\[?email protected]?|" +
                 "^this (?:is|was) (?:a|an|the) (?:guest post|\\w+ (?:post|issue|edition))",
             RegexOption.IGNORE_CASE,
         )

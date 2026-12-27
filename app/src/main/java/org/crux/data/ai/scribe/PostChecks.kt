@@ -42,19 +42,30 @@ internal object PostChecks {
             "\\b(?:not|no|never|none|nor|neither|nobody|nothing|without|cannot|\\p{L}+n[’']t)\\b",
             RegexOption.IGNORE_CASE,
         )
-    private val Hedge =
-        Regex(
-            "\\b(?:may|might|could|suggest(?:s|ed)?|likely|unlikely|appear(?:s|ed)?|seem(?:s|ed)?|possibly|perhaps|probably|" +
-                "estimated|expected|alleged(?:ly)?|reportedly|planned|plans|proposed|about|almost|nearly|roughly)\\b",
-            RegexOption.IGNORE_CASE,
-        )
 
-    /** Without these a claim somebody made would read as a fact. */
-    private val Attribution =
-        Regex(
-            "\\b(?:said|says|told|according to|argue[sd]?|claim(?:s|ed)?|believe[sd]?|wrote|writes|thinks?)\\b",
-            RegexOption.IGNORE_CASE,
-        )
+    /**
+     * Words that keep a claim as small as its writer made it, by kind. A line needs one of every kind its
+     * sentence has: "salmon would return if the dam went" is neither "will return" nor "would return".
+     */
+    private val Limits =
+        listOf(
+            "may|might|could|maybe|perhaps|possibly|possible",
+            "would|should|ought to",
+            "can|cannot|able to",
+            "suggest(?:s|ed)?|appear(?:s|ed)?|appears to|seem(?:s|ed)?",
+            "likely|unlikely|probably|expect(?:s|ed)?|forecast|predict(?:s|ed)?",
+            "arguably|supposedly|allegedly|alleged|reportedly|purport(?:s|ed(?:ly)?)?|in principle|in theory",
+            "plan(?:s|ned)?|proposed|proposes|intends?|aims?",
+            "often|sometimes|usually|mostly|typically|generally|tends? to|rarely|seldom",
+            "about(?= (?:[\\p{Sc}\\p{N}]|half|an?|one|two|three|four|five|six|seven|eight|nine|ten))|almost|nearly|roughly|" +
+            "around(?= [\\p{Sc}\\p{N}])|" +
+                "estimated|up to|at least|at most|more than|less than|fewer than",
+            "if|unless|when|whenever|until|as long as|only|provided|except",
+            "some|many|most|few|several|half|in one (?:study|case|survey)",
+            // Without its source, a claim somebody made would read as a fact.
+            "said|says?|told|according to|argue[sd]?|claim(?:s|ed)?|believe[sd]?|wrote|writes|thinks?|calculate[sd]?|estimates?|" +
+                "found|finds?|reports?|reported|warn(?:s|ed)?|seen as|supposed to",
+        ).map { Regex("\\b(?:$it)(?![\\p{L}\\p{N}])", RegexOption.IGNORE_CASE) }
     private val QuotationMark = Regex("[\"“”„«»「」]|(?:^|\\s)['‘]\\p{L}")
     private val LinkOrTag =
         Regex(
@@ -147,8 +158,7 @@ internal object PostChecks {
     private fun losesDoubt(
         line: String,
         sentence: String,
-    ): Boolean =
-        listOf(Hedge, Attribution).any { it.containsMatchIn(sentence) && !it.containsMatchIn(line) }
+    ): Boolean = Limits.any { it.containsMatchIn(sentence) && !it.containsMatchIn(line) }
 
     private fun sharedWords(
         line: String,

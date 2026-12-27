@@ -19,7 +19,10 @@ public enum class PostKind { KeyPoints, OneIdea, Quote }
 
 public enum class PostLength { Short, Long }
 
-/** One sentence worth passing on. [sentence] is the source's own; [shown] is shorter when it was reworded. */
+/**
+ * One sentence worth passing on, or a few unbroken ones of a social post. [sentence] is the source's own; [shown] is
+ * shorter when it was reworded.
+ */
 public data class KeyPoint(
     val sentence: String,
     val shown: String = sentence,

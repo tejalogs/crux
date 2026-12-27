@@ -1,16 +1,21 @@
 package org.crux.ui.screen.status.action
 
 import androidx.compose.ui.platform.UriHandler
+import kotlinx.coroutines.test.runTest
 import org.crux.data.ai.scribe.PostSource
 import org.crux.data.readinglist.ReadingListItem
 import org.crux.rss.RssDocument
+import org.crux.rss.RssDocumentSource
 import org.crux.ui.route.DeeplinkRoute
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
 
+@RunWith(RobolectricTestRunner::class)
 class PostRequestsTest {
     private val link = "https://www.coastletters.example/harbour"
 
@@ -80,6 +85,43 @@ class PostRequestsTest {
         // Tags are no text: this has less to read than the plain version.
         val tags = "<p class=\"a very long class name for so little\">Little.</p>"
         assertNull(postRequestFor(saved("rss", "A teaser that is longer.", tags), link).source.html)
+    }
+
+    private val whole = RssDocument("The harbour", "<p>Whole.</p>", "The harbour closed. ".repeat(20), byline = "Ada Finch", siteName = "Coast Letters")
+
+    @Test
+    fun aStorySavedFromItsCardGetsTheTextTheReaderShows() =
+        runTest {
+            val saved = postRequestFor(saved("rss", "A teaser.", author = "Coast Letters"), link)
+            var asked = emptyList<String>()
+            val full = saved.withFullText { asked = asked + it; whole }
+            assertEquals(listOf(link), asked)
+            assertEquals(PostSource("The harbour", whole.textContent, "<p>Whole.</p>", "Ada Finch", "Coast Letters", link), full.source)
+            assertEquals("looked for once", full, full.withFullText { error("again") })
+        }
+
+    @Test
+    fun withoutAFullerTextTheSavedOneServes() =
+        runTest {
+            val saved = postRequestFor(saved("rss", "The harbour closed after the storm."), link)
+            assertEquals(saved.source, saved.withFullText { error("no connection") }.source)
+            assertEquals(saved.source, saved.withFullText { whole.copy(textContent = "Little.") }.source)
+            assertEquals("comments are not the story", saved.source, saved.withFullText { whole.copy(source = RssDocumentSource.Discussion) }.source)
+        }
+
+    @Test
+    fun wholeTextsAndSocialPostsAreNotLookedFor() =
+        runTest {
+            val long = postRequestFor(saved("rss", "A teaser.", "<p>" + "word ".repeat(700) + "</p>"), link)
+            val social = postRequestFor(saved("mastodon", "I fixed it."), link)
+            listOf(long, social).forEach { assertEquals(it, it.withFullText { error("not needed") }) }
+        }
+
+    @Test
+    fun theFullerTextIsFoundUnderTheSameKey() {
+        val key = PostRequests.put(article(7))
+        PostRequests.replace(key, article(8))
+        assertEquals(article(8), PostRequests.get(key))
     }
 
     @Test

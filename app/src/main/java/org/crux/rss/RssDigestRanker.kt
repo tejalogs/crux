@@ -61,6 +61,9 @@ internal object RssDigestRanker {
     private const val JITTER_RANGE = 0.02
     private const val LOST_PER_SHOWING = 0.10
     private const val MAX_SHOWINGS = 3
+
+    /** With fewer stories than this, round-ups and lists that would do as articles fill up the day. */
+    private const val MIN_STORIES = 3
     private const val INTEREST_FROM_PLACE = 0.6
 
     private const val MINUTES_PER_DAY = 45
@@ -74,6 +77,8 @@ internal object RssDigestRanker {
         /** The score without the reader's taste. */
         val plainScore: Double,
         val minutes: Int,
+        /** A round-up or a list with a text of its own that would be good enough if it were an article. */
+        val fillsShortDays: Boolean,
         val alsoIn: List<String> = emptyList(),
     )
 
@@ -96,19 +101,32 @@ internal object RssDigestRanker {
 
     /** What the ranker works out once for all articles. */
     private class Desk(
-        val articles: List<RssArticle>,
+        /** The newest of each feed: how often it posts and what it carries is read off these alone. */
+        articles: List<RssArticle>,
+        learnedFrom: List<RssArticle>,
+        private val touchedFeeds: Set<Long>,
         val signals: List<RssArticleSignal>,
         val nowMs: Long,
         private val feedProfiles: Map<Long, FeedDepthProfile>,
         /** Stories the reader has dealt with or seen often enough. */
         val settled: Set<String>,
     ) {
+        val everything = (articles + learnedFrom).distinctBy { it.id }
         private val byFeed = articles.groupBy { it.feedId }
-        private val rhythms = byFeed.mapValues { (_, items) -> feedRhythmOf(items.map { it.publishedAt }) }
-        private val newest = byFeed.mapValues { (_, items) -> items.maxOf { it.publishedAt } }
+        private val undated = placesOfUndated(articles)
+        private val rhythms =
+            byFeed.mapValues { (_, items) -> feedRhythmOf(items.filter { it.id !in undated }.map { it.publishedAt }) }
+
+        /** The time of each feed's newest story; left out when several share it, for then none is the newest. */
+        private val newest =
+            byFeed
+                .mapValues { (_, items) -> items.map { it.publishedAt }.sortedDescending() }
+                .filterValues { times -> times.getOrNull(1) != times.first() }
+                .mapValues { (_, times) -> times.first() }
         private val longForm = DigestDepthScoring.inferLongFormFeeds(articles)
         private val teasers = DigestDepthScoring.teaserFeeds(articles)
-        val feedTastes = feedTastesFrom(articles, signals, nowMs)
+        private val wholeTexts = DigestDepthScoring.feedsWithWholeTexts(articles)
+        val feedTastes = feedTastesFrom(everything, signals, nowMs)
         private val types = HashMap<String, ArticleType>()
 
         /** Asked for twice per story, and a title goes through some thirty patterns. */
@@ -120,6 +138,14 @@ internal object RssDigestRanker {
             feedProfiles[article.feedId] ?: FeedDepthProfile(isLongForm = article.feedId in longForm)
 
         fun wordsOf(article: RssArticle): Int? = DigestDepthScoring.wordsOfWholePiece(article, article.feedId in teasers)
+
+        fun isWholeText(article: RssArticle): Boolean = article.cachedFullHtml != null || article.feedId in wholeTexts
+
+        /** Nothing of this feed was liked, read or as much as opened lately. */
+        fun isUntouched(article: RssArticle): Boolean = article.feedId !in feedTastes && article.feedId !in touchedFeeds
+
+        fun freshnessOf(article: RssArticle): Double =
+            undated[article.id]?.let(::freshnessWithoutDate) ?: rhythmOf(article).freshness(ageDays(article))
 
         fun ageDays(article: RssArticle): Double = (nowMs - article.publishedAt).coerceAtLeast(0L) / MS_PER_DAY
 
@@ -144,8 +170,11 @@ internal object RssDigestRanker {
     /**
      * Builds a calm, balanced Daily Digest from [articles] using local [signals].
      *
-     * @param articles recent stories of every feed, read ones too: they show how often a feed posts and
+     * @param articles the newest stories of every feed, read ones too: they show how often a feed posts and
      *   what the reader already knows.
+     * @param learnedFrom older stories the reader did something with. Taste is learned from them, but they
+     *   lie months apart and must not count for how often their feed posts.
+     * @param touchedFeeds feeds of which the reader opened a story lately, though it may not be in [articles].
      * @param daySeed Deterministic seed for the day (defaults to YYYYMMDD) so the digest stays
      *   stable throughout the day and refreshes cleanly each morning.
      * @param feedProfiles Depth hints per feed id (long-form, curated discussion). Feeds without an
@@ -163,12 +192,14 @@ internal object RssDigestRanker {
         feedProfiles: Map<Long, FeedDepthProfile> = emptyMap(),
         offered: Map<String, Int> = emptyMap(),
         excluded: Set<String> = emptySet(),
+        learnedFrom: List<RssArticle> = emptyList(),
+        touchedFeeds: Set<Long> = emptySet(),
     ): List<RssDigestEntry> {
         if (articles.isEmpty() || maxItems <= 0) return emptyList()
         val settled =
             signals.filter { it.type != RssSignalType.OPENED }.mapTo(HashSet()) { it.articleId } +
                 offered.filterValues { it >= MAX_SHOWINGS }.keys + excluded
-        val desk = Desk(articles, signals, nowMs, feedProfiles, settled)
+        val desk = Desk(articles, learnedFrom, touchedFeeds, signals, nowMs, feedProfiles, settled)
         val pool = poolOf(desk)
         if (pool.isEmpty()) return emptyList()
         val reader = readerOf(desk, pool)
@@ -191,7 +222,7 @@ internal object RssDigestRanker {
     ): Reader {
         val judged = desk.signals.filter { it.type.weight != 0.0 }.mapTo(HashSet()) { it.articleId }
         val poolIds = pool.mapTo(HashSet()) { it.id }
-        val text = textVectorsOf(desk.articles.filter { it.id in judged && it.id !in poolIds } + pool)
+        val text = textVectorsOf(desk.everything.filter { it.id in judged && it.id !in poolIds } + pool)
         val taste = learnTaste(text, desk.signals, desk.nowMs)
         return Reader(taste, text, taste.placesOf(text.byArticle.filterKeys { it in poolIds }))
     }
@@ -200,9 +231,9 @@ internal object RssDigestRanker {
     private fun poolOf(desk: Desk): List<RssArticle> {
         val offerable =
             DigestDepthScoring
-                .dedupeByLink(desk.articles, desk.settled)
+                .dedupeByLink(desk.everything, desk.settled)
                 .filter { !it.isRead && desk.isInWindow(it) && desk.typeOf(it) != ArticleType.NOT_A_STORY }
-        val known = desk.articles.filter { it.isRead || it.id in desk.settled }
+        val known = desk.everything.filter { it.isRead || it.id in desk.settled }
         if (offerable.isEmpty() || known.isEmpty()) return offerable
         val matcher = StoryMatcher(offerable + known)
         return offerable.filter { story -> known.none { matcher.isSameEvent(story, it) } }
@@ -218,9 +249,11 @@ internal object RssDigestRanker {
         val words = desk.wordsOf(article)
         val isLongForm = desk.profileOf(article).isLongForm
         val depth = DigestDepthScoring.depth(DigestDepthScoring.lengthScore(words, isLongForm), desk.discussionOf(article))
-        val plain =
-            DigestDepthScoring.storyScore(desk.typeOf(article), depth, desk.rhythmOf(article), desk.ageDays(article)) -
+        val type = desk.typeOf(article)
+        fun scoreAs(kind: ArticleType) =
+            DigestDepthScoring.storyScore(kind, depth, desk.rhythmOf(article), desk.ageDays(article), desk.freshnessOf(article)) -
                 LOST_PER_SHOWING * (offered[article.id] ?: 0)
+        val plain = scoreAs(type)
         // Seeded per story, so that one more story in the list does not shuffle all the others.
         val jitter = (Random(daySeed xor article.id.hashCode().toLong()).nextDouble() - 0.5) * JITTER_RANGE
         val own =
@@ -229,7 +262,14 @@ internal object RssDigestRanker {
         val minutes =
             words?.let { ArticleTextMetrics.readingMinutes(it) }
                 ?: if (isLongForm) UNKNOWN_LONG_FORM_MINUTES else UNKNOWN_MINUTES
-        return Candidate(article, score = plain + own + jitter, plainScore = plain, minutes = minutes)
+        return Candidate(
+            article = article,
+            score = plain + own + jitter,
+            plainScore = plain,
+            minutes = minutes,
+            fillsShortDays =
+                type.fillsShortDays && (words ?: 0) >= FULL_BODY_MIN_WORDS && scoreAs(ArticleType.ARTICLE) + own >= SCORE_FLOOR,
+        )
     }
 
     /** Keeps the best copy of each event and of each series; the best copy names the other feeds. */
@@ -249,7 +289,7 @@ internal object RssDigestRanker {
     private fun Candidate.alsoSeenIn(feedTitle: String): Candidate =
         if (feedTitle == article.feedTitle || feedTitle in alsoIn) this else copy(alsoIn = alsoIn + feedTitle)
 
-    /** The best of every feed first; second ones only fill places that stay free. Never a story below the floor. */
+    /** The best of every feed first; second ones only fill places that stay free. Below the floor only what fills a short day. */
     private fun choose(
         stories: List<Candidate>,
         maxItems: Int,
@@ -258,9 +298,14 @@ internal object RssDigestRanker {
         val byFeed = stories.filter { it.score >= SCORE_FLOOR }.groupBy { it.article.feedId }.values
         val inOrder = (0 until maxPerFeed).flatMap { round -> byFeed.mapNotNull { it.getOrNull(round) }.sortedByDescending { it.score } }
         val minutesBefore = inOrder.runningFold(0) { sum, story -> sum + story.minutes }
-        return inOrder
-            .filterIndexed { index, _ -> index < MIN_STORIES_BEFORE_TIME_COUNTS || minutesBefore[index] < MINUTES_PER_DAY }
-            .take(maxItems)
+        val chosen =
+            inOrder
+                .filterIndexed { index, _ -> index < MIN_STORIES_BEFORE_TIME_COUNTS || minutesBefore[index] < MINUTES_PER_DAY }
+                .take(maxItems)
+        return stories.filter { it.score < SCORE_FLOOR && it.fillsShortDays }.fold(chosen) { kept, next ->
+            val isFull = kept.size >= minOf(MIN_STORIES, maxItems) || kept.count { it.article.feedId == next.article.feedId } >= maxPerFeed
+            if (isFull) kept else kept + next
+        }
     }
 
     /**
@@ -275,7 +320,7 @@ internal object RssDigestRanker {
         maxItems: Int,
     ): List<Pair<Candidate, Boolean>> {
         val asChosen = chosen.map { it to false }
-        fun isUntouched(candidate: Candidate) = candidate.article.feedId !in desk.feedTastes
+        fun isUntouched(candidate: Candidate) = desk.isUntouched(candidate.article)
         if (taste.weights.isEmpty() || chosen.size < maxItems || chosen.size < 2 || chosen.any(::isUntouched)) return asChosen
         val other = stories.filter { isUntouched(it) && it.plainScore >= SCORE_FLOOR }.maxByOrNull { it.plainScore } ?: return asChosen
         return asChosen.dropLast(1) + (other to true)
@@ -299,6 +344,7 @@ internal object RssDigestRanker {
                 words = desk.wordsOf(article),
                 gapDays = desk.rhythmOf(article).gapDays,
                 isNewestOfFeed = desk.isNewestOfFeed(article),
+                isWholeText = desk.isWholeText(article),
             ),
         )
     }

@@ -9,8 +9,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import kotlinx.coroutines.delay
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import org.crux.rss.DIGEST_DAY_KEY
 import org.crux.rss.DIGEST_PREFERENCES
 import org.crux.rss.DigestReason
 import org.crux.rss.OfferedStories
@@ -66,7 +68,8 @@ internal fun nextDigestDay(
 ): DigestDay {
     val stories = held?.takeIf { it.day == today }?.stories(articles).orEmpty()
     val isUnderWay = stories.any { it.article.isRead || it.article.id in judged }
-    val keepsHeld = held != null && stories.isNotEmpty() && (held.isChosen || isUnderWay)
+    // While the feeds are read from storage there are no fresh picks yet, and an empty day would flash up.
+    val keepsHeld = held != null && stories.isNotEmpty() && (held.isChosen || isUnderWay || fresh.isEmpty())
     return if (keepsHeld) held else digestDayOf(today, fresh)
 }
 
@@ -102,16 +105,12 @@ internal class DigestDayStore(
     private val offered = OfferedStories(context)
     private val preferences = context.applicationContext.getSharedPreferences(DIGEST_PREFERENCES, Context.MODE_PRIVATE)
 
-    fun load(): DigestDay? = digestDayFrom(preferences.getString(KEY, null))
+    fun load(): DigestDay? = digestDayFrom(preferences.getString(DIGEST_DAY_KEY, null))
 
-    fun save(day: DigestDay) = preferences.edit().putString(KEY, day.written()).apply()
+    fun save(day: DigestDay) = preferences.edit().putString(DIGEST_DAY_KEY, day.written()).apply()
 
     /** Notes that the picks of [day] were on screen, so that they step back on the days after. */
     fun rememberShown(day: DigestDay) = offered.remember(day.picks.map { it.articleId }, day.day)
-
-    private companion object {
-        const val KEY = "day"
-    }
 }
 
 /** Holds today's stories steady while they are read. */
@@ -146,11 +145,13 @@ internal class DigestKeeper(
             hasNoOthers = true
             return
         }
+        // Asking for others is an answer to the ones on screen, however short the look was.
+        markShown()
         keep(digestDayOf(RssDigestRanker.currentDaySeed(), fresh, isChosen = true))
         markShown()
     }
 
-    /** Call while the picks are on screen. */
+    /** Call once the picks have been looked at, see [CountAsShown]. */
     fun markShown() {
         day?.let(store::rememberShown)
     }
@@ -160,6 +161,23 @@ internal class DigestKeeper(
         day = next
         hasNoOthers = false
         store.save(next)
+    }
+}
+
+/** Less is a glance, or a pick that the next feed to arrive pushes out again. */
+internal const val LOOKED_AT_AFTER_MS = 5_000L
+
+/** Counts today's picks as shown when they have stayed the same on screen for a while, with nothing being fetched. */
+@Composable
+internal fun CountAsShown(
+    keeper: DigestKeeper,
+    isOnScreen: Boolean,
+    isSyncing: Boolean,
+) {
+    LaunchedEffect(keeper, keeper.day, isOnScreen, isSyncing) {
+        if (!isOnScreen || isSyncing) return@LaunchedEffect
+        delay(LOOKED_AT_AFTER_MS)
+        keeper.markShown()
     }
 }
 

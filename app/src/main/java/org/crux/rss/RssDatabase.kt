@@ -318,7 +318,8 @@ internal class RssDatabase(
             }
             // Keep the newest MAX_ARTICLES_PER_FEED per feed so the database stays fast indefinitely. Posts
             // marked as sponsored are counted by themselves: nobody sees them, so they must not push others out.
-            // Stories that taste is learned from stay as well, or a busy feed would forget it in a few days.
+            // Stories that taste is learned from stay as well, or a busy feed would forget it in a few days, and
+            // so do those opened lately: they tell which feeds the person has been reading.
             for (sponsored in 0..1) {
                 db.execSQL(
                     """
@@ -327,8 +328,9 @@ internal class RssDatabase(
                         SELECT id FROM rss_articles WHERE feed_id = ?1 AND sponsored = ?2
                         ORDER BY published_at DESC LIMIT $MAX_ARTICLES_PER_FEED
                     ) AND id NOT IN ($WITH_TASTE)
+                    AND id NOT IN (SELECT article_id FROM rss_signals WHERE created_at >= ?3)
                     """.trimIndent(),
-                    arrayOf<Any>(feedId, sponsored),
+                    arrayOf<Any>(feedId, sponsored, fetchedAt - (LATELY_DAYS * MS_PER_DAY).toLong()),
                 )
             }
             db.setTransactionSuccessful()
@@ -337,6 +339,19 @@ internal class RssDatabase(
         }
     }
 
+    /**
+     * The server said that nothing changed since its last full answer, so what was in that answer is still in
+     * the feed. Without this such a story would be removed for its age and come back as unread.
+     */
+    fun renewLastAnswer(
+        feedId: Long,
+        fetchedAt: Long,
+    ) = writableDatabase.execSQL(
+        "UPDATE rss_articles SET fetched_at = ?1 WHERE feed_id = ?2 AND fetched_at > 0 AND " +
+            "fetched_at = (SELECT MAX(fetched_at) FROM rss_articles WHERE feed_id = ?2)",
+        arrayOf<Any>(fetchedAt, feedId),
+    )
+
     fun getRecentArticles(
         feedId: Long? = null,
         limit: Int = 400,
@@ -344,7 +359,7 @@ internal class RssDatabase(
     ): List<RssArticle> {
         val db = readableDatabase
         val out = mutableListOf<RssArticle>()
-        val where = (if (feedId != null) "WHERE a.feed_id = ?" else "WHERE 1 = 1") + shownOnly(hideSponsored)
+        val where = "WHERE $IN_LISTS" + (if (feedId != null) " AND a.feed_id = ?" else "") + shownOnly(hideSponsored)
         val args = if (feedId != null) arrayOf(feedId.toString(), limit.toString()) else arrayOf(limit.toString())
         val sql =
             """
@@ -543,12 +558,19 @@ internal class RssDatabase(
         )
     }
 
-    fun getAllSignals(limit: Int = 1000): List<RssArticleSignal> {
+    /** The newest signals. Openings are counted by themselves: they are many, and would push out the likes. */
+    fun getAllSignals(): List<RssArticleSignal> =
+        newestSignals("signal_type != ?", MAX_SIGNALS_OF_TASTE) + newestSignals("signal_type = ?", MAX_SIGNALS_OF_OPENING)
+
+    private fun newestSignals(
+        comparedWithOpened: String,
+        limit: Int,
+    ): List<RssArticleSignal> {
         val out = mutableListOf<RssArticleSignal>()
         readableDatabase
             .rawQuery(
-                "SELECT article_id, signal_type, created_at FROM rss_signals ORDER BY created_at DESC LIMIT ?",
-                arrayOf(limit.toString()),
+                "SELECT article_id, signal_type, created_at FROM rss_signals WHERE $comparedWithOpened ORDER BY created_at DESC LIMIT ?",
+                arrayOf(RssSignalType.OPENED.name, limit.toString()),
             ).use { c ->
                 while (c.moveToNext()) {
                     val type = RssSignalType.fromStored(c.getString(1)) ?: continue
@@ -565,18 +587,35 @@ internal class RssDatabase(
 
     /**
      * Drops old read articles; with [hideSponsored] sponsored ones too, which nobody can read while they are hidden.
-     * The newest ones the reader liked, disliked, saved, shared, posted about or read through stay: taste is
-     * learned from their words, and would be gone two weeks later without them.
+     * Of the newest ones the reader liked, disliked, saved, shared, posted about or read through, the title and
+     * the first lines stay for learning taste, which would be gone two weeks later without them. They are in no
+     * list any more, and their text is removed like that of all others.
      */
     fun pruneArticlesOlderThan(
         cutoffEpochMs: Long,
         hideSponsored: Boolean = false,
-    ): Int =
-        writableDatabase.delete(
-            "rss_articles",
-            "fetched_at < ? AND (is_read = 1" + (if (hideSponsored) " OR sponsored = 1" else "") + ") AND id NOT IN ($WITH_TASTE)",
-            arrayOf(cutoffEpochMs.toString()),
-        )
+    ): Int {
+        val isOld = "fetched_at < ? AND (is_read = 1" + (if (hideSponsored) " OR sponsored = 1" else "") + ")"
+        val cutoff = arrayOf(cutoffEpochMs.toString())
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            val deleted = db.delete("rss_articles", "$isOld AND id NOT IN ($WITH_TASTE)", cutoff)
+            val emptied = db.update("rss_articles", onlyForTaste(), "$isOld AND (fetched_at > 0 OR cached_full_html IS NOT NULL)", cutoff)
+            db.setTransactionSuccessful()
+            return deleted + emptied
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    private fun onlyForTaste() =
+        ContentValues().apply {
+            put("fetched_at", 0L)
+            // Nobody can read it any more, so it must not count as unread either.
+            put("is_read", 1)
+            listOf("author", "summary_html", "image_url", "comments_url", "cached_full_html", "cached_byline", "cached_site_name").forEach(::putNull)
+        }
 
     companion object {
         internal const val DB_NAME = "crux_rss.db"
@@ -585,6 +624,8 @@ internal class RssDatabase(
             "CREATE INDEX IF NOT EXISTS idx_rss_articles_comments ON rss_articles(comments_url)"
         private const val MAX_ARTICLES_PER_FEED = 150
         private const val MAX_ARTICLES_WITH_TASTE = 300
+        private const val MAX_SIGNALS_OF_TASTE = 2_000
+        private const val MAX_SIGNALS_OF_OPENING = 500
 
         /**
          * A post without a date gets the time of the fetch from the parser. A date this close to the fetch is
@@ -594,9 +635,12 @@ internal class RssDatabase(
 
         /** Ids of the stories with the newest signals that say something about taste. Opening one says nothing. */
         internal val WITH_TASTE =
-            "SELECT article_id FROM rss_signals WHERE signal_type IN (" +
+            "SELECT s.article_id FROM rss_signals s INNER JOIN rss_articles t ON t.id = s.article_id WHERE s.signal_type IN (" +
                 RssSignalType.entries.filter { it.weight != 0.0 }.joinToString(",") { "'${it.name}'" } +
-                ") GROUP BY article_id ORDER BY MAX(created_at) DESC LIMIT $MAX_ARTICLES_WITH_TASTE"
+                ") GROUP BY s.article_id ORDER BY MAX(s.created_at) DESC LIMIT $MAX_ARTICLES_WITH_TASTE"
+
+        /** For a WHERE over articles named a: without those of which only what taste needs is left. */
+        internal const val IN_LISTS = "a.fetched_at > 0"
 
         /** Added to a WHERE: only posts not marked as sponsored, or everything. */
         internal fun shownOnly(hideSponsored: Boolean): String = if (hideSponsored) " AND sponsored = 0" else ""

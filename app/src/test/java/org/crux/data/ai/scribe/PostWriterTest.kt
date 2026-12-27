@@ -98,7 +98,7 @@ class PostWriterTest {
     @Test
     fun aSpeakerIsNamedOnlyWhenTheTextDoes() {
         val text = river.text.replace("said Mara Lindqvist, who led the survey.", "one of the visitors to the salmon river said.").replace("counted fish", "counted River Alder salmon")
-        val quote = requireNotNull(PostWriter.brief(river.copy(text = text, html = null)).quote)
+        val quote = requireNotNull(PostWriter.brief(river.copy(text = text, html = null, author = "")).quote)
         assertTrue(quote.text.startsWith("We counted River Alder salmon"))
         assertEquals("", quote.speaker)
     }

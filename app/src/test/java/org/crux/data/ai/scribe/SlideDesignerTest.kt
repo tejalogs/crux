@@ -48,8 +48,36 @@ class SlideDesignerTest {
         val texts = SlideDesigner.deck(brief(nets, reworded, already, japanese)).slides.map { it.text }
         assertEquals("“Most of the nets were sold before winter.”", texts[1])
         assertEquals("Most nets were sold before winter.", texts[2])
-        assertEquals(already.sentence, texts[3])
+        assertEquals("“People call it ‘the long pause’ now.”", texts[3])
         assertEquals("「冬の前に網は売られた。」", texts[4])
+    }
+
+    @Test
+    fun everyMarkInsideBecomesASingleOne() {
+        val texts =
+            listOf("He called it \"the long pause\" twice.", "Sie nannte es „die Pause“.", "彼は「海」と言った。", "“All of it was said.”")
+                .map { SlideDesigner.deck(brief(KeyPoint(it))).slides[1].text }
+        assertEquals(
+            listOf("“He called it ‘the long pause’ twice.”", "“Sie nannte es ‚die Pause‘.”", "「彼は『海』と言った。」", "“All of it was said.”"),
+            texts,
+        )
+    }
+
+    @Test
+    fun aQuoteSlideHasOnlySingleMarksUnderItsLargeOne() {
+        val nested = PostQuote("We called it “the long pause” until spring", "Ona Reis")
+        val slide = SlideDesigner.deck(brief(nets, quote = nested), PostKind.Quote).slides[1]
+        assertEquals("We called it ‘the long pause’ until spring", slide.text)
+        assertEquals("“${slide.text}” Ona Reis.", imageDescription(slide))
+    }
+
+    @Test
+    fun aLongTextWithMarksInsideKeepsItsMarksWhenSharedOut() {
+        val first = "He called the winter “the long pause” in every letter, ${"and again, ".repeat(12)}for years."
+        val second = "Nobody read the letters until the harbour was sold, ${"and sold again, ".repeat(8)}to a hotel."
+        val texts = SlideDesigner.deck(brief(KeyPoint("$first $second"))).slides.drop(1).dropLast(1).map { it.text }
+        assertEquals(2, texts.size)
+        assertTrue(texts.all { it.startsWith("“") && it.endsWith("”") && it.count { mark -> mark in "“”" } == 2 })
     }
 
     @Test
@@ -74,7 +102,7 @@ class SlideDesignerTest {
     @Test
     fun aQuoteWithoutANamedSpeakerStaysASentence() {
         val slide = SlideDesigner.deck(brief(said, quote = quote.copy(speaker = ""))).slides[1]
-        assertEquals(Slide(SlideLayout.Statement, said.sentence), slide)
+        assertEquals(Slide(SlideLayout.Statement, "“‘We waited for the boats until the lamps went out,’ said Ona Reis.”"), slide)
     }
 
     @Test

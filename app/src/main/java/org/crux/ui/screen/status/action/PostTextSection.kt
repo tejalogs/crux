@@ -171,14 +171,13 @@ private fun PostTextFooter(
 ) {
     val sender = rememberTextSender()
     val scope = rememberCoroutineScope()
-    var copied by remember { mutableStateOf<String?>(null) }
     var undone by remember { mutableStateOf<UndoneChange?>(null) }
     FlowRow(itemVerticalAlignment = Alignment.CenterVertically) {
         TextButton(
             enabled = post.text.isNotBlank(),
             onClick = {
                 if (sender.copy(post.text, R.string.post_text_copied)) {
-                    copied = post.text
+                    state.copied(post.text)
                     scope.launch { state.recordUse() }
                 }
             },
@@ -186,7 +185,7 @@ private fun PostTextFooter(
             FAIcon(FontAwesomeIcons.Solid.Copy, contentDescription = null, modifier = Modifier.size(14.dp))
             Spacer(Modifier.width(8.dp))
             // Tells what is on the clipboard now, so it goes back to "Copy" with the next change.
-            Text(stringResource(if (copied == post.text) R.string.post_copied else R.string.post_copy))
+            Text(stringResource(if (state.onClipboard == post.text) R.string.post_copied else R.string.post_copy))
         }
         val change = undone
         when {

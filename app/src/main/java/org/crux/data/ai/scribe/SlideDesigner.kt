@@ -143,11 +143,11 @@ public object SlideDesigner {
             quote.speaker.isNotBlank() &&
             isLongEnough &&
             said in sentence.oneLine() &&
-            sentence.any { it in MARKS } &&
+            sentence.any { it.isQuotationMark() } &&
             said.length >= sentence.length * QUOTE_SHARE
     }
 
-    private fun quoteSlide(quote: PostQuote): Slide = Slide(SlideLayout.Quote, quote.text.withoutMarks(), detail = quote.speaker.oneLine())
+    private fun quoteSlide(quote: PostQuote): Slide = Slide(SlideLayout.Quote, quote.text.withoutMarks().withSingleMarks(), detail = quote.speaker.oneLine())
 
     /** Sentences taken over word for word are the article's, and the marks say so. */
     private fun KeyPoint.onSlide(): String = shown.oneLine().let { if (isVerbatim) it.inQuotationMarks() else it }
@@ -205,8 +205,6 @@ private fun roughlyFits(
     return slide.text.length + slide.text.count { it.isWrittenWithoutSpaces() } <= room
 }
 
-private const val MARKS = "\"“”„«»「」『』"
-
 private fun String.oneLine(): String = trim().replace(Regex("""\s+"""), " ")
 
 private fun String.sameWordsAs(other: String): Boolean {
@@ -214,26 +212,12 @@ private fun String.sameWordsAs(other: String): Boolean {
     return bare() == other.bare()
 }
 
-/** Text that already has quotation marks keeps them: a second pair around it would only confuse. */
-private fun String.inQuotationMarks(): String =
-    when {
-        isEmpty() || any { it in MARKS } -> this
-        any { it in '\u3040'..'\u30FF' } -> "「$this」"
-        else -> "“$this”"
-    }
-
-/** Takes off only a pair that goes around the whole text. */
-private fun String.withoutOwnMarks(): String {
-    val inner = drop(1).dropLast(1)
-    val isWrapped = (startsWith('“') && endsWith('”')) || (startsWith('「') && endsWith('」'))
-    return if (isWrapped && inner.none { it in MARKS }) inner else this
-}
-
 /** The quote slide has its own large mark. The comma before "she said" belongs to the sentence around the quote. */
 private fun String.withoutMarks(): String {
     val line = oneLine()
     val inner = line.drop(1).dropLast(1)
-    val isWrapped = line.length > 2 && line.first() in MARKS && line.last() in MARKS && inner.none { it in MARKS }
+    val isWrapped =
+        line.length > 2 && line.first().isQuotationMark() && line.last().isQuotationMark() && inner.none { it.isQuotationMark() }
     return (if (isWrapped) inner else line).trim().removeSuffix(",")
 }
 

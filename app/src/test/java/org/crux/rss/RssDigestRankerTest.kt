@@ -167,6 +167,15 @@ class RssDigestRankerTest {
     }
 
     @Test
+    fun `someone who follows only a round-up gets it, and on a full day it stays out`() {
+        val issues = (1..4).map { article("issue_$it", 1, "Rust Weekly", "This week in rust $it", "", hoursAgo = 24L * (7 * it - 6), wordCount = 3_000) }
+        assertEquals("the newest first", "issue_1", ids(digestOf(issues)).first())
+        assertEquals(listOf("issue_1"), ids(digestOf(goodStories(2) + issues)).drop(2))
+        assertEquals(setOf("good_1", "good_2", "good_3"), ids(digestOf(goodStories(3) + issues)).toSet())
+        assertTrue("a shop window fills no place", digestOf(listOf(article("deal", 1, "Shop", "Mattress coupons for December", "", wordCount = 900))).isEmpty())
+    }
+
+    @Test
     fun `there are at most seven stories and about three quarters of an hour of reading`() {
         assertEquals(7, digestOf(goodStories(12)).size)
         val essays = goodStories(12).map { it.copy(wordCount = 3_900) }
@@ -249,6 +258,19 @@ class RssDigestRankerTest {
         assertTrue(digest.last().isExplore)
         assertEquals(DigestReasonKind.UNREAD_FEED, digest.last().reason.kind)
         assertEquals(1, digest.count { it.isExplore })
+
+        val opened = RssDigestRanker.buildDailyDigest(known + old + stranger, signals, nowMs = now, daySeed = 7L, touchedFeeds = setOf(999L))
+        assertFalse("of this feed a story was opened yesterday", opened.any { it.reason.kind == DigestReasonKind.UNREAD_FEED })
+    }
+
+    @Test
+    fun `older stories taste is learned from say nothing about how often a feed posts`() {
+        val wire = (0..29).map { article("wire_$it", 1, "Wire", "Wire item number$it", "", hoursAgo = it.toLong(), wordCount = 900) }
+        val old = listOf(35, 42, 50, 58).map { article("old_$it", 1, "Wire", "Older number$it", "", hoursAgo = it * 24L, isRead = true, wordCount = 900) }
+        val signals = old.map { RssArticleSignal(it.id, RssSignalType.READ_DEEPLY, it.publishedAt) }
+        val digest = RssDigestRanker.buildDailyDigest(wire, signals, nowMs = now, daySeed = 7L, learnedFrom = old)
+        assertEquals(2, digest.size)
+        assertFalse(digest.any { it.reason.kind == DigestReasonKind.RARE })
     }
 
     @Test

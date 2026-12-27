@@ -21,8 +21,9 @@ class OfferedStoriesTest {
     }
 
     @Test
-    fun `after two weeks a story is forgotten`() {
-        val days = mapOf("old" to listOf(20261220L), "both" to listOf(20261220L, 20270101L))
+    fun `a story is forgotten only after it can no longer be offered`() {
+        val days = mapOf("old" to listOf(20261201L), "both" to listOf(20261201L, 20270101L))
+        assertEquals("three weeks later it still counts", 1, days.timesBefore(20261222L)["old"])
         assertEquals(mapOf("both" to 1), days.timesBefore(20270103L))
         assertEquals(mapOf("both" to listOf(20270101L), "new" to listOf(20270103L)), days.withShown(listOf("new"), 20270103L))
     }

@@ -8,13 +8,17 @@ public object PostWriter {
     public fun brief(source: PostSource): PostBrief {
         val article = Article.of(source)
         val ranked = KeySentences.rank(article)
-        val picked = KeySentences.pick(article, ranked)
-        val main = picked.firstOrNull()
+        val picked =
+            if (article.isSocialPost) {
+                SocialPassages.pick(article, ranked)
+            } else {
+                KeySentences.pick(article, ranked).map { PickedLine(it.place, it.sentence.text) }
+            }
         return PostBrief(
             source = source,
-            points = picked.sortedBy { it.place }.map { KeyPoint(it.sentence.text) },
-            mainPoint = main?.let { KeyPoint(it.sentence.text) },
-            quote = ArticleQuotes.best(article, ranked, main?.sentence?.text),
+            points = picked.sortedBy { it.place }.map { KeyPoint(it.text) },
+            mainPoint = picked.firstOrNull()?.let { KeyPoint(it.text) },
+            quote = ArticleQuotes.best(article, ranked, picked.map { it.text }.toSet()),
             copiedWordLimit = article.copiedWordLimit,
         )
     }

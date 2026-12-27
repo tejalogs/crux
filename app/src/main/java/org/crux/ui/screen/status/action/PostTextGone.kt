@@ -23,7 +23,7 @@ import org.crux.R
 import org.crux.ui.route.Route
 import org.crux.ui.theme.screenHorizontalPadding
 
-/** Shown when Android had closed Crux: the sheet is back, but the article's text is not. */
+/** For a way in whose text Crux no longer has, such as an old link to the sheet. It is never left empty. */
 @Composable
 internal fun PostTextGone(
     title: String,

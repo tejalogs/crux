@@ -8,30 +8,28 @@ internal object ArticleQuotes {
     /** Longer than this and a short post has no room for the name and the link. */
     private const val COMFORTABLE_LENGTH = 200
 
+    /** How much of the text after a quotation is read for an answer to it. */
+    private const val READ_AFTER = 500
+
     private const val SENTENCE_ENDS = ".!?。！？"
 
-    private const val VERBS =
-        "(?:said|says|told|wrote|writes|explained|explains|added|adds|noted|notes|argued|argues|observed|observes|" +
-            "warned|warns|recalled|recalls|testified|concluded|concludes|remarked|admitted|insisted|insists|" +
-            "tweeted|posted|declared|reflects|reflected)"
-    private const val NAME =
-        "((?:\\p{Lu}[\\p{L}’'.-]*\\s+){0,3}(?:(?:de|van|von|der|al|bin|da|la|le)\\s+){0,2}\\p{Lu}[\\p{L}’'-]+)"
-
-    private val SpeechVerb = Regex("\\b(?:$VERBS|according to)\\b", RegexOption.IGNORE_CASE)
-    private val VerbThenName =
-        Regex("^[,\\s]*$VERBS\\s+(?:(?!(?:in|to|at|on|of|during|for|from|that|with|by|and)\\b)[\\p{Ll}-]+,?\\s+){0,5}$NAME")
-    private val NameThenVerb = Regex("^[,\\s]*$NAME\\s+$VERBS\\b")
-    private val NameBefore =
-        Regex(
-            "$NAME(?:,[^,“\"]{1,80},)?(?:\\s+(?:has|had|have|also|recently|later|once|then|famously))?\\s+$VERBS\\b[^“\".!?]{0,60}$",
-        )
-    private val AccordingTo = Regex("[Aa]ccording to $NAME,?\\s*$")
-    private val PronounVerb = Regex("\\b(?:he|she)\\s+(?:\\p{Ll}+\\s+)?$VERBS\\b|\\b$VERBS\\s+(?:he|she)\\b")
-    private val FullName = Regex("\\p{Lu}[\\p{L}’'-]+(?:\\s+\\p{Lu}\\.)?(?:\\s+\\p{Lu}[\\p{L}’'-]+){1,2}")
     private val Quotation = Regex("“([^“”]*)”|\"([^\"]*)\"|„([^„“”]*)[“”]|«([^«»]*)»|「([^「」]*)」")
     private val GoesOnAfter = Regex("^[^“\"]{0,80}[“\"]\\p{Ll}")
     private val TalksToGuest = Regex("^(?:You|Your|You[’'](?:ve|re|d))\\b")
     private val SpacesInside = Regex("\\s+")
+
+    /** “…,” he went on, but “…” */
+    private val GoesOnButting = Regex("\\b(?:but|yet|though|although)(?: [\\p{L}’']+){0,3},? [“\"]")
+    private val SpeaksAsI = Regex("\\b(?:I|my|My|me)\\b")
+    private val OpeningMark = Regex("[“\"„«「]")
+
+    /** The words around it say that the page does not take it at its word. */
+    private val NotMeant =
+        Regex(
+            "\\b(?:falsely|wrongly|mistakenly|incorrectly|absurdly|jok(?:es?|ed|ing|ingly)|quip(?:s|ped)?|sarcastically|ironically|" +
+                "misquoted|parod(?:y|ied)|mocked|myth|lied)\\b",
+            RegexOption.IGNORE_CASE,
+        )
 
     private data class Found(
         val text: String,
@@ -41,33 +39,43 @@ internal object ArticleQuotes {
         val isSpoken: Boolean,
     )
 
-    fun hasSpeechVerb(text: String): Boolean = SpeechVerb.containsMatchIn(text)
-
-    /** The best quotation, else the best line of the author's own; null when neither is good enough. */
+    /**
+     * The best quotation of a named person, else the best line of the author's own, else one that somebody
+     * unnamed said. [points] are already in the post; null when nothing is good enough.
+     */
     fun best(
         article: Article,
         ranked: List<RankedSentence>,
-        main: String?,
+        points: Set<String>,
     ): PostQuote? {
         if (article.isSocialPost) return null
         val limit = minOf(PostLimits.QUOTE_WORDS, article.copiedWordLimit)
         val said =
             (spoken(article) + setApart(article))
-                .filter { wordCount(it.text) in FEWEST_WORDS..limit }
+                .filter { wordCount(it.text) in FEWEST_WORDS..limit && (it.speaker.isNotEmpty() || standsUnnamed(it)) }
                 .map { it to score(article, ranked, it) }
                 .filter { (_, score) -> score >= WORTH_SHOWING }
-                .maxByOrNull { (_, score) -> score }
-                ?.first
-        if (said != null) return PostQuote(said.text, said.speaker)
-        val writer = personName(article.source)
-        if (writer.isEmpty()) return null
+                .sortedByDescending { (_, score) -> score }
+                .map { (found, _) -> PostQuote(found.text, found.speaker) }
+        return said.firstOrNull { it.speaker.isNotEmpty() } ?: ownLine(article, ranked, points) ?: said.firstOrNull()
+    }
+
+    /** An "I" that nobody is named for would be taken for the writer, or for the one who posts it. */
+    private fun standsUnnamed(found: Found): Boolean = found.isSpoken && !SpeaksAsI.containsMatchIn(found.text)
+
+    private fun ownLine(
+        article: Article,
+        ranked: List<RankedSentence>,
+        points: Set<String>,
+    ): PostQuote? {
+        val writer = personName(article.source).ifEmpty { return null }
         return KeySentences
-            .ownVoice(article, ranked.filter { it.words >= FEWEST_WORDS }, without = setOfNotNull(main))
+            .ownVoice(article, ranked.filter { it.words >= FEWEST_WORDS }, without = points)
             ?.takeIf { it.worth >= WORTH_SHOWING && !Quotation.containsMatchIn(it.sentence.text) }
             ?.let { PostQuote(it.sentence.text, speaker = writer) }
     }
 
-        private fun score(
+    private fun score(
         article: Article,
         ranked: List<RankedSentence>,
         found: Found,
@@ -78,7 +86,8 @@ internal object ArticleQuotes {
         return 0.5 * (near.maxOfOrNull { it.centrality } ?: 0.0) +
             (if (found.isSpoken) 0.3 else 0.0) +
             0.2 * (shared / 3.0).coerceAtMost(1.0) +
-            (if (found.speaker.isNotEmpty()) 0.1 else 0.0) -
+            (if (found.speaker.isNotEmpty()) 0.1 else 0.0) +
+            0.1 * KeySentences.substance(found.text, article.isEnglish) -
             (if (found.text.length > COMFORTABLE_LENGTH) 0.15 else 0.0)
     }
 
@@ -86,46 +95,107 @@ internal object ArticleQuotes {
     private fun spoken(article: Article): List<Found> =
         article.blocks.flatMapIndexed { index, block ->
             if (block.kind != BlockKind.Paragraph && block.kind != BlockKind.ListItem) return@flatMapIndexed emptyList()
-            Quotation.findAll(block.text).toList().flatMap { match ->
-                val inner = match.groupValues.drop(1).first { it.isNotEmpty() || match.value.length <= 2 }
-                val before = block.text.substring(0, match.range.first)
-                val after = block.text.substring(match.range.last + 1)
-                val isSpoken = hasSpeechVerb(lastSentence(before) + " " + after.take(80))
-                // Without "she said" beside it, a phrase in quotation marks may be a term or a title.
-                if (!isWhole(inner, after) || !isSpoken && inner.trimEnd().last() !in SENTENCE_ENDS) return@flatMap emptyList()
-                val speaker = if (article.isEnglish) speaker(article, before, after) else ""
-                if (speaker.isEmpty() && inner.trimEnd().last() !in "$SENTENCE_ENDS,，") return@flatMap emptyList()
-                pieces(inner, article.isEnglish).map { Found(it, speaker, index, isSpoken) }
-            }
+            Quotation.findAll(block.text).toList().flatMap { quotationAt(article, index, it) }
         }
+
+    private fun quotationAt(
+        article: Article,
+        index: Int,
+        match: MatchResult,
+    ): List<Found> {
+        val text = article.blocks[index].text
+        val inner = match.groupValues.drop(1).first { it.isNotEmpty() || match.value.length <= 2 }
+        val before = text.substring(0, match.range.first)
+        val after = text.substring(match.range.last + 1)
+        if (!isWhole(inner, after)) return emptyList()
+        val end = inner.trimEnd().last()
+        val beside = SpeakerFinder.leadOf(before) + " " + after.take(80)
+        val isSpoken = SpeakerFinder.hasSpeechVerb(beside)
+        // Without "she said" beside it, a phrase in quotation marks may be a term or a title.
+        if (!isSpoken && end !in SENTENCE_ENDS || NotMeant.containsMatchIn(beside)) return emptyList()
+        val speaker = if (article.isEnglish) SpeakerFinder.find(article, before, after, isClosed = end == '.') else ""
+        if (speaker.isEmpty() && end !in "$SENTENCE_ENDS,，") return emptyList()
+        return pieces(inner, article.isEnglish, isLastAnswered = isAnsweredAfter(article, index, after))
+            .map { Found(it, speaker, index, isSpoken) }
+    }
+
+    /** The speaker may go on after "she told me", or the page may answer; both can take the words back. */
+    private fun isAnsweredAfter(
+        article: Article,
+        index: Int,
+        after: String,
+    ): Boolean {
+        val rest = splitSentences(after.take(READ_AFTER), article.isEnglish)
+        // “…,” she said. “But…”: her name ends the first sentence, and the next one is the answer.
+        val goesOn = after.trimStart().firstOrNull()?.let { it.isLowerCase() || it == ',' } == true
+        val hasTag = goesOn || SpeakerFinder.hasSpeechVerb(rest.firstOrNull().orEmpty())
+        val isAnsweredHere =
+            rest.take(if (hasTag) 2 else 1).any { sentence ->
+                Turns.answers(sentence, article.isEnglish) || GoesOnButting.containsMatchIn(sentence) ||
+                    saidIn(sentence)?.let { Turns.answers(it, article.isEnglish) } == true
+            }
+        if (isAnsweredHere || rest.size > 1) return isAnsweredHere
+        // A page's "But" in the next paragraph turns to something new; only the speaker's own, or "That is wrong", counts.
+        val next = article.sentences.firstOrNull { it.block > index }?.takeIf { it.kind != BlockKind.Quote }?.text ?: return false
+        val isSpeakerAgain = OpeningMark.matchAt(next, 0) != null
+        return Turns.denies(next, article.isEnglish) || isSpeakerAgain && Turns.answers(next, article.isEnglish)
+    }
+
+    private fun saidIn(sentence: String): String? = OpeningMark.find(sentence)?.let { sentence.substring(it.range.last + 1) }
 
     /** Passages the page sets apart as quotations. A line lifted from the article itself is not one. */
     private fun setApart(article: Article): List<Found> =
         article.blocks.flatMapIndexed { index, block ->
-            if (block.kind == BlockKind.Speech) {
-                // One word may be a role ("Host"), so only a full name is passed on.
-                val name = block.speaker.takeIf { ' ' in it } ?: fullName(article, block.speaker)
-                return@flatMapIndexed splitSentences(block.text, article.isEnglish)
-                    .filter { stands(it, article.isEnglish) && !TalksToGuest.containsMatchIn(it) }
-                    .map { Found(it, name, index, isSpoken = true) }
+            when (block.kind) {
+                BlockKind.Speech -> speech(article, index)
+                BlockKind.Quote -> quotedBlock(article, index)
+                else -> emptyList()
             }
-            if (block.kind != BlockKind.Quote) return@flatMapIndexed emptyList()
-            val isPulled = article.blocks.any { it.kind != BlockKind.Quote && block.text.trim('“', '”', '"') in it.text }
-            if (isPulled) return@flatMapIndexed emptyList()
-            val lead = article.blocks.getOrNull(index - 1)?.takeIf { it.kind == BlockKind.Paragraph && it.text.endsWith(":") }
-            val speaker = if (lead != null && article.isEnglish) speaker(article, lead.text.dropLast(1), "") else ""
-            pieces(block.text.removeSurrounding("“", "”").removeSurrounding("\""), article.isEnglish)
-                .map { Found(it, speaker, index, isSpoken = lead != null && hasSpeechVerb(lead.text)) }
         }
+
+    private fun speech(
+        article: Article,
+        index: Int,
+    ): List<Found> {
+        val block = article.blocks[index]
+        // One word may be a role ("Host"), so only a full name is passed on.
+        val name = block.speaker.takeIf { ' ' in it } ?: SpeakerFinder.fullName(article, block.speaker)
+        return article.sentences.indices
+            .filter { article.sentences[it].block == index && it !in article.answers }
+            .map { article.sentences[it].text }
+            .filter { stands(it, article.isEnglish) && !TalksToGuest.containsMatchIn(it) }
+            .map { Found(it, name, index, isSpoken = true) }
+    }
+
+    private fun quotedBlock(
+        article: Article,
+        index: Int,
+    ): List<Found> {
+        val block = article.blocks[index]
+        val isPulled = article.blocks.any { it.kind != BlockKind.Quote && block.text.trim('“', '”', '"') in it.text }
+        val lead = article.blocks.getOrNull(index - 1)?.takeIf { it.kind == BlockKind.Paragraph && it.text.endsWith(":") }?.text.orEmpty()
+        if (isPulled || NotMeant.containsMatchIn(lead)) return emptyList()
+        val speaker = if (lead.isNotEmpty() && article.isEnglish) SpeakerFinder.find(article, lead.dropLast(1), "") else ""
+        val last = article.sentences.indexOfLast { it.block == index }
+        val words = block.text.removeSurrounding("“", "”").removeSurrounding("\"")
+        return pieces(words, article.isEnglish, isLastAnswered = last in article.answers)
+            .map { Found(it, speaker, index, isSpoken = SpeakerFinder.hasSpeechVerb(lead)) }
+    }
 
     /** Whole quotation when it is short enough, else its sentences. Nothing is ever cut inside one. */
     private fun pieces(
         quoted: String,
         isEnglish: Boolean,
+        isLastAnswered: Boolean,
     ): List<String> {
         val text = quoted.trim().trimEnd(',', '，')
-        val whole = if (wordCount(text) <= PostLimits.QUOTE_WORDS) listOf(text) else splitSentences(text, isEnglish)
-        return whole.filter { stands(it, isEnglish) }
+        val sentences = splitSentences(text, isEnglish)
+        val isWholeShort = wordCount(text) <= PostLimits.QUOTE_WORDS
+        val whole = if (isWholeShort) listOf(text to null) else sentences.zip(sentences.drop(1) + null)
+        return whole
+            .filterNot { (_, next) -> if (next == null) isLastAnswered else Turns.answers(next, isEnglish) }
+            .map { (piece, _) -> piece }
+            .filter { stands(it, isEnglish) }
     }
 
     private fun stands(
@@ -136,7 +206,7 @@ internal object ArticleQuotes {
         if (!first.isLetterOrDigit() || first.isLowerCase()) return false
         if ("http" in text || '…' in text || "..." in text || text.last() in ":;—–-") return false
         if (SentencePenalties.brokenness(if (text.last().isLetterOrDigit()) "$text." else text) > 0.0) return false
-        if (!isEnglish) return true
+        if (!isEnglish) return !Turns.answers(text, isEnglish = false)
         return !isNameOfWork(text) && SentencePenalties.contextLoss(text) < 0.2
     }
 
@@ -155,47 +225,5 @@ internal object ArticleQuotes {
         if (last in SENTENCE_ENDS) return true
         val endsHere = last == ',' || after.isBlank() || after.first() in ".,"
         return endsHere && !GoesOnAfter.containsMatchIn(after.take(100))
-    }
-
-    private fun lastSentence(text: String): String = splitSentences(text.takeLast(300)).lastOrNull().orEmpty()
-
-    private fun speaker(
-        article: Article,
-        before: String,
-        after: String,
-    ): String {
-        val lead = lastSentence(before).takeIf { before.isNotEmpty() && before.trimEnd().last() !in ".!?”\"" }.orEmpty()
-        val tail = after.take(160)
-        val named =
-            VerbThenName.find(tail) ?: NameThenVerb.find(tail) ?: NameBefore.find(lead) ?: AccordingTo.find(lead)
-        if (named != null) return fullName(article, named.groupValues[1])
-        if (!PronounVerb.containsMatchIn(lead) && !PronounVerb.containsMatchIn(tail.take(60))) return ""
-        return onlyNameIn(Quotation.replace(before.takeLast(400), " "))
-    }
-
-    /** "he writes" after a sentence that names one person, and no other, is that person. */
-    private fun onlyNameIn(text: String): String {
-        val near = splitSentences(text).takeLast(2).joinToString(" ")
-        val names = FullName.findAll(near).map { it.value }.distinct().toList()
-        // "The Velveteen Rabbit" is a book: a person's name has no article before it.
-        if (names.any { isStopWord(it.substringBefore(' ')) } || ArticleBeforeName.containsMatchIn(near)) return ""
-        return names.singleOrNull()?.takeUnless { OrganisationWord.containsMatchIn(it) }.orEmpty()
-    }
-
-    private val ArticleBeforeName = Regex("\\b(?:[Tt]he|[Aa]n?) \\p{Lu}")
-    private val OrganisationWord =
-        Regex(
-            "\\b(?:University|Institute|Act|House|Court|Foundation|Company|Street|Times|Post|News|Week|City|County|Street|" +
-                "States|Kingdom|Committee|Commission|Department|Union|Party|Bank|College|School|Center|Centre|Prize|Award|War)\\b",
-        )
-
-    /** A surname alone may be any capital word; it counts only when the text gives the full name once. */
-    private fun fullName(
-        article: Article,
-        found: String,
-    ): String {
-        val name = withoutLeadingSmallWords(found.trim()).removeSuffix("’s").removeSuffix("'s").trim(',', '.', ' ')
-        if (name.isEmpty() || ' ' in name) return name
-        return article.fullNames[name].orEmpty().singleOrNull().orEmpty()
     }
 }

@@ -30,6 +30,14 @@ class SlideFiguresTest {
     }
 
     @Test
+    fun wordsThatOnlyLookLikeTheOtherHalfDoNoHarm() {
+        assertFigure("40 percent", "The river lost 40 percent of its salmon.")
+        assertFigure("10 percent", "The share fell to 10 percent.")
+        assertFigure("2,000 people", "A crowd of 2,000 people came.")
+        assertFigure("30%", "Someone and 30% of the staff left.")
+    }
+
+    @Test
     fun keepsTheUnitAndTheRate() {
         assertFigure("$20 per month", "The library card costs $20 per month.")
         assertFigure("30% less", "The new lamps use 30% less power.")
@@ -76,6 +84,18 @@ class SlideFiguresTest {
             "The city planted 4,000 trees.",
             "The rule did not save 40% of the shops.",
             "One in 5 lamps is broken.",
+            // The other half of the figure is written as a word.
+            "One in 10 people has asthma.",
+            "One person in every 10 people has asthma.",
+            "Nine out of 10 people said yes.",
+            "Growth of five to 10 percent is expected.",
+            "Between five and 10 percent is expected.",
+            "Nearly half of the 2,000 people surveyed said yes.",
+            "Two thirds of about 500 users left.",
+            "A quarter of its 300 readers wrote back.",
+            "Forty percent of the 2,000 people said yes.",
+            "Prices rose 10 percent to fifteen percent.",
+            "Uno de cada 10 euros se pierde.",
             "",
         ).forEach { assertNull(it, SlideFigures.find(it)) }
     }

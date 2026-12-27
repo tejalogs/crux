@@ -108,6 +108,16 @@ class PostDraftTest {
     }
 
     @Test
+    fun theHeadlineIsTheTitleUnlessTheyWroteTheFirstLine() {
+        assertEquals("The quiet harbour", post().headline)
+        assertEquals("", post().withOwnView("I grew up there.").edited().headline)
+        assertEquals("", post().withText("My harbour").edited().headline)
+        assertEquals("a change further down is no headline", "The quiet harbour", post().withText(post().text + "\nMine").edited().headline)
+        val social = brief.copy(source = brief.source.copy(title = "", author = "Rosa Keller"))
+        assertEquals("“${first.sentence}”", PostInProgress(social, PostDraft()).headline)
+    }
+
+    @Test
     fun aPastedBookIsCutSoThatItCanBeSaved() {
         assertEquals(MOST_TYPED, post().withText("a".repeat(MOST_TYPED * 3)).edited().text.length)
     }

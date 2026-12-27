@@ -88,6 +88,8 @@ class ArticleTypeTest {
             "Judicial review: who watches the court",
             "The session that saved the forest",
             "What are you worth? The price of a life",
+            "The year in review: what the courts changed",
+            "Issue 12 and the vote that split a town",
             "",
         )
 

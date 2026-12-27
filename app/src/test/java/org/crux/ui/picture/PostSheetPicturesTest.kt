@@ -1,6 +1,10 @@
 package org.crux.ui.picture
 
 import android.content.ClipboardManager
+import android.content.ContentProvider
+import android.content.ContentValues
+import android.database.Cursor
+import android.net.Uri
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
@@ -12,6 +16,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -24,15 +29,19 @@ import org.crux.R
 import org.crux.data.ai.scribe.PostBrief
 import org.crux.data.ai.scribe.PostSource
 import org.crux.data.ai.scribe.PostTestArticles
+import org.crux.ui.component.SheetDismissGuard
 import org.crux.ui.route.Route
 import org.crux.ui.screen.rss.PostFromArticleCard
 import org.crux.ui.screen.status.action.PostFromArticle
 import org.crux.ui.screen.status.action.PostRequest
 import org.crux.ui.screen.status.action.PostTextGone
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowContentResolver
+import org.robolectric.shadows.ShadowToast
 
 /** The sheet that makes a post and slides, and the way to it at the end of an article. */
 class PostSheetPicturesTest : ScreenPictureTest() {
@@ -43,6 +52,8 @@ class PostSheetPicturesTest : ScreenPictureTest() {
     private fun string(id: Int) = rule.activity.getString(id)
 
     private fun tap(id: Int) = rule.onNodeWithText(string(id)).performScrollTo().performClick()
+
+    private val guard = SheetDismissGuard()
 
     private fun show(
         name: String,
@@ -59,6 +70,7 @@ class PostSheetPicturesTest : ScreenPictureTest() {
                     recordPosted = { recorded = recorded + it },
                     navigate = { opened = opened + it },
                     onBack = { closed++ },
+                    dismissGuard = guard,
                 )
             }
         }
@@ -85,6 +97,11 @@ class PostSheetPicturesTest : ScreenPictureTest() {
         assertSays("lost 40 percent of its salmon")
         assertSays(R.string.post_share_with_pictures)
         assertSays(R.string.post_shorten)
+        tap(R.string.post_slides_change)
+        tap(R.string.post_more_ways)
+        ready("post-sheet-open")
+        assertSays(R.string.post_slides_name)
+        assertSays(R.string.post_open_composer_text_only)
     }
 
     @Test
@@ -101,6 +118,15 @@ class PostSheetPicturesTest : ScreenPictureTest() {
         waitForSlides()
         rule.savePicture("post-sheet-first-look")
         assertSays(R.string.post_own_view_label)
+        rule.onNodeWithText(string(R.string.post_share_with_pictures)).assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = PICTURE_SMALL_PHONE)
+    fun firstLookOnASmallPhone() {
+        show("post-sheet-first-look-small")
+        ready("post-sheet-first-look-small")
+        rule.onNodeWithText(string(R.string.post_share_with_pictures)).assertIsDisplayed()
     }
 
     @Test
@@ -108,7 +134,10 @@ class PostSheetPicturesTest : ScreenPictureTest() {
     fun smallPhoneLargeText() {
         show("post-sheet-small-large", shorten = { it })
         ready("post-sheet-small-large")
+        rule.savePicture("post-sheet-small-large-folded")
+        tap(R.string.post_slides_change)
         tap(R.string.post_slide_edit)
+        tap(R.string.post_more_ways)
         rule.onNodeWithText("LinkedIn").performScrollTo().performClick()
         ready("post-sheet-small-large")
         assertSays(R.string.post_sites_open_one, "LinkedIn")
@@ -154,6 +183,7 @@ class PostSheetPicturesTest : ScreenPictureTest() {
         show("post-sheet-too-long")
         waitForSlides()
         rule.onNodeWithContentDescriptionOf(R.string.post_slide_next).performClick()
+        tap(R.string.post_slides_change)
         tap(R.string.post_slide_edit)
         val long = "The old boats lay on the sand behind the harbour wall all winter long, and nobody went to look at them. ".repeat(6).trim()
         rule.onNodeWithText(string(R.string.post_slide_text)).performTextReplacement(long)
@@ -203,13 +233,59 @@ class PostSheetPicturesTest : ScreenPictureTest() {
     }
 
     @Test
-    fun aDoubleTapOpensTheComposerOnce() {
+    fun theComposerOpensAboveAndTheSheetStays() {
         show("post-sheet-composer")
         waitForSlides()
-        repeat(2) { rule.onNodeWithText(string(R.string.post_open_composer)).performScrollTo().performClick() }
+        rule.onNodeWithText(string(R.string.post_own_view_label)).performScrollTo().performTextInput("I grew up on that river.")
         rule.waitForIdle()
-        assertEquals(1, opened.filterIsInstance<Route.CruxCompose>().size)
-        assertEquals(1, closed)
+        assertTrue(guard.needsConfirm)
+        tap(R.string.post_more_ways)
+        repeat(2) { tap(R.string.post_open_composer_text_only) }
+        rule.waitForIdle()
+        // The back stack takes the same route once, so a double tap opens one composer.
+        assertEquals(1, opened.distinct().size)
+        assertTrue((opened.first() as Route.CruxCompose).initialText.startsWith("I grew up on that river."))
+        assertEquals("the sheet stays below", 0, closed)
+        assertFalse("nothing is lost, so nothing is asked", guard.needsConfirm)
+    }
+
+    @Test
+    fun slidesThatCannotBeSavedKeepTheSheet() {
+        ShadowContentResolver.registerProviderInternal("media", FullGallery())
+        show("post-sheet-full-phone")
+        waitForSlides()
+        tap(R.string.post_more_ways)
+        rule.onNodeWithText("LinkedIn").performScrollTo().performClick()
+        rule.onNodeWithText(rule.activity.getString(R.string.post_sites_open_one, "LinkedIn")).performScrollTo().performClick()
+        rule.waitUntil(timeoutMillis = 20_000) { ShadowToast.getTextOfLatestToast() == string(R.string.post_pictures_not_saved) }
+        assertEquals(emptyList<Route>(), opened)
+        assertEquals(0, closed)
+    }
+
+    /** A phone without room: the gallery takes no picture. */
+    private class FullGallery : ContentProvider() {
+        override fun onCreate() = true
+
+        override fun query(uri: Uri, projection: Array<String>?, selection: String?, args: Array<String>?, order: String?): Cursor? = null
+
+        override fun getType(uri: Uri): String? = null
+
+        override fun insert(uri: Uri, values: ContentValues?): Uri? = null
+
+        override fun delete(uri: Uri, selection: String?, args: Array<String>?) = 0
+
+        override fun update(uri: Uri, values: ContentValues?, selection: String?, args: Array<String>?) = 0
+    }
+
+    @Test
+    fun aLongPostSaysWhichSiteCannotTakeIt() {
+        show("post-sheet-long-for-x")
+        waitForSlides()
+        rule.onNodeWithText(string(R.string.post_own_view_label)).performScrollTo().performTextInput("I grew up on that river. ".repeat(12))
+        tap(R.string.post_length_long)
+        tap(R.string.post_more_ways)
+        rule.onNodeWithText("X").performScrollTo().performClick()
+        assertSays("X takes up to 280 characters.")
     }
 
     @Test
@@ -217,6 +293,7 @@ class PostSheetPicturesTest : ScreenPictureTest() {
         show("post-sheet-sites")
         waitForSlides()
         tap(R.string.post_with_pictures)
+        tap(R.string.post_more_ways)
         rule.onNodeWithText("LinkedIn").performScrollTo().performClick()
         rule.onNodeWithText(rule.activity.getString(R.string.post_sites_open_one, "LinkedIn")).performScrollTo().performClick()
         rule.waitForIdle()

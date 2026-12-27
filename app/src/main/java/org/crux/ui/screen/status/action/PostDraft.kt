@@ -9,6 +9,7 @@ import org.crux.data.ai.scribe.SlideDeck
 import org.crux.data.ai.scribe.SlideFigures
 import org.crux.data.ai.scribe.SlideLayout
 import org.crux.data.ai.scribe.SlideTemplate
+import org.crux.data.ai.scribe.quoted
 import org.crux.ui.screen.home.LiveWebSite
 
 /** One of the up to six forms of a post. Each keeps what the person changed in it. */
@@ -51,6 +52,23 @@ internal class PostInProgress(
     /** The post as it stands: what the person typed, else what Crux wrote. */
     val text: String get() = draft.editedTexts[form] ?: written
     val isTextEdited: Boolean get() = form in draft.editedTexts
+
+    /**
+     * For sites that ask for a title. Crux's first line only names the source, so the article's title is
+     * better, or the first point where there is none. Empty when the person wrote the first line themselves.
+     */
+    val headline: String
+        get() {
+            val withoutTheirs = PostWriter.write(brief, kind, draft.length, ownView = "")
+            val isOurs = text.trim().lineSequence().first() == withoutTheirs.trim().lineSequence().first()
+            val point = brief.mainPoint ?: brief.points.firstOrNull()
+            return when {
+                !isOurs -> ""
+                brief.source.title.isNotBlank() -> brief.source.title
+                point == null -> ""
+                else -> if (point.isVerbatim) quoted(point.sentence) else point.shown
+            }
+        }
 
     /** They changed the start of the post by hand, so their view could not be put there. */
     val isOwnViewLeftOut: Boolean

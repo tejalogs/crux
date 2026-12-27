@@ -7,12 +7,14 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -45,9 +47,10 @@ import org.crux.ui.component.FAIcon
 import org.crux.ui.route.Route
 import org.crux.ui.screen.crux.CruxPlatform
 import org.crux.ui.screen.home.LiveWebSite
+import org.crux.ui.theme.screenHorizontalPadding
 
-/** Everything a button of this section needs, as it stands at the tap. */
-private class PostOutlet(
+/** Everything a button that sends the post needs, as it stands at the tap. */
+internal class PostOutlet(
     val state: PostSheetState,
     val text: String,
     /** Null when the source gave too little for slides. */
@@ -57,42 +60,68 @@ private class PostOutlet(
 ) {
     val picturesToSend: SlideDeck? get() = deck?.takeIf { state.draft.withPictures }
     val isReady: Boolean get() = tasks.running == null
+
+    fun copy(
+        text: String,
+        confirmation: Int?,
+    ) {
+        if (sender.copy(text, confirmation)) state.copied(text)
+    }
 }
 
-/** The ways out of the sheet for the post. One is large; the others wait quietly below it. */
 @Composable
-internal fun PostActionsSection(
+internal fun rememberPostOutlet(
     state: PostSheetState,
     post: PostInProgress,
-    navigate: (Route) -> Unit,
-    leave: () -> Unit,
-) {
+): PostOutlet {
     val context = LocalContext.current
     val mayUseGallery = rememberGalleryPermission()
     val sender = remember(context, mayUseGallery) { PostSender(context, mayUseGallery) }
     val scope = rememberCoroutineScope()
     val tasks = remember(scope, sender) { PostTasks(scope, onFailure = { sender.say(R.string.post_task_failed) }) }
     val deck = state.deck?.takeIf { state.freshDeck?.saysSomething(state.isArticle) == true }
-    val outlet = PostOutlet(state, post.text, deck, sender, tasks)
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        SheetHeading(R.string.post_send_title)
-        if (deck != null) PicturesSwitch(isOn = state.draft.withPictures) { state.change(state.draft.copy(withPictures = it)) }
-        if (deck != null && state.overfull.isNotEmpty()) OverfullReminder(state.overfull.keys.min() + 1)
-        ShareButton(outlet)
-        QuietActions(outlet) {
-            tasks.start(PostTask.OpenComposer) {
-                state.recordUse()
-                leave()
-                navigate(Route.CruxCompose(initialText = post.text))
-                true
-            }
+    return PostOutlet(state, post.text, deck, sender, tasks)
+}
+
+/** The one large way out. It stays in sight, so that nobody has to pass the rest of the sheet to reach it. */
+@Composable
+internal fun PostShareBar(outlet: PostOutlet) {
+    val overfull = outlet.state.overfull
+    Column {
+        HorizontalDivider()
+        Column(
+            modifier = Modifier.padding(horizontal = screenHorizontalPadding, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            if (outlet.picturesToSend != null && overfull.isNotEmpty()) OverfullReminder(overfull.keys.min() + 1)
+            ShareButton(outlet)
         }
-        SitesPart(outlet, navigate, leave)
+    }
+}
+
+/**
+ * The other ways out for the post, folded away below it.
+ *
+ * @param navigate opens a screen over this one. The sheet stays below it, with everything in it.
+ */
+@Composable
+internal fun PostMoreWays(
+    outlet: PostOutlet,
+    post: PostInProgress,
+    navigate: (Route) -> Unit,
+) = PostFold(R.string.post_more_ways, if (outlet.deck != null) R.string.post_more_ways_help_slides else R.string.post_more_ways_help) {
+    SitesPart(outlet, post, navigate)
+    QuietActions(outlet) {
+        outlet.tasks.start(PostTask.OpenComposer) {
+            outlet.state.recordUse()
+            navigate(Route.CruxCompose(initialText = outlet.text))
+            false
+        }
     }
 }
 
 @Composable
-private fun PicturesSwitch(
+internal fun PicturesSwitch(
     isOn: Boolean,
     onChange: (Boolean) -> Unit,
 ) = Row(
@@ -151,11 +180,13 @@ private fun QuietActions(
             }
         }
         QuietAction(outlet, R.string.post_copy_descriptions, FontAwesomeIcons.Solid.AlignLeft) {
-            outlet.sender.copy(imageDescriptions(deck), R.string.post_descriptions_copied)
+            outlet.copy(imageDescriptions(deck), R.string.post_descriptions_copied)
         }
     }
     if (outlet.text.isNotBlank()) {
-        QuietAction(outlet, R.string.post_open_composer, FontAwesomeIcons.Solid.PenToSquare, PostTask.OpenComposer, openComposer)
+        // Write once takes no pictures, and that is said before the tap.
+        val label = if (outlet.picturesToSend != null) R.string.post_open_composer_text_only else R.string.post_open_composer
+        QuietAction(outlet, label, FontAwesomeIcons.Solid.PenToSquare, PostTask.OpenComposer, openComposer)
     }
 }
 
@@ -188,8 +219,8 @@ private fun IconOrProgress(
 @Composable
 private fun SitesPart(
     outlet: PostOutlet,
+    post: PostInProgress,
     navigate: (Route) -> Unit,
-    leave: () -> Unit,
 ) {
     val chosen = outlet.state.draft.sites
     SheetHeading(R.string.post_sites_title)
@@ -209,9 +240,10 @@ private fun SitesPart(
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
     if (chosen.isNotEmpty()) {
+        sitesTooShortFor(outlet.text, chosen).forEach { TooLongNote(it) }
         OutlinedButton(
             enabled = outlet.isReady && outlet.text.isNotBlank(),
-            onClick = { outlet.tasks.start(PostTask.OpenSites) { openSites(outlet, chosen, navigate, leave) } },
+            onClick = { outlet.tasks.start(PostTask.OpenSites) { openSites(outlet, post, chosen, navigate) } },
             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
         ) {
             if (outlet.tasks.running == PostTask.OpenSites) {
@@ -224,6 +256,20 @@ private fun SitesPart(
 }
 
 @Composable
+private fun TooLongNote(tooShort: SiteTooShort) =
+    Text(
+        text =
+            stringResource(
+                R.string.post_too_long_for_site,
+                CruxPlatform.forSite(tooShort.site).displayName,
+                tooShort.limit,
+                tooShort.used,
+            ),
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.error,
+    )
+
+@Composable
 private fun openSitesLabel(chosen: Set<LiveWebSite>): String {
     val only = chosen.singleOrNull()
     return if (only != null) {
@@ -233,18 +279,22 @@ private fun openSitesLabel(chosen: Set<LiveWebSite>): String {
     }
 }
 
-/** @return true: the sheet is gone afterwards. The text goes along even when the pictures could not be saved. */
+/**
+ * The next screen says what was copied and saved, so this one only speaks when something went wrong.
+ *
+ * @return false when the slides could not be saved: the sheet then stays, to try again or go without them.
+ */
 private suspend fun openSites(
     outlet: PostOutlet,
+    post: PostInProgress,
     chosen: Set<LiveWebSite>,
     navigate: (Route) -> Unit,
-    leave: () -> Unit,
 ): Boolean {
-    val areSaved = outlet.picturesToSend?.let { outlet.sender.savePictures(it) } ?: false
-    outlet.sender.copy(outlet.text, R.string.post_text_copied)
+    val pictures = outlet.picturesToSend
+    if (pictures != null && !outlet.sender.savePictures(pictures, saysSuccess = false)) return false
+    outlet.copy(outlet.text, confirmation = null)
     outlet.state.recordUse()
-    val plan = CrossPostPlan.of(chosen, outlet.text, outlet.state.source.url)
-    leave()
-    navigate(Route.LiveShare(sites = plan.sites.map { it.name }, text = plan.text, url = plan.link, slidesSaved = areSaved))
+    val plan = CrossPostPlan.of(chosen, outlet.text, outlet.state.source.url, title = post.headline)
+    navigate(Route.LiveShare(sites = plan.sites.map { it.name }, text = plan.text, url = plan.link, slidesSaved = pictures != null))
     return true
 }

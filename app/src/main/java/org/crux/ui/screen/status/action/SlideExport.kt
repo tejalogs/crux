@@ -8,11 +8,13 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.pdf.PdfDocument
+import android.media.MediaScannerConnection
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
 import android.util.Log
+import androidx.annotation.RequiresApi
 import androidx.annotation.StringRes
 import androidx.core.content.FileProvider
 import kotlinx.coroutines.Dispatchers
@@ -51,15 +53,9 @@ internal object SlideExport {
             val folder = exportFolder(context, PICTURES_DIR, now)
             val words = SlideWords.from(context)
             deck.slides.indices.map { index ->
-                File(folder, pictureName(now, index)).also { file -> file.outputStream().use { writePng(deck, index, words, it) } }
+                File(folder, pictureName(now, index)).filled { writePng(deck, index, words, it) }
             }
         }
-
-    /** The pictures as `file://` links, which is what Crux's own composer reads. */
-    suspend fun fileUris(
-        context: Context,
-        deck: SlideDeck,
-    ): List<Uri> = pngFiles(context, deck).map { Uri.fromFile(it) }
 
     /**
      * Saves every slide to `Pictures/Crux Carousels`.
@@ -74,7 +70,12 @@ internal object SlideExport {
             val now = System.currentTimeMillis()
             val words = SlideWords.from(context)
             deck.slides.indices.count { index ->
-                saveOne(context.contentResolver, pictureName(now, index)) { writePng(deck, index, words, it) }
+                val write = { out: OutputStream -> writePng(deck, index, words, out) }
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    saveOne(context.contentResolver, pictureName(now, index), write)
+                } else {
+                    saveToPublicFolder(context, pictureName(now, index), write)
+                }
             }
         }
 
@@ -108,9 +109,7 @@ internal object SlideExport {
     ): File =
         withContext(Dispatchers.IO) {
             val now = System.currentTimeMillis()
-            val file = File(exportFolder(context, PDF_DIR, now), "crux-slides-$now.pdf")
-            file.outputStream().use { writePdf(deck, SlideWords.from(context), it) }
-            file
+            File(exportFolder(context, PDF_DIR, now), "crux-slides-$now.pdf").filled { writePdf(deck, SlideWords.from(context), it) }
         }
 
     /** Opens Android's share window with the PDF. False when that was not possible. */
@@ -139,8 +138,12 @@ internal object SlideExport {
             deck.slides.indices.forEach { index ->
                 val info = PdfDocument.PageInfo.Builder(SlideRenderer.WIDTH, SlideRenderer.HEIGHT, index + 1).create()
                 val page = document.startPage(info)
-                SlideRenderer.draw(page.canvas, deck, index, words)
-                document.finishPage(page)
+                try {
+                    SlideRenderer.draw(page.canvas, deck, index, words)
+                } finally {
+                    // With a page still open, close() below would throw and hide what went wrong here.
+                    document.finishPage(page)
+                }
             }
             document.writeTo(out)
         } finally {
@@ -175,6 +178,18 @@ internal object SlideExport {
         return folder
     }
 
+    /** A file is there whole or not at all: half of one would only fill a phone that is full already. */
+    internal fun File.filled(write: (OutputStream) -> Unit): File {
+        var isWhole = false
+        try {
+            outputStream().use(write)
+            isWhole = true
+        } finally {
+            if (!isWhole && exists() && !delete()) Log.w(TAG, "Half a slide file could not be removed")
+        }
+        return this
+    }
+
     private fun writePng(
         deck: SlideDeck,
         index: Int,
@@ -189,39 +204,54 @@ internal object SlideExport {
         }
     }
 
+    /**
+     * Android 9 and older ignore a wish for a folder: the gallery would call the file by the time and
+     * end it in .jpg. So Crux writes it in its place and then tells the gallery.
+     */
+    internal fun saveToPublicFolder(
+        context: Context,
+        name: String,
+        write: (OutputStream) -> Unit,
+    ): Boolean =
+        try {
+            @Suppress("DEPRECATION")
+            val pictures = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES)
+            val folder = File(pictures, GALLERY_FOLDER)
+            if (!folder.isDirectory && !folder.mkdirs()) throw IOException("No folder for the slides in the gallery")
+            val file = File(folder, name).filled(write)
+            MediaScannerConnection.scanFile(context, arrayOf(file.path), arrayOf(PNG), null)
+            true
+        } catch (e: IOException) {
+            Log.w(TAG, "A slide could not be saved to the gallery", e)
+            false
+        }
+
+    @RequiresApi(Build.VERSION_CODES.Q)
     private fun saveOne(
         resolver: ContentResolver,
         name: String,
         write: (OutputStream) -> Unit,
     ): Boolean {
-        val hasFolders = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
         val values =
             ContentValues().apply {
                 put(MediaStore.Images.Media.DISPLAY_NAME, name)
                 put(MediaStore.Images.Media.MIME_TYPE, PNG)
-                if (hasFolders) {
-                    put(MediaStore.Images.Media.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/$GALLERY_FOLDER")
-                    put(MediaStore.Images.Media.IS_PENDING, 1)
-                }
+                put(MediaStore.Images.Media.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/$GALLERY_FOLDER")
+                put(MediaStore.Images.Media.IS_PENDING, 1)
             }
-        val uri =
-            try {
-                resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
-            } catch (e: SecurityException) {
-                // Android 9 and older ask for a permission that the person may have refused.
-                Log.w(TAG, "The gallery is not open to Crux", e)
-                null
-            } ?: return false
-        return try {
+        val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: return false
+        var isSaved = false
+        try {
             (resolver.openOutputStream(uri) ?: throw IOException("The gallery gave no file")).use(write)
-            if (hasFolders) resolver.update(uri, ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) }, null, null)
-            true
+            resolver.update(uri, ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) }, null, null)
+            isSaved = true
         } catch (e: IOException) {
             Log.w(TAG, "A slide could not be saved to the gallery", e)
+        } finally {
             // Otherwise an empty picture would stay behind.
-            resolver.delete(uri, null, null)
-            false
+            if (!isSaved) resolver.delete(uri, null, null)
         }
+        return isSaved
     }
 
     private suspend fun opened(open: suspend () -> Unit): Boolean =

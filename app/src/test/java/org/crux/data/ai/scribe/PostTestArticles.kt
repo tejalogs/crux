@@ -37,6 +37,16 @@ internal object PostTestArticles {
             url = "https://rivernotes.example/articles/2026/12/why-the-river-alder-lost-its-salmon-and-what-could-bring-them-back",
         )
 
+    /** An article by Jonas Feld that holds [paragraphs] and otherwise nothing worth a line. */
+    fun valley(vararg paragraphs: String): PostSource =
+        PostSource(
+            title = "Living beside the valley",
+            text = (paragraphs.toList() + filler(6)).joinToString("\n\n"),
+            author = "Jonas Feld",
+            siteName = "River Notes",
+            url = "https://rivernotes.example/valley",
+        )
+
     val essay: PostSource =
         PostSource(
             title = "On keeping a notebook",

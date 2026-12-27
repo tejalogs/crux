@@ -10,6 +10,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import org.crux.data.ai.scribe.PostBrief
 import org.crux.data.ai.scribe.PostKind
@@ -21,6 +22,8 @@ import org.crux.data.ai.scribe.SlideDesigner
 import org.crux.data.ai.scribe.SlideLayout
 import org.crux.data.ai.scribe.SlideTemplate
 import org.crux.data.repository.DebugRepository
+
+private const val PAUSE_IN_TYPING_MILLIS = 400L
 
 /** What came of a tap on "Shorten". */
 internal sealed interface Shortening {
@@ -38,13 +41,16 @@ internal sealed interface Shortening {
 /** Holds what the post sheet shows. The slow work, reading the article and fitting the slides, runs beside the screen. */
 @Stable
 internal class PostSheetState(
-    private val request: PostRequest,
+    request: PostRequest,
     draft: MutableState<PostDraft>,
     byline: MutableState<String>,
     private val preferences: PostPreferences,
+    private val drafts: PostDraftStore,
     private val recordPosted: suspend (link: String) -> Unit,
+    private val findFullText: suspend (PostRequest) -> PostRequest = { it },
     private val worker: CoroutineDispatcher = Dispatchers.Default,
 ) {
+    private var request by mutableStateOf(request)
     val source: PostSource get() = request.source
 
     /** Somebody's post on a social site has no title of its own. */
@@ -74,9 +80,26 @@ internal class PostSheetState(
     var shortening by mutableStateOf<Shortening>(Shortening.Idle)
         private set
 
+    /** The post or the descriptions, whichever was copied last. */
+    var onClipboard by mutableStateOf<String?>(null)
+        private set
+
+    private var broughtBack by mutableStateOf<PostDraft?>(null)
+
+    /** Their work from before Crux was closed is on the screen, and they have not touched it yet. */
+    val showsEarlierWork: Boolean get() = broughtBack == draft
+
     private var isRecorded = false
+    private var isClosed = false
 
     suspend fun readSource() {
+        request = findFullText(request)
+        if (!draft.hasOwnWork) {
+            drafts.find(source)?.let { kept ->
+                draft = kept
+                broughtBack = kept
+            }
+        }
         brief =
             withContext(worker) {
                 try {
@@ -106,6 +129,24 @@ internal class PostSheetState(
 
     fun change(draft: PostDraft) {
         this.draft = draft
+    }
+
+    fun copied(text: String) {
+        onClipboard = text
+    }
+
+    /** Runs again with every change, so that only a pause in typing is written. */
+    suspend fun keepWork() {
+        if (brief == null) return
+        delay(PAUSE_IN_TYPING_MILLIS)
+        if (isClosed) return
+        if (draft.hasOwnWork) drafts.keep(source, draft) else drafts.forget(source)
+    }
+
+    /** Closed on purpose: nothing of it is kept. */
+    fun close() {
+        isClosed = true
+        drafts.forget(source)
     }
 
     fun choose(template: SlideTemplate) {

@@ -71,17 +71,23 @@ private fun Slides(
     val current = pager.currentPage.coerceIn(0, deck.slides.lastIndex)
     SlidePager(deck = deck, pager = pager)
     SlidePosition(pager = pager, count = deck.slides.size)
-    SlideButtons(state = state, post = post, deck = deck, fresh = fresh, current = current)
-    SlideTemplates(chosen = deck.template, onChoose = state::choose)
-    OutlinedTextField(
-        value = state.byline,
-        onValueChange = state::nameOnSlides,
-        label = { Text(stringResource(R.string.post_slides_name)) },
-        supportingText = { Text(stringResource(R.string.post_slides_name_help)) },
-        singleLine = true,
-        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
-        modifier = Modifier.fillMaxWidth(),
-    )
+    state.overfull[current]?.let { parts ->
+        OverfullSlideNote(parts = parts.size, onShareOut = { state.change(post.withSlideSharedOut(fresh, current, parts)) })
+    }
+    PicturesSwitch(isOn = state.draft.withPictures) { state.change(state.draft.copy(withPictures = it)) }
+    PostFold(R.string.post_slides_change, R.string.post_slides_change_help) {
+        SlideButtons(state = state, post = post, deck = deck, fresh = fresh, current = current)
+        SlideTemplates(chosen = deck.template, onChoose = state::choose)
+        OutlinedTextField(
+            value = state.byline,
+            onValueChange = state::nameOnSlides,
+            label = { Text(stringResource(R.string.post_slides_name)) },
+            supportingText = { Text(stringResource(R.string.post_slides_name_help)) },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
 }
 
 /** Changing the slide in front, taking it out, and the way back from both. */
@@ -95,14 +101,7 @@ private fun SlideButtons(
 ) {
     var isEditing by rememberSaveable { mutableStateOf(false) }
     var removed by remember { mutableStateOf<UndoneChange?>(null) }
-    val overfull = state.overfull[current]
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (overfull != null) {
-            OverfullSlideNote(
-                parts = overfull.size,
-                onShareOut = { state.change(post.withSlideSharedOut(fresh, current, overfull)) },
-            )
-        }
         FlowRow(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.Center,

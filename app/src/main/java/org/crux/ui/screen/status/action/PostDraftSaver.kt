@@ -13,20 +13,19 @@ import org.crux.data.ai.scribe.SlideTemplate
 import org.crux.data.repository.DebugRepository
 import org.crux.ui.screen.home.LiveWebSite
 
-/** Keeps a draft while Android has the app closed. Only what was chosen and typed: the article is not in it. */
-internal val PostDraftSaver: Saver<PostDraft, String> =
-    Saver(
-        save = { Json.encodeToString(SavedDraft.of(it)) },
-        restore = { saved ->
-            try {
-                Json.decodeFromString<SavedDraft>(saved).draft()
-            } catch (e: SerializationException) {
-                // Saved by another version of Crux. The sheet then starts afresh.
-                DebugRepository.error(e)
-                null
-            }
-        },
-    )
+/** Keeps a draft while another screen covers the sheet. Only what was chosen and typed: the article is not in it. */
+internal val PostDraftSaver: Saver<PostDraft, String> = Saver(save = { it.toSavedText() }, restore = ::postDraftFrom)
+
+internal fun PostDraft.toSavedText(): String = Json.encodeToString(SavedDraft.of(this))
+
+/** Null when [saved] comes from another version of Crux. The sheet then starts afresh. */
+internal fun postDraftFrom(saved: String): PostDraft? =
+    try {
+        Json.decodeFromString<SavedDraft>(saved).draft()
+    } catch (e: SerializationException) {
+        DebugRepository.error(e)
+        null
+    }
 
 @Serializable
 private data class SavedDraft(

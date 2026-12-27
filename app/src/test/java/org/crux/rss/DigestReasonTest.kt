@@ -41,7 +41,8 @@ class DigestReasonTest {
         assertEquals(DigestReasonKind.LONG, kindOf(plain.copy(words = 4_000)))
         assertEquals(DigestReason(DigestReasonKind.RARE, count = 7), reasonFor(plain.copy(words = 800, gapDays = 7.0)))
         assertEquals(DigestReasonKind.LONG_FORM_FEED, kindOf(plain.copy(profile = FeedDepthProfile(isLongForm = true))))
-        assertEquals(DigestReasonKind.SHORT, kindOf(plain.copy(words = 200)))
+        assertEquals(DigestReasonKind.SHORT, kindOf(plain.copy(words = 200, isWholeText = true)))
+        assertEquals("it may be an extract", DigestReasonKind.NONE, kindOf(plain.copy(words = 200)))
         assertEquals(DigestReasonKind.NEWEST, kindOf(plain.copy(isNewestOfFeed = true)))
         assertEquals("nothing true and useful to say", DigestReasonKind.NONE, kindOf(plain.copy(words = 900, gapDays = null)))
     }

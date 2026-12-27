@@ -47,6 +47,8 @@ internal data class PickFacts(
     val words: Int?,
     val gapDays: Double?,
     val isNewestOfFeed: Boolean,
+    /** False while [words] may be those of an extract. */
+    val isWholeText: Boolean = false,
 )
 
 private const val LONG_READ_WORDS = 1_500
@@ -86,7 +88,7 @@ private fun pieceReason(facts: PickFacts): DigestReason {
         isLong -> DigestReason(DigestReasonKind.LONG)
         rareGap != null -> DigestReason(DigestReasonKind.RARE, count = rareGap)
         facts.words == null && facts.profile.isLongForm -> DigestReason(DigestReasonKind.LONG_FORM_FEED)
-        facts.words != null && facts.words < FULL_BODY_MIN_WORDS -> DigestReason(DigestReasonKind.SHORT)
+        facts.isWholeText && facts.words != null && facts.words < FULL_BODY_MIN_WORDS -> DigestReason(DigestReasonKind.SHORT)
         facts.isNewestOfFeed -> DigestReason(DigestReasonKind.NEWEST)
         else -> DigestReason()
     }

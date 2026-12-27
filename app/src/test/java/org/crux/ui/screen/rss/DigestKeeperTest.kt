@@ -53,6 +53,19 @@ class DigestKeeperTest {
     }
 
     @Test
+    fun `stories put aside at once do not come back with the next others`() {
+        keeperWith("a", "b").replaceWith(entries("c"))
+        assertEquals(setOf("a", "b", "c"), shownToday())
+    }
+
+    @Test
+    fun `while the feeds are still being read the day of this morning stays`() {
+        val keeper = keeperWith("a", "b")
+        keeper.follow(fresh = emptyList(), articles = listOf(article("a"), article("b")), judged = emptySet())
+        assertEquals(listOf("a", "b"), keeper.day!!.picks.map { it.articleId })
+    }
+
+    @Test
     fun `with no others the list stays and says so until it changes`() {
         val keeper = keeperWith("a")
         keeper.replaceWith(emptyList())

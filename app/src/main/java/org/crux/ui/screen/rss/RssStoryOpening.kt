@@ -2,6 +2,7 @@ package org.crux.ui.screen.rss
 
 import org.crux.rss.RssArticle
 import org.crux.rss.RssFeedDisplayMode
+import org.crux.rss.isFoundIn
 import org.crux.ui.route.Route
 import org.crux.ui.screen.home.ExtractedSocialPost
 
@@ -40,10 +41,7 @@ internal fun bookmarkOf(article: RssArticle): ExtractedSocialPost =
     )
 
 /** True when [query] is in the title, the text, the feed's name or the author. An empty one matches all. */
-internal fun RssArticle.matches(query: String): Boolean {
-    val wanted = query.trim()
-    return wanted.isEmpty() || listOfNotNull(title, snippet, feedTitle, author).any { it.contains(wanted, ignoreCase = true) }
-}
+internal fun RssArticle.matches(query: String): Boolean = isFoundIn(query, title, snippet, feedTitle, author)
 
 /** The articles on screen: digest picks when the digest is shown and non-empty, else the list. */
 internal fun articlesShownInView(

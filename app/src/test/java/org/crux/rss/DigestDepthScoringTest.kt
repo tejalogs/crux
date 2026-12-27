@@ -89,7 +89,10 @@ class DigestDepthScoringTest {
         assertEquals("a short note is short", 40, DigestDepthScoring.wordsOfWholePiece(notes.first(), isTeaserFeed = false))
         val readInFull = teasers.first().copy(wordCount = 580, cachedFullHtml = "")
         assertEquals("the page was read in full", 580, DigestDepthScoring.wordsOfWholePiece(readInFull, isTeaserFeed = true))
-        assertFalse(DigestDepthScoring.isTeaserFeed(listOf(20, 20)))
+        assertTrue("two short texts do not show that a feed carries whole ones", DigestDepthScoring.isTeaserFeed(listOf(20, 20)))
+        assertFalse(DigestDepthScoring.isTeaserFeed(listOf(20, 700)))
+        assertFalse(DigestDepthScoring.isTeaserFeed(emptyList()))
+        assertEquals(setOf(2L), DigestDepthScoring.feedsWithWholeTexts(teasers + notes + readInFull.copy(wordCount = 900)))
     }
 
     @Test

@@ -1,8 +1,15 @@
 package org.crux.ui.screen.status.action
 
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.withTimeoutOrNull
 import org.crux.data.ai.scribe.PostSource
 import org.crux.data.readinglist.ReadingListItem
+import org.crux.data.repository.DebugRepository
+import org.crux.rss.FULL_BODY_MIN_WORDS
 import org.crux.rss.RssDocument
+import org.crux.rss.RssDocumentSource
+import org.crux.rss.countWords
+import org.crux.rss.countWordsInHtml
 import org.crux.ui.screen.home.platformDisplayName
 import java.net.URI
 import java.net.URISyntaxException
@@ -10,6 +17,12 @@ import java.net.URISyntaxException
 private const val RSS = "rss"
 private const val REDDIT = "reddit"
 private const val SHORTEST_SITE_NAME = 4
+
+/** After this the post is made from what was saved, rather than keeping somebody waiting. */
+private const val LONGEST_WAIT_MILLIS = 15_000L
+
+/** A discussion page is longer than a story too, but it is not the story. */
+private val WHOLE_ARTICLES = setOf(RssDocumentSource.Full, RssDocumentSource.OfflineCache, RssDocumentSource.FeedFull)
 
 /**
  * An article that is open in the reader.
@@ -63,8 +76,37 @@ internal fun postRequestFor(
                 url = shownLink,
             ),
         feedLink = item.sourceUrl,
+        isTeaser = (countWordsInHtml(html) ?: countWords(item.contentText)) < FULL_BODY_MIN_WORDS,
     )
 }
+
+/**
+ * A story saved from its card has only the feed's first lines. [load] gives the text the reader shows,
+ * kept on this phone or fetched; without one, the post is made from what was saved.
+ */
+internal suspend fun PostRequest.withFullText(load: suspend (link: String) -> RssDocument): PostRequest {
+    val link = feedLink?.takeIf { isTeaser } ?: return this
+    val document =
+        try {
+            withTimeoutOrNull(LONGEST_WAIT_MILLIS) { load(link) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            DebugRepository.error(e)
+            null
+        }
+    val saved = countWordsInHtml(source.html) ?: countWords(source.text)
+    val isFuller = document != null && document.source in WHOLE_ARTICLES && countWords(document.textContent) > saved
+    return copy(isTeaser = false, source = if (document != null && isFuller) source.filledFrom(document) else source)
+}
+
+private fun PostSource.filledFrom(document: RssDocument): PostSource =
+    copy(
+        text = document.textContent,
+        html = document.contentHtml.takeIf { it.isNotBlank() },
+        author = document.byline?.takeUnless { it.isBlank() || isNameOfSite(it, url) } ?: author,
+        siteName = document.siteName?.takeUnless { it.isBlank() } ?: siteName,
+    )
 
 /** A story without an author is saved under its feed's name, and a site must not be named as a writer. */
 private fun isNameOfSite(

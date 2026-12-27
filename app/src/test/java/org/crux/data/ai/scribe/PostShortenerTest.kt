@@ -117,6 +117,22 @@ class PostShortenerTest {
     }
 
     @Test
+    fun conditionsAndDoubtsAreNotLost() {
+        fun hedge(
+            line: String,
+            source: String,
+        ) = PostFault.Hedge in PostChecks.faults(line, source)
+        val condition = "If the Holt dam is removed next year, salmon would return to the upper river within four years, engineers calculated."
+        assertTrue(hedge("Salmon will return to the upper river within four years.", condition))
+        assertTrue(hedge("Salmon would return to the upper river within four years.", condition))
+        assertFalse(hedge("If the Holt dam is removed, salmon would return, engineers calculated.", condition))
+        assertTrue(hedge("The salmon will come back to the river.", "Maybe the salmon will still come back to the upper part of the river."))
+        assertTrue(hedge("Salmon return to the river within four years.", "In some rivers where a dam was removed, salmon return within four years."))
+        assertTrue(hedge("The dam fills with mud in spring.", "The dam often fills with mud from the hills in spring."))
+        assertFalse(hedge("The report about salmon came out.", "The long report about salmon came out in the spring."))
+    }
+
+    @Test
     fun amountsKeepTheirSignAndScale() {
         fun ok(
             line: String,

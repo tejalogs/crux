@@ -2,6 +2,9 @@ package org.crux.data.ai.scribe
 
 private val EmailWithName = Regex("^\\S+@\\S+\\s*\\(([^)]+)\\)$")
 private val HostOfUrl = Regex("^[a-z][a-z0-9+.-]*://(?:[^/@\\s]*@)?(?:www\\.)?([^/:?#\\s]+)", RegexOption.IGNORE_CASE)
+private val EmailInside = Regex("\\S@\\S+\\.\\S")
+private val SocialHost = Regex("(?:^|\\.)(?:reddit\\.com|redd\\.it|x\\.com|twitter\\.com|bsky\\.app|threads\\.(?:net|com)|" +
+    "tumblr\\.com)$", RegexOption.IGNORE_CASE)
 private val NobodysName = setOf("admin", "administrator", "editor", "editors", "staff", "webmaster", "unknown", "author", "guest")
 private const val LONGEST_AUTHOR = 60
 
@@ -13,13 +16,32 @@ internal fun siteLabel(source: PostSource): String =
 internal fun personName(source: PostSource): String {
     val given = ArticleBlocks.tidy(source.author)
     val name = (EmailWithName.find(given)?.groupValues?.get(1) ?: given).removePrefix("By ").removePrefix("by ").trim()
-    // An article's one-word author is nearly always an account on the site ("craig"), not a name.
-    val isWholeName = source.title.isBlank() || ' ' in name || name.any { it.isLetter() && !it.isLowerCase() && !it.isUpperCase() }
+    // "Rosa @ Bike Lab" and "@rosa@social.example" are names people go by; an address is not.
+    val isAddress = !name.startsWith('@') && EmailInside.containsMatchIn(name)
     val isUsable =
-        name.isNotEmpty() && name.length <= LONGEST_AUTHOR && '@' !in name.drop(1) && "://" !in name &&
-            name.lowercase() !in NobodysName && isWholeName
+        name.isNotEmpty() && name.length <= LONGEST_AUTHOR && !isAddress && "://" !in name &&
+            name.lowercase() !in NobodysName && isWholeName(name, source)
     return if (isUsable) name else ""
 }
+
+/**
+ * On a social site an account name is how the writer is known. An article's one-word author is nearly
+ * always an account on its site ("craig"), unless the site or the writer uses it as a name.
+ */
+private fun isWholeName(
+    name: String,
+    source: PostSource,
+): Boolean {
+    val hasNoCapitals = name.any { it.isLetter() && !it.isLowerCase() && !it.isUpperCase() }
+    if (isFromSocialSite(source) || ' ' in name || hasNoCapitals) return true
+    if (name.firstOrNull()?.isUpperCase() != true) return false
+    val signs = Regex("\\b(?:[Bb]y|I[’']m|I am|[Mm]y name is) ${Regex.escape(name)}(?![\\p{L}\\p{N}]| \\p{Lu})")
+    return siteLabel(source).contains(name, ignoreCase = true) || signs.containsMatchIn(source.text)
+}
+
+/** Most posts have no title; a Reddit post has one, and is told by its address. */
+private fun isFromSocialSite(source: PostSource): Boolean =
+    source.title.isBlank() || SocialHost.containsMatchIn(HostOfUrl.find(source.url.trim())?.groupValues?.get(1).orEmpty())
 
 /** The author to name beside the site; empty when the site's own name already says it. */
 internal fun authorName(source: PostSource): String =
@@ -49,11 +71,13 @@ internal class PostLayouts(
             (brief.points - setOfNotNull(main)).sortedByDescending { contentWords(it.sentence).toSet().intersect(subject).size }
         }
 
+    private val titleAndSite = listOf(if (title.isEmpty()) "" else "“${nested(title)}”", site).filter { it.isNotEmpty() }.joinToString(", ")
+
     /** "“Title” by Author, Site", as much of it as is known. */
     private val fullCredit =
         when {
             title.isEmpty() -> authorAndSite
-            author.isEmpty() -> listOf("“${nested(title)}”", site).filter { it.isNotEmpty() }.joinToString(", ")
+            author.isEmpty() -> titleAndSite
             else -> "“${nested(title)}” by $authorAndSite"
         }
 
@@ -152,6 +176,11 @@ internal class PostLayouts(
 
     private fun longQuote(quote: PostQuote): Sequence<String> =
         sequence {
+            if (quote.speaker.isEmpty()) {
+                // With the author's name below it, the quotation would read as the author's.
+                yield(parts(quoted(quote.text), "Quoted in " + titleAndSite.ifEmpty { author }, link))
+                return@sequence
+            }
             val context = main?.takeIf { fitsBeside(quote, it) }
             val writer = author.ifEmpty { site }
             // The credit below already names the author.
@@ -206,13 +235,16 @@ internal fun quoted(text: String): String {
 }
 
 private fun nested(text: String): String {
-    val curly = text.replace('“', '‘').replace('”', '’')
-    if ('"' !in curly) return curly
+    // German closes „ with “, and some languages open with » what others close with it.
+    val german = GermanQuotation.replace(text) { "‘${it.groupValues[1]}’" }
+    val curly = german.replace('“', '‘').replace('”', '’')
     var isOpen = false
     return curly
         .map { char ->
-            if (char != '"') return@map char
+            if (char != '"' && char != '«' && char != '»') return@map char
             isOpen = !isOpen
             if (isOpen) '‘' else '’'
         }.joinToString("")
 }
+
+private val GermanQuotation = Regex("„([^„“”]*)[“”]")

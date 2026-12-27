@@ -10,6 +10,8 @@ internal data class PostRequest(
     val source: PostSource,
     /** The story's address as its feed gave it, so the Digest can learn that it was used. Null for the rest. */
     val feedLink: String? = null,
+    /** Only its first lines were kept, so the whole text is looked for before the post is made. */
+    val isTeaser: Boolean = false,
 ) {
     /** The same source has the same key, so a double tap opens one sheet and not two. */
     val key: String get() = Integer.toHexString(listOf(source.url, source.title, source.text).hashCode())
@@ -19,22 +21,33 @@ internal data class PostRequest(
  * Keeps the text of an article while its post sheet is open. A route is saved as part of the screen's
  * state, which has little room, so the route carries only the key.
  *
- * It lives as long as the app does. When Android ends the app the text is gone, and the sheet says so.
+ * It lives as long as the app does, and so do the open screens. What somebody changed in a post outlives
+ * both, in [PostDraftStore].
  */
 internal object PostRequests {
     /** The open sheet and a few before it; a whole article each is too much to keep them all. */
     private const val KEPT = 3
 
-    private var requests: List<PostRequest> = emptyList()
+    private var requests: List<Pair<String, PostRequest>> = emptyList()
 
     @Synchronized
     fun put(request: PostRequest): String {
-        requests = (requests.filter { it.key != request.key } + request).takeLast(KEPT)
-        return request.key
+        val key = request.key
+        requests = (requests.filter { it.first != key } + (key to request)).takeLast(KEPT)
+        return key
+    }
+
+    /** The same request with more text, so that coming back to its sheet does not look for it again. */
+    @Synchronized
+    fun replace(
+        key: String,
+        request: PostRequest,
+    ) {
+        requests = requests.map { if (it.first == key) key to request else it }
     }
 
     @Synchronized
-    fun get(key: String): PostRequest? = requests.firstOrNull { it.key == key }
+    fun get(key: String): PostRequest? = requests.firstOrNull { it.first == key }?.second
 }
 
 /** Opens the post sheet for [request]. */

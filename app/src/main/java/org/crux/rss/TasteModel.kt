@@ -44,7 +44,7 @@ private const val L2_LAMBDA = 0.01
 private const val MIN_LABEL = 0.05
 private const val EXTRA_SIGNAL_SHARE = 0.15
 private const val TASTE_HALF_LIFE_DAYS = 90.0
-private const val LATELY_DAYS = 30.0
+internal const val LATELY_DAYS = 30.0
 private const val MIN_ARTICLES_PER_INTEREST = 2
 
 /** A word in more than this share of all other stories is an everyday word, not an interest. */

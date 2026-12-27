@@ -157,22 +157,16 @@ internal fun NativeRssFeedList(
     val effectiveFeedId = if (singleFeedMode) resolvedFeed?.id ?: feedId else chosenFeedId
     // A search looks through every story, also while the digest is chosen.
     val showDigest = view == RssFeedView.Digest && !isSearching && digestStories.isNotEmpty()
-    LaunchedEffect(digest, digest.day, showDigest, isCurrentlyVisible) {
-        if (showDigest && isCurrentlyVisible) digest.markShown()
-    }
-    val baseArticles =
-        remember(allArticles, effectiveFeedId, singleFeedMode) {
-            when {
-                effectiveFeedId != null -> allArticles.filter { it.feedId == effectiveFeedId }
-                singleFeedMode -> emptyList()
-                else -> allArticles
-            }
-        }
+    CountAsShown(digest, isOnScreen = showDigest && isCurrentlyVisible, isSyncing = syncStatus.syncing)
+    val revision by repo.revision.collectAsState()
+    val feedRows = rememberFeedRows(repo, allArticles, effectiveFeedId, revision)
+    // The page of one feed never shows those of others, also while that feed is not known yet.
+    val isFeedUnknown = singleFeedMode && effectiveFeedId == null
+    val baseArticles = if (isFeedUnknown) emptyList() else feedRows
+    val found = rememberFoundRows(repo, baseArticles, if (isFeedUnknown) "" else searchQuery, effectiveFeedId, revision)
     val unreadCount = remember(baseArticles) { baseArticles.count { !it.isRead } }
     val listedArticles =
-        remember(baseArticles, view, searchQuery) {
-            baseArticles.filter { (view != RssFeedView.Unread || !it.isRead) && it.matches(searchQuery) }
-        }
+        remember(found.articles, view) { found.articles.filter { view != RssFeedView.Unread || !it.isRead } }
     val shownArticles =
         remember(showDigest, digestStories, listedArticles) {
             articlesShownInView(showDigest, digestStories.map { it.article }, listedArticles)
@@ -184,7 +178,7 @@ internal fun NativeRssFeedList(
     val viewUnreadIds = remember(shownArticles) { unreadIdsForMarkRead(shownArticles) }
     // The unscoped action marks every unread row in the database (or feed), not just the 500 loaded,
     // so its count comes from the database to keep the confirm dialog honest.
-    val dbUnreadCount by produceState(initialValue = unreadCount.toLong(), allArticles, effectiveFeedId) {
+    val dbUnreadCount by produceState(initialValue = unreadCount.toLong(), revision, effectiveFeedId) {
         value = runCatching { repo.countUnread(effectiveFeedId) }.getOrDefault(unreadCount.toLong())
     }
     val markReadCount = if (markScopedToView) viewUnreadIds.size else dbUnreadCount.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
@@ -230,6 +224,8 @@ internal fun NativeRssFeedList(
     }
 
     val openStory: (RssArticle) -> Unit = { article ->
+        // Choosing one means the list was looked at.
+        if (showDigest) digest.markShown()
         scope.launch {
             repo.markRead(article.id, true)
             repo.recordSignal(article.id, RssSignalType.OPENED)
@@ -304,8 +300,8 @@ internal fun NativeRssFeedList(
                 item(key = "rss_sync_progress", contentType = "progress") { SyncProgress(syncStatus) }
             }
             if (shownArticles.isEmpty()) {
-                // Nothing at all is said until the feeds have been read from storage.
-                if (isLoaded) {
+                // Nothing at all is said until the feeds have been read from storage and a search is through.
+                if (isLoaded && !found.isSearching) {
                     item(key = "rss_empty", contentType = "empty") {
                         EmptyFeedNote(
                             why =

@@ -1,15 +1,21 @@
 package org.crux.rss
 
 /**
- * What kind of piece a title announces. It only lowers a story's place in the Digest: the list of all
+ * What kind of piece a title announces, and how much of its score that leaves in the Digest. The list of all
  * stories shows everything, because a rule about words will sometimes be wrong.
+ *
+ * @param fillsShortDays the piece may still come when a day has hardly any articles and its whole text is there
+ *   to read. For someone who follows only round-ups, those are the reading.
  */
 internal enum class ArticleType(
     val factor: Double,
+    val fillsShortDays: Boolean = false,
 ) {
     ARTICLE(1.0),
-    LIST_OR_REVIEW(0.6),
-    ROUND_UP_OR_AUDIO(0.4),
+    LIST_OR_REVIEW(0.6, fillsShortDays = true),
+    ROUND_UP_OR_AUDIO(0.4, fillsShortDays = true),
+
+    /** Too little is left for a place in the Digest, on any day. */
     SHOPPING(0.15),
 
     /** Open threads, job posts, lists of security updates: nothing to read, so never in the Digest. */
@@ -72,8 +78,8 @@ private val ROUND_UP =
         Regex("\\bepisode #?\\d+|\\bep\\.? ?#?\\d+\\b|\\bsession #?\\d+\\b"),
         Regex("^transcript\\b|\\btranscript(:|\$)|\\(transcript\\)|\\bfull transcript\\b"),
         Regex("\\b(daily|weekly|monthly) (round-?up|links|digest|recap|newsletter|update|review)\\b|\\b(news|link) round-?up\\b|\\bround-?up:"),
-        Regex("^\\W?(ainews|links for|links from|this week in|the week in|last week in)\\b|\\b(week|month|year) in review\\b"),
-        Regex("\\b(newsletter|issue) #?\\d+\\b|^(monday|tuesday|wednesday|thursday|friday|saturday|sunday|weekend) (links|reads|reading)\\b"),
+        Regex("^\\W?(ainews|links for|links from|this week in|the week in|last week in)\\b|\\b(week|month) in review\\b|\\byear in review\$"),
+        Regex("\\b(newsletter|issue) #?\\d+\$|^(monday|tuesday|wednesday|thursday|friday|saturday|sunday|weekend) (links|reads|reading)\\b"),
     )
 
 private val AUDIO_PATH = Regex("/([a-z0-9-]*podcasts?|episodes?|webinars?)/")
@@ -91,6 +97,6 @@ private val LISTS =
 
 /** "Acme X200 review" and "Acme X200 review: loud". A review of a book, a film or an idea is an article. */
 private val REVIEW = Regex("^.+\\breview(:|\$)")
-private val REVIEW_OF_IDEAS = Regex("\\b(books?|films?|movie|peer|literature|exhibition|album|theatre|theater|under|judicial|law|code|your) review\\b")
+private val REVIEW_OF_IDEAS = Regex("\\b(year in|books?|films?|movie|peer|literature|exhibition|album|theatre|theater|under|judicial|law|code|your) review\\b")
 
 private fun isProductReview(title: String): Boolean = REVIEW.containsMatchIn(title) && !REVIEW_OF_IDEAS.containsMatchIn(title)

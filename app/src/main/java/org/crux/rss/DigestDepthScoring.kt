@@ -94,9 +94,10 @@ internal object DigestDepthScoring {
         depth: Double,
         rhythm: FeedRhythm,
         ageDays: Double,
+        freshness: Double = rhythm.freshness(ageDays),
     ): Double =
         type.factor *
-            (START_SHARE + DEPTH_SHARE * depth + RARE_FEED_SHARE * rhythm.rareness + FRESHNESS_SHARE * rhythm.freshness(ageDays))
+            (START_SHARE + DEPTH_SHARE * depth + RARE_FEED_SHARE * rhythm.rareness + FRESHNESS_SHARE * freshness)
 
     private val SCHEME_REGEX = Regex("^[a-z][a-z0-9+.-]*://", RegexOption.IGNORE_CASE)
     private val DROPPED_PARAMS = setOf("ref", "source")
@@ -177,6 +178,7 @@ internal object DigestDepthScoring {
     /**
      * Feeds that carry a line or two of each article. Counts of pages read in full are left out: they say
      * nothing about the feed. A blog of short notes has a longer post now and then, so nearly all have to be short.
+     * With one or two short texts nothing shows yet that the feed carries whole articles, so it counts too.
      */
     fun teaserFeeds(articles: List<RssArticle>): Set<Long> =
         articles
@@ -185,8 +187,11 @@ internal object DigestDepthScoring {
             .keys
 
     fun isTeaserFeed(wordCounts: List<Int>): Boolean =
-        wordCounts.size >= INFERRED_LONG_FORM_MIN_SAMPLES &&
-            wordCounts.count { it < TEASER_WORDS } >= wordCounts.size * TEASER_SHARE
+        wordCounts.isNotEmpty() && wordCounts.count { it < TEASER_WORDS } >= wordCounts.size * TEASER_SHARE
+
+    /** Feeds that have carried at least one whole article, so that a short text in them is a short piece and no extract. */
+    fun feedsWithWholeTexts(articles: List<RssArticle>): Set<Long> =
+        articles.filter { it.cachedFullHtml == null && (it.wordCount ?: 0) >= FULL_BODY_MIN_WORDS }.mapTo(HashSet()) { it.feedId }
 
     /** Words of the whole article, or null when only its teaser was counted. */
     fun wordsOfWholePiece(

@@ -31,7 +31,8 @@ Important: the tweaks on logged-in sites change only what you see on the page: t
 * Share a feed link or OPML file from another app into Crux.
 
 <b>Writing help &amp; Summaries</b>
-* Smart replies, drafts, and article summaries run entirely on your device. No AI API keys or accounts required.
+* Make a post and slides from an article's own sentences, with source and link. You post them yourself.
+* Optional AI for smart replies, summaries and shorter posts runs on your device. No AI account or API key.
 * The AI model is downloaded from Hugging Face only when you choose to; Hugging Face sees that download. Your text never leaves the phone.
 
 <b>Network</b>

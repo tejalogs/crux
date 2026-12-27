@@ -37,6 +37,10 @@ Pull request 43 (the 16 fixes from the UX audit) and pull request 44 (everything
 ## What Crux is now
 Android only. **Five sites in live web tabs**, each with its own browser profile: **X, Reddit, Instagram, LinkedIn, Mastodon**. There is also a built-in **RSS/Atom/JSON Feed reader** (OPML, offline articles, paged reader, Digest and Best reads), a Reading List with bookmark folders, and optional on-device writing help (LiteRT-LM, Smart Reply).
 
+**Not released yet** (on `feat/better-reads-and-posts`, 27 Dec; not seen on a phone):
+- **Digest:** up to seven stories, one per feed first, chosen by depth, by how often a feed posts and by what the reader really reads. The same event in several feeds is one story. Suggested feeds: 70 in 15 topics; setup ticks 11 of them.
+- **Posts and slides from an article** replace Omni-Scribe. They use the article's own sentences, name the source and link to it, and need no model. The on-device model only shortens lines, on a tap. Nothing is posted by itself.
+
 ### How each site is protected
 - **Counting:** each page counts the ads, suggestions and prompts it hid and the requests it stopped. The numbers show in the dock and the site's sheet. Per day, only numbers are kept: openings, seconds, posts and hidden things for each site, for 35 days, on the phone.
 - **Hide rules:** built-in CSS and label rules per site and tweak, such as promoted posts, Who to follow, Reels and app nags. A hide rule that starts matching the whole feed switches itself off (since 2.1.0).

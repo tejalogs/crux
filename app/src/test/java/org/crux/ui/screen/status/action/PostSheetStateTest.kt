@@ -21,17 +21,19 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.GraphicsMode
+import java.io.File
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class PostSheetStateTest {
     private val preferences get() = PostPreferences(RuntimeEnvironment.getApplication() as Context)
+    private val drafts get() = PostDraftStore(RuntimeEnvironment.getApplication() as Context)
     private var recorded = emptyList<String>()
 
     private fun state(
         request: PostRequest = PostRequest(PostTestArticles.river, feedLink = "https://feed.example/1"),
         record: suspend (String) -> Unit = { recorded = recorded + it },
-    ) = PostSheetState(request, mutableStateOf(PostDraft()), mutableStateOf(""), preferences, record, Dispatchers.Unconfined)
+    ) = PostSheetState(request, mutableStateOf(PostDraft()), mutableStateOf(""), preferences, drafts, record, worker = Dispatchers.Unconfined)
 
     private suspend fun ready(state: PostSheetState = state()) =
         state.apply {
@@ -50,6 +52,44 @@ class PostSheetStateTest {
             assertTrue(state.deck!!.saysSomething(isArticle = true))
             assertEquals(SlideLayout.Source, state.deck!!.slides.last().layout)
             assertTrue(state.overfull.isEmpty())
+        }
+
+    @Test
+    fun theirWorkIsThereAgainAfterAndroidClosedCrux() =
+        runTest {
+            val before = ready()
+            before.change(before.post!!.withOwnView("I grew up there."))
+            assertTrue(!before.showsEarlierWork)
+            before.keepWork()
+            drafts.keep(PostTestArticles.river, before.draft).join()
+            val other = ready(state(PostRequest(PostTestArticles.socialPost)))
+            assertFalse("only with the article it belongs to", other.draft.hasOwnWork)
+            other.close()
+            val after = ready()
+            assertEquals(before.draft, after.draft)
+            assertTrue(after.showsEarlierWork)
+            after.change(after.draft.copy(ownView = "Mine"))
+            assertFalse(after.showsEarlierWork)
+        }
+
+    @Test
+    fun closingOnPurposeKeepsNothing() =
+        runTest {
+            val state = ready()
+            state.change(state.post!!.withOwnView("I grew up there."))
+            state.keepWork()
+            state.close()
+            state.keepWork()
+            drafts.forget(PostTestArticles.socialPost).join()
+            assertFalse(ready().draft.hasOwnWork)
+        }
+
+    @Test
+    fun aKeptDraftThatCannotBeReadStartsAfresh() =
+        runTest {
+            val file = File(RuntimeEnvironment.getApplication().noBackupFilesDir, "post_draft.json")
+            file.writeText("{ half of")
+            assertFalse(ready().draft.hasOwnWork)
         }
 
     @Test
@@ -178,8 +218,8 @@ class PostSheetStateTest {
             repeat(3) { tasks.start(PostTask.Share) { runs++; error("disk") } }
             testScheduler.advanceUntilIdle()
             assertEquals(1 to 1, runs to failures)
-            tasks.start(PostTask.OpenComposer) { true }
+            tasks.start(PostTask.OpenSites) { true }
             testScheduler.advanceUntilIdle()
-            assertEquals("a closing sheet takes no more taps", PostTask.OpenComposer, tasks.running)
+            assertEquals("nothing runs twice while a site opens", PostTask.OpenSites, tasks.running)
         }
 }

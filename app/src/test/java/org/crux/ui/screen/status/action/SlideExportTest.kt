@@ -2,6 +2,7 @@ package org.crux.ui.screen.status.action
 
 import android.content.Context
 import android.graphics.BitmapFactory
+import android.os.Environment
 import kotlinx.coroutines.runBlocking
 import org.crux.data.ai.scribe.Slide
 import org.crux.data.ai.scribe.SlideDeck
@@ -15,6 +16,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
+import java.io.IOException
 import java.util.concurrent.TimeUnit
 
 @RunWith(RobolectricTestRunner::class)
@@ -61,6 +63,16 @@ class SlideExportTest {
     ) = File(folder, name).apply {
         writeText("x")
         setLastModified(time)
+    }
+
+    @Test
+    fun onOlderPhonesTheSlidesAreInTheirOwnFolderInOrder() {
+        val pictures = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES)
+        val names = (0..1).map { SlideExport.pictureName(5L, it) }
+        names.forEach { name -> assertTrue(SlideExport.saveToPublicFolder(context, name) { it.write(1) }) }
+        assertEquals(names, File(pictures, "Crux Carousels").list()!!.sorted())
+        assertFalse(SlideExport.saveToPublicFolder(context, "full.png") { throw IOException("full") })
+        assertFalse("half a picture does not stay", File(pictures, "Crux Carousels/full.png").exists())
     }
 
     @Test

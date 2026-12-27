@@ -22,6 +22,8 @@ internal data class ArticleSentence(
     val block: Int,
     val placeInBlock: Int,
     val kind: BlockKind,
+    /** Where it begins in its block's text. */
+    val start: Int,
 )
 
 /** A source taken apart: what is left after menus, credits and sign-up lines are gone. */
@@ -33,7 +35,7 @@ internal data class Article(
     val isEnglish: Boolean,
 ) {
     /** A post from a social site has no title of its own, only somebody who wrote it. */
-    val isSocialPost: Boolean get() = source.title.isBlank() && source.author.isNotBlank()
+    val isSocialPost: Boolean get() = isSocialPost(source)
 
     /** The people (and other full names) in the text, by surname. */
     val fullNames: Map<String, Set<String>> by lazy {
@@ -44,18 +46,43 @@ internal data class Article(
             .mapValues { (_, names) -> names.toSet() }
     }
 
+    /** For each sentence that a later one answers ("But…", "That is wrong"), the place of its answer. */
+    val answers: Map<Int, Int> by lazy { SentenceContext.answers(this) }
+
+    /** The places of the sentences that would say something else on their own than they do in the text. */
+    val disowned: Set<Int> by lazy { SentenceContext.disowned(this) }
+
     val copiedWordLimit: Int
         get() = if (isSocialPost) PostLimits.copiedWordsOfSocialPost(words) else PostLimits.copiedWords(words)
 
     companion object {
+        private val TagsAtTheEnd = Regex("(?:\\s+(?:#[\\p{L}\\p{N}_]{1,80}|https?://\\S{1,500}))+$|^(?:#[\\p{L}\\p{N}_]{1,80}|" +
+            "https?://\\S{1,500})$")
+
+        private fun isSocialPost(source: PostSource): Boolean = source.title.isBlank() && source.author.isNotBlank()
+
+        /** Hashtags and links after the last sentence are for finding the post, not part of what it says. */
+        private fun withoutTags(blocks: List<ArticleBlock>): List<ArticleBlock> =
+            blocks.map { it.copy(text = TagsAtTheEnd.replace(it.text, "")) }.filter { it.text.isNotEmpty() }
+
+        private fun sentencesOf(
+            block: ArticleBlock,
+            index: Int,
+            isEnglish: Boolean,
+        ): List<ArticleSentence> =
+            splitSentences(block.text, isEnglish)
+                .runningFold(null as ArticleSentence?) { last, text ->
+                    val start = block.text.indexOf(text, last?.let { it.start + it.text.length } ?: 0)
+                    ArticleSentence(text, index, last?.let { it.placeInBlock + 1 } ?: 0, block.kind, start)
+                }.filterNotNull()
+
         fun of(source: PostSource): Article {
-            val blocks = ArticleBlocks.of(source)
+            val blocks = ArticleBlocks.of(source).let { if (isSocialPost(source)) withoutTags(it) else it }
             val english = isEnglish(source.title + " " + blocks.joinToString(" ") { it.text })
             val sentences =
                 blocks.flatMapIndexed { index, block ->
                     if (block.kind == BlockKind.Heading) return@flatMapIndexed emptyList()
-                    splitSentences(block.text, english)
-                        .mapIndexed { place, text -> ArticleSentence(text, index, place, block.kind) }
+                    sentencesOf(block, index, english)
                 }
             return Article(source, blocks, sentences, blocks.sumOf { wordCount(it.text) }, english)
         }
@@ -74,6 +101,8 @@ internal object ArticleBlocks {
         setOf(
             "script", "style", "head", "title", "figure", "figcaption", "table", "pre", "aside", "form", "nav",
             "footer", "iframe", "svg", "noscript", "template", "button", "select", "video", "audio", "object",
+            // Struck out: the writer took it back.
+            "del", "s", "strike",
         )
     private val BlockTags =
         setOf(
@@ -90,7 +119,7 @@ internal object ArticleBlocks {
         val marked = source.html?.takeIf { it.isNotBlank() }?.let(::fromHtml).orEmpty()
         // A feed's HTML can be a teaser while the reader found the whole text.
         val blocks = if (words(marked) * 2 >= words(plain)) marked else plain
-        return Transcript.marked(Boilerplate.remove(blocks))
+        return Transcript.marked(Boilerplate.remove(blocks), source)
     }
 
     private fun words(blocks: List<ArticleBlock>): Int = blocks.sumOf { wordCount(it.text) }
@@ -132,6 +161,7 @@ internal object ArticleBlocks {
                 name == "br" -> addBreak(kind)
                 name == "math" -> line.append(UNREADABLE)
                 name == "sup" -> addRaised(node)
+                name == "q" -> addQuoted(node, kind, depth)
                 depth >= MAX_DEPTH -> addText(node.text())
                 name in BlockTags -> {
                     endBlock(kind)
@@ -141,6 +171,17 @@ internal object ArticleBlocks {
                 }
                 else -> node.childNodes().forEach { walk(it, kind, depth + 1) }
             }
+        }
+
+        /** A browser shows quotation marks around these words, though the page has none in its text. */
+        private fun addQuoted(
+            element: Element,
+            kind: BlockKind,
+            depth: Int,
+        ) {
+            addText("“")
+            element.childNodes().forEach { walk(it, kind, depth + 1) }
+            addText("”")
         }
 
         private fun addText(text: String) {

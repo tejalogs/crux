@@ -33,7 +33,7 @@ Crux is one Gradle module, `app`, plus convention plugins in `build-logic`. Insi
 - `update`: the GitHub release update check.
 - `common`: shared helpers.
 
-The optional writing help and summaries run only on the device (LiteRT-LM). Crux has no cloud AI.
+Posts and slides made from an article come from plain rules in `data/ai/scribe`, without a model. The optional smart replies, summaries and shortening run only on the device (LiteRT-LM). Crux has no cloud AI.
 
 ## Free-software rules
 

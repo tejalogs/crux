@@ -245,13 +245,14 @@ class RssDatabaseTest {
         db.upsertArticles(feedId, posts, fetchedAt = 2_000L)
         db.markAllRead()
         RssSignalType.entries.forEach { db.recordSignal(it.name, it) }
-        assertEquals(2, db.pruneArticlesOlderThan(3_000L))
-        val kept = db.getRecentArticles().map { it.id }.toSet()
+        assertEquals(posts.size, db.pruneArticlesOlderThan(3_000L))
+        assertTrue("no list shows what is only kept for taste", db.getRecentArticles().isEmpty())
+        val kept = db.rowsWithTaste().map { it.id }.toSet()
         assertEquals(RssSignalType.entries.map { it.name }.toSet() - RssSignalType.OPENED.name, kept)
 
         // Nor does a busy feed push them out.
         db.upsertArticles(feedId, (1..160).map { post("busy$it", 10_000L + it) }, fetchedAt = 20_000L)
-        assertEquals(kept, db.getRecentArticles(limit = 500).map { it.id }.filterNot { it.startsWith("busy") }.toSet())
+        assertEquals(kept, db.rowsWithTaste().map { it.id }.toSet())
     }
 
     @Test
@@ -274,6 +275,33 @@ class RssDatabaseTest {
         val rows = db.newestRowsPerFeed(busy + magazine, hideSponsored = false)
         assertTrue(rows.any { it.id == "essay" })
         assertEquals(4 * 30 + 1, rows.size)
+    }
+
+    @Test
+    fun aSearchFindsStoriesTheListOfTheNewestLacks() {
+        val busy = (1..4).map { f -> db.upsertFeed(url = "https://busy$f.example/feed", title = "Busy $f").also { id -> db.upsertArticles(id, (1..150).map { post("b$f-$it", 1_000_000L + it) }, fetchedAt = 2L) } }
+        val slow = db.upsertFeed(url = "https://slow.example/feed", title = "\u00c9tudes")
+        db.upsertArticles(slow, listOf(post("essay", 1_000L)), fetchedAt = 2L)
+        assertEquals(listOf("essay"), db.searchArticles(" POST ESSAY ", feedId = null, hideSponsored = true).map { it.id })
+        assertEquals("the feed's name counts, whatever its capitals", listOf("essay"), db.searchArticles("\u00e9tudes", null, true).map { it.id })
+        assertTrue(db.searchArticles("essay", feedId = busy.first(), hideSponsored = true).isEmpty())
+        assertEquals("<p>Long text of essay</p>", db.searchArticles("essay", slow, true).single().summaryHtml)
+        assertEquals("the newest of very many", 200, db.searchArticles("post", null, true).size)
+        assertEquals(listOf("essay"), db.getRecentArticles(feedId = slow, limit = 500).map { it.id })
+    }
+
+    @Test
+    fun aFeedOpenedLatelyIsKnownAlsoWhenItPostsAllDay() {
+        val busy = db.upsertFeed(url = "https://busy.example/feed", title = "Busy")
+        val other = db.upsertFeed(url = "https://other.example/feed", title = "Other")
+        val now = 1_800_000_000_000L
+        db.upsertArticles(busy, listOf(post("opened", now - 1_000)), fetchedAt = now)
+        db.upsertArticles(other, listOf(post("long ago", now - 1_000)), fetchedAt = now)
+        db.recordSignal("opened", RssSignalType.OPENED, createdAt = now)
+        db.recordSignal("long ago", RssSignalType.OPENED, createdAt = now - 40 * 86_400_000L)
+        val later = now + 5 * 86_400_000L
+        db.upsertArticles(busy, (1..160).map { post("busy$it", now + it) }, fetchedAt = later)
+        assertEquals(setOf(busy), db.feedsWithSignalSince(later - 30 * 86_400_000L))
     }
 
     @Test

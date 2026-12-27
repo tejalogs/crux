@@ -13,6 +13,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
@@ -63,6 +64,11 @@ internal class RssRepository internal constructor(
 
     /** The Digest's stories, today's earlier ones too. [articles] holds only the newest and may lack some. */
     val digestArticles: StateFlow<List<RssArticle>> = _digestArticles.asStateFlow()
+
+    private val _revision = MutableStateFlow(0L)
+
+    /** Goes up whenever anything stored changed, also a story that none of the lists here holds. */
+    val revision: StateFlow<Long> = _revision.asStateFlow()
 
     private val _syncStatus = MutableStateFlow(RssSyncStatus())
     val syncStatus: StateFlow<RssSyncStatus> = _syncStatus.asStateFlow()
@@ -126,12 +132,14 @@ internal class RssRepository internal constructor(
     @Synchronized
     private fun reloadStateFromDb() {
         val hide = hideSponsored.value
-        val loadedArticles = db.getRecentArticles(limit = 500, hideSponsored = hide)
+        val loadedArticles = db.getRecentArticles(limit = MAX_LISTED, hideSponsored = hide)
         _feeds.value = db.getAllFeeds(hideSponsored = hide)
         val loadedSignals = db.getAllSignals()
+        // Before the stories: whoever sees them has to know already which ones the person dealt with.
+        _signals.value = loadedSignals
         _digestArticles.value = digestDesk.rowsFor(_dailyDigest.value)
         _articles.value = loadedArticles
-        _signals.value = loadedSignals
+        _revision.update { it + 1 }
         val picks = digestDesk.pick(_feeds.value, loadedSignals, hideSponsored = hide)
         _digestArticles.value = digestDesk.rowsFor(picks)
         _dailyDigest.value = picks
@@ -267,6 +275,7 @@ internal class RssRepository internal constructor(
             when (result) {
                 FeedFetchResult.NotModified -> {
                     db.updateFeedSyncMeta(id = feed.id, syncedAt = now, error = null)
+                    db.renewLastAnswer(feed.id, fetchedAt = now)
                 }
 
                 is FeedFetchResult.Updated -> {
@@ -441,11 +450,30 @@ internal class RssRepository internal constructor(
     /** Stories in place of [onScreen] and of everything else shown today; empty when there are no others. */
     suspend fun pickOtherStories(onScreen: Set<String>): List<RssDigestEntry> {
         ensureLoaded()
-        return withContext(Dispatchers.IO) {
-            val picks = digestDesk.pickOthers(_feeds.value, _signals.value, hideSponsored.value, onScreen)
-            _digestArticles.value = (_digestArticles.value + digestDesk.rowsFor(picks)).distinctBy { it.id }
-            picks
-        }
+        return withContext(Dispatchers.IO) { pickOthersFromDb(onScreen) }
+    }
+
+    /** Never beside [reloadStateFromDb], which would take the rows of the new picks out again. */
+    @Synchronized
+    private fun pickOthersFromDb(onScreen: Set<String>): List<RssDigestEntry> {
+        val picks = digestDesk.pickOthers(_feeds.value, _signals.value, hideSponsored.value, onScreen)
+        _digestArticles.value = (_digestArticles.value + digestDesk.rowsFor(picks)).distinctBy { it.id }
+        return picks
+    }
+
+    /** The stories of one feed. [articles] holds the newest of all feeds, which may be none of a rare one. */
+    suspend fun articlesOf(feedId: Long): List<RssArticle> {
+        ensureLoaded()
+        return withContext(Dispatchers.IO) { db.getRecentArticles(feedId, limit = MAX_LISTED, hideSponsored = hideSponsored.value) }
+    }
+
+    /** Looks through every stored story, of [feedId] or of all feeds, and not only through [articles]. */
+    suspend fun search(
+        query: String,
+        feedId: Long?,
+    ): List<RssArticle> {
+        ensureLoaded()
+        return withContext(Dispatchers.IO) { db.searchArticles(query, feedId, hideSponsored.value) }
     }
 
     suspend fun importOpml(
@@ -597,6 +625,7 @@ internal class RssRepository internal constructor(
     private fun updateShownArticles(change: (RssArticle) -> RssArticle) {
         _articles.value = _articles.value.map(change)
         _digestArticles.value = _digestArticles.value.map(change)
+        _revision.update { it + 1 }
     }
 
     private fun discussionLabels(): DiscussionLabels {
@@ -640,6 +669,7 @@ internal class RssRepository internal constructor(
 
     companion object {
         private const val MAX_CONCURRENT_SYNCS = 6
+        private const val MAX_LISTED = 500
         private const val STALE_SYNC_MS = 15 * 60 * 1000L
         private const val MIN_AUTO_SYNC_GAP_MS = 5 * 60 * 1000L
 

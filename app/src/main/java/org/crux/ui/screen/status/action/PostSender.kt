@@ -38,7 +38,7 @@ internal class PostTasks(
     var running by mutableStateOf<PostTask?>(null)
         private set
 
-    /** [task] ends with true when the sheet is closing: then no button may work again. */
+    /** [task] ends with true when a site opens over the sheet: a second tap on the way would do it all twice. */
     fun start(
         name: PostTask,
         task: suspend () -> Boolean,
@@ -46,16 +46,16 @@ internal class PostTasks(
         if (running != null) return
         running = name
         scope.launch {
-            var isLeaving = false
+            var isOpening = false
             try {
-                isLeaving = task()
+                isOpening = task()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 DebugRepository.error(e)
                 onFailure()
             } finally {
-                if (!isLeaving) running = null
+                if (!isOpening) running = null
             }
         }
     }
@@ -85,21 +85,28 @@ internal class PostSender(
         return isOpen
     }
 
-    /** @return true when every slide is in the gallery. */
-    suspend fun savePictures(deck: SlideDeck): Boolean {
+    /**
+     * @param saysSuccess false when the next screen says it anyway. A failure is always said here.
+     * @return true when every slide is in the gallery.
+     */
+    suspend fun savePictures(
+        deck: SlideDeck,
+        saysSuccess: Boolean = true,
+    ): Boolean {
         if (!mayUseGallery()) {
             say(R.string.post_pictures_not_allowed)
             return false
         }
         val total = deck.slides.size
         val saved = SlideExport.saveToGallery(context, deck)
-        say(savedMessage(saved, total))
+        if (saved < total || saysSuccess) say(savedMessage(saved, total))
         return saved == total
     }
 
+    /** @param confirmation null when the next screen speaks for itself. */
     fun copy(
         text: String,
-        @StringRes confirmation: Int,
+        @StringRes confirmation: Int?,
     ): Boolean {
         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
         if (clipboard == null) {
@@ -108,7 +115,7 @@ internal class PostSender(
         }
         clipboard.setPrimaryClip(ClipData.newPlainText(context.getString(R.string.post_text_label), text))
         // Newer Android shows what was copied by itself; a second note on top would only be noise.
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) say(confirmation)
+        if (confirmation != null && Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) say(confirmation)
         return true
     }
 

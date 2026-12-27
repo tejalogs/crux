@@ -3,9 +3,12 @@ package org.crux.ui.screen.status.action
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -29,9 +32,12 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -58,6 +64,8 @@ import org.koin.compose.koinInject
  * A post and slides made from an article or a saved post, ready to share without any typing. Every
  * word can be changed. The person sends it themselves: Crux posts nothing.
  *
+ * What opens from here opens above this sheet, so going back finds everything as it was.
+ *
  * @param requestKey finds the text in [PostRequests]; [title] and [url] serve when it is gone from there.
  */
 @Composable
@@ -80,6 +88,9 @@ internal fun PostFromArticleSheet(
         request = request,
         shorten = shortener,
         recordPosted = { RssRepository.get(context).recordPosted(it) },
+        findFullText = { saved ->
+            saved.withFullText { link -> RssRepository.get(context).loadArticleDocument(link) }.also { PostRequests.replace(requestKey, it) }
+        },
         navigate = navigate,
         onBack = onBack,
         dismissGuard = dismissGuard,
@@ -104,6 +115,7 @@ private fun rememberShortener(): (suspend (PostBrief) -> PostBrief?)? {
     return remember(onDeviceAI, hasModel) { if (hasModel) PostShortener(onDeviceAI)::shorten else null }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun PostFromArticle(
     request: PostRequest,
@@ -112,72 +124,107 @@ internal fun PostFromArticle(
     navigate: (Route) -> Unit,
     onBack: () -> Unit,
     dismissGuard: SheetDismissGuard? = null,
+    findFullText: suspend (PostRequest) -> PostRequest = { it },
 ) {
-    val state = rememberPostSheetState(request, recordPosted)
-    val closing = rememberCarefulClose(hasOwnWork = state.draft.hasOwnWork, dismissGuard = dismissGuard, onBack = onBack)
-    Column(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = screenHorizontalPadding)
-                .navigationBarsPadding()
-                .imePadding()
-                .padding(bottom = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(20.dp),
-    ) {
-        PostSheetHeader(source = state.source, isArticle = state.isArticle, onClose = closing.ask)
-        val post = state.post
-        if (post == null) {
-            val working = stringResource(R.string.post_preparing)
-            LinearProgressIndicator(Modifier.fillMaxWidth().semantics { contentDescription = working })
-            return@Column
+    val state = rememberPostSheetState(request, recordPosted, findFullText)
+    val close = {
+        state.close()
+        onBack()
+    }
+    val doors = rememberSheetDoors(hasOwnWork = state.draft.hasOwnWork, dismissGuard = dismissGuard, onBack = close)
+    val post = state.post
+    val outlet = post?.let { rememberPostOutlet(state, it) }
+    Column(Modifier.fillMaxWidth().imePadding().navigationBarsPadding()) {
+        Column(
+            modifier =
+                Modifier
+                    .weight(1f, fill = false)
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = screenHorizontalPadding)
+                    .padding(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(20.dp),
+        ) {
+            PostSheetHeader(source = state.source, isArticle = state.isArticle, onClose = doors.askToClose)
+            if (post == null || outlet == null) {
+                val working = stringResource(R.string.post_preparing)
+                LinearProgressIndicator(Modifier.fillMaxWidth().semantics { contentDescription = working })
+            } else {
+                if (state.showsEarlierWork) EarlierWorkNote()
+                PostTextSection(state = state, post = post, shorten = shorten)
+                PostSlidesSection(state = state, post = post)
+                PostMoreWays(outlet, post) { route ->
+                    doors.openAbove()
+                    navigate(route)
+                }
+            }
         }
-        PostTextSection(state = state, post = post, shorten = shorten)
-        PostSlidesSection(state = state, post = post)
-        PostActionsSection(state = state, post = post, navigate = navigate, leave = closing.now)
+        // While somebody types, the room above the keyboard belongs to the words.
+        if (outlet != null && !WindowInsets.isImeVisible) PostShareBar(outlet)
     }
 }
+
+@Composable
+private fun EarlierWorkNote() =
+    Text(
+        text = stringResource(R.string.post_earlier_work),
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+    )
 
 @Composable
 private fun rememberPostSheetState(
     request: PostRequest,
     recordPosted: suspend (link: String) -> Unit,
+    findFullText: suspend (PostRequest) -> PostRequest,
 ): PostSheetState {
     val context = LocalContext.current
     val preferences = remember(context) { PostPreferences(context) }
     val draft = rememberSaveable(stateSaver = PostDraftSaver) { mutableStateOf(PostDraft(template = preferences.template)) }
     val byline = rememberSaveable { mutableStateOf(preferences.byline) }
     val record by rememberUpdatedState(recordPosted)
-    val state = remember(request) { PostSheetState(request, draft, byline, preferences, recordPosted = { record(it) }) }
+    val fullText by rememberUpdatedState(findFullText)
+    val state =
+        remember(request) {
+            val drafts = PostDraftStore(context)
+            PostSheetState(request, draft, byline, preferences, drafts, recordPosted = { record(it) }, findFullText = { fullText(it) })
+        }
     LaunchedEffect(state) { state.readSource() }
     val post = state.post
     LaunchedEffect(state, post?.kind, post?.brief, state.draft.template) { state.makeSlides() }
     LaunchedEffect(state, state.deck, state.freshDeck) { state.measureSlides() }
+    LaunchedEffect(state, state.draft) { state.keepWork() }
     return state
 }
 
-/** The two ways out: asking first when something of theirs would be lost, or at once. */
-private class SheetClose(
-    val ask: () -> Unit,
-    val now: () -> Unit,
+private class SheetDoors(
+    /** Asks first when something of theirs would be lost. */
+    val askToClose: () -> Unit,
+    /** Before another screen opens above. The sheet may be taken away for it, which loses nothing and needs no question. */
+    val openAbove: () -> Unit,
 )
 
 @Composable
-private fun rememberCarefulClose(
+private fun rememberSheetDoors(
     hasOwnWork: Boolean,
     dismissGuard: SheetDismissGuard?,
     onBack: () -> Unit,
-): SheetClose {
+): SheetDoors {
     var isAsking by rememberSaveable { mutableStateOf(false) }
+    var isCovered by remember { mutableStateOf(false) }
+    val isInFront = LocalWindowInfo.current.isWindowFocused
+    // Another sheet above takes the focus. When it comes back, that one has closed.
+    LaunchedEffect(isInFront) { if (isInFront) isCovered = false }
+    val isGuarded = hasOwnWork && !isCovered
     val leave = {
         // The sheet refuses to hide while the guard is up.
         dismissGuard?.needsConfirm = false
         onBack()
     }
-    BackHandler(enabled = hasOwnWork) { isAsking = true }
-    DisposableEffect(dismissGuard, hasOwnWork) {
-        dismissGuard?.needsConfirm = hasOwnWork
+    BackHandler(enabled = isGuarded) { isAsking = true }
+    DisposableEffect(dismissGuard, isGuarded) {
+        dismissGuard?.needsConfirm = isGuarded
         dismissGuard?.onDismissBlocked = { isAsking = true }
         onDispose {
             dismissGuard?.needsConfirm = false
@@ -200,7 +247,13 @@ private fun rememberCarefulClose(
             dismissButton = { TextButton(onClick = { isAsking = false }) { Text(stringResource(R.string.crux_compose_discard_keep)) } },
         )
     }
-    return SheetClose(ask = { if (hasOwnWork) isAsking = true else leave() }, now = leave)
+    return SheetDoors(
+        askToClose = { if (hasOwnWork) isAsking = true else leave() },
+        openAbove = {
+            isCovered = true
+            dismissGuard?.needsConfirm = false
+        },
+    )
 }
 
 @Composable

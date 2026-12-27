@@ -605,7 +605,6 @@
     <string name="reader_page_footer">%1$d%% · %2$d min left</string>
     <string name="live_web_smart_reply">Smart reply to this post</string>
     <string name="live_web_no_post">No post in view. Scroll to one or select its text.</string>
-    <string name="live_share_title">Post on the web</string>
     <string name="live_share_step">%1$s (%2$d of %3$d)</string>
     <string name="live_share_next">Next</string>
     <string name="live_share_done">Done</string>
@@ -659,8 +658,6 @@
     <!-- Crux: onboarding -->
     <string name="crux_onboarding_tagline">Every feed you follow. One calm place.</string>
     <string name="crux_replay_welcome">Replay welcome tour</string>
-    <string name="rss_curated_sources_title">Curated Feeds</string>
-    <string name="rss_curated_sources_subtitle">Tap any source to auto-fill its feed URL</string>
     <string name="rss_curated_category_all">All</string>
     <string name="rss_curated_add_action">Use Feed</string>
 
@@ -749,7 +746,7 @@
     <string name="storage_reading_list_cache">Reading list cache</string>
     <string name="storage_reading_list_caching">Caching media: %1$d/%2$d…</string>
     <string name="storage_reading_list_summary">%1$d items saved • Tap to prefetch all media</string>
-    <string name="storage_retention_summary">%1$d days, unless you bookmarked them</string>
+    <string name="storage_retention_summary">%1$d days, unless you bookmarked them. Titles and first lines of stories the Digest learns from stay longer.</string>
     <string name="storage_auto_prune">Remove old posts automatically</string>
     <string name="storage_auto_prune_desc">Once a day</string>
     <string name="storage_prune_now">Remove old posts now</string>
@@ -760,7 +757,7 @@
     <string name="storage_never">Never</string>
     <string name="rss_create_post_title">Create post from this article</string>
     <string name="rss_create_post_description">A short post and slides with its key lines, naming the source. You can change every word.</string>
-    <string name="omni_scribe_saved">Saved</string>
+    <string name="bookmark_state_saved">Saved</string>
     <string name="reading_list_clear_title">Clear all bookmarks?</string>
     <string name="reading_list_clear_message">This removes all %1$d saved items. Cached images can still be managed in Storage settings.</string>
     <string name="reading_list_clear_all">Clear all</string>

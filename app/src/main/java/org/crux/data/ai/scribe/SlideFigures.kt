@@ -99,7 +99,7 @@ public object SlideFigures {
     private val spoilersBefore =
         setOf(
             "top", "no", "no.", "number", "rank", "ranked", "version", "chapter", "page", "step", "level", "aged", "age",
-            "not", "never", "hardly", "without", "minus", "between", "from", "von", "nicht", "pas",
+            "not", "never", "hardly", "without", "minus", "between", "from", "von", "nicht", "pas", "cada",
         )
 
     /** "In 10 years" and "the last 5 days" are moments, not amounts. */
@@ -107,6 +107,29 @@ public object SlideFigures {
         setOf("in", "within", "after", "last", "past", "next", "every", "first", "final", "nach", "seit", "vor", "dans", "hace")
     private val momentsAfter =
         setOf("ago", "old", "later", "earlier", "before", "after", "since", "from", "alt", "später", "plus")
+
+    private const val NUMBER_WORD =
+        """(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|thirty|forty|fifty|sixty|seventy|""" +
+            """eighty|ninety|hundred|thousand)"""
+
+    /** "One in 10 people", "nine out of 10 people" and "five to 10 percent": the digits are only half of it. */
+    private val halfOfAPairBefore =
+        Regex(
+            """(?<![\p{L}\p{M}])$NUMBER_WORD(?: \p{L}+)?,? (?:in|out of|of|to|or|and)""" +
+                """(?: (?:every|each|the|its|their|those|these))? $""",
+            RegexOption.IGNORE_CASE,
+        )
+
+    /** "Half of the 2,000 people": the sentence is about a part, and the digits give the whole. */
+    private val shareBefore =
+        Regex(
+            """(?<![\p{L}\p{M}])(?:hal(?:f|ves)|thirds?|quarters?|fifths?|sixths?|sevenths?|eighths?|ninths?|tenths?|most|many|few|some|none|""" +
+                """dozens|hundreds|majority|minority|percent|per cent) (?:of|to|or|and)(?: (?:the|its|their|those|these|all))? $""",
+            RegexOption.IGNORE_CASE,
+        )
+
+    /** "10 percent to fifteen percent" */
+    private val halfOfAPairAfter = Regex("""^,? (?:out of|to|or) $NUMBER_WORD$WORD_ENDS""", RegexOption.IGNORE_CASE)
 
     /** After a bare "$5" any other word may be a scale this list does not know, such as "mld". */
     private val safeAfterMoney =
@@ -177,6 +200,7 @@ public object SlideFigures {
         val isBareMoney = groups[CURRENCY_AT].isNotEmpty() && groups[MONEY_SCALE_AT].isEmpty() && groups[TAIL_AT].isEmpty()
         val isAllOfIt = groups[PERCENT_AT].isNotEmpty() && groups[PLAIN_NUMBER_AT] == "100"
         return when {
+            isPartOfAPair(sentence, match) -> false
             before.any { it in spoilersBefore || it.endsWith("n't") || it.endsWith("n’t") } -> false
             isTime && (before.lastOrNull() in momentsBefore || next in momentsAfter) -> false
             isBareMoney && next.isNotEmpty() && next !in safeAfterMoney -> false
@@ -184,6 +208,17 @@ public object SlideFigures {
             isAllOfIt -> false
             else -> true
         }
+    }
+
+    /** The other half is written as a word, so looking for a second number in digits does not find it. */
+    private fun isPartOfAPair(
+        sentence: String,
+        match: MatchResult,
+    ): Boolean {
+        val before = sentence.take(match.range.first).replace('\u00A0', ' ').trimEnd() + " "
+        return halfOfAPairBefore.containsMatchIn(before) ||
+            shareBefore.containsMatchIn(before) ||
+            halfOfAPairAfter.containsMatchIn(sentence.drop(match.range.last + 1))
     }
 
     private fun isShortEnough(rest: String): Boolean {
