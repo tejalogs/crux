@@ -172,7 +172,7 @@ class WholeAppPicturesTest : ScreenPictureTest() {
                 ProvideAndroidMediaSavePicker { AppContainer(afterInit = { ready = true }) }
             }
         }
-        rule.waitUntil(START_TIMEOUT_MS) { ready }
+        rule.waitWhileTheAppWorks(START_TIMEOUT_MS) { ready }
     }
 
     private fun finishOnboarding(platforms: List<CruxPlatform> = CruxPlatform.entries) {

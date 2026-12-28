@@ -172,6 +172,19 @@ private fun PictureTheme(
     }
 }
 
+/**
+ * Waits for something that is not on the screen, such as a setting that a presenter writes down. The rule's own wait
+ * only sleeps between two looks, and on the JVM the app's main thread stands still meanwhile: work that was not done
+ * when the wait began would never be done. So the app is let go on before each look.
+ */
+internal fun ComposeTestRule.waitWhileTheAppWorks(
+    timeoutMillis: Long,
+    condition: () -> Boolean,
+) = waitUntil(timeoutMillis) {
+    waitForIdle()
+    condition()
+}
+
 /** Saves every window on screen, a sheet or a dialog drawn over the page under it. */
 internal fun ComposeTestRule.savePicture(name: String): File {
     waitForIdle()

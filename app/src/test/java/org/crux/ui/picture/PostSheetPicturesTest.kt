@@ -257,7 +257,7 @@ class PostSheetPicturesTest : ScreenPictureTest() {
         tap(R.string.post_more_ways)
         rule.onNodeWithText("LinkedIn").performScrollTo().performClick()
         rule.onNodeWithText(rule.activity.getString(R.string.post_sites_open_one, "LinkedIn")).performScrollTo().performClick()
-        rule.waitUntil(timeoutMillis = 20_000) { ShadowToast.getTextOfLatestToast() == string(R.string.post_pictures_not_saved) }
+        rule.waitWhileTheAppWorks(timeoutMillis = 20_000) { ShadowToast.getTextOfLatestToast() == string(R.string.post_pictures_not_saved) }
         assertEquals(emptyList<Route>(), opened)
         assertEquals(0, closed)
     }

@@ -88,7 +88,7 @@ class PostSheetNavigationTest : ScreenPictureTest() {
         rule.onNodeWithText(string(R.string.post_with_pictures)).performScrollTo().performClick()
         rule.onNodeWithText("Mastodon").performScrollTo().performClick()
         rule.onNodeWithText(rule.activity.getString(R.string.post_sites_open_one, "Mastodon")).performScrollTo().performClick()
-        rule.waitUntil(timeoutMillis = 20_000) { stack.backStack.last() == Route.Settings.Storage }
+        rule.waitWhileTheAppWorks(timeoutMillis = 20_000) { stack.backStack.last() == Route.Settings.Storage }
         rule.waitForIdle()
         assertEquals(listOf("Mastodon"), site?.sites)
         assertEquals(0, rule.onAllNodes(hasText(string(R.string.post_close_title))).fetchSemanticsNodes().size)

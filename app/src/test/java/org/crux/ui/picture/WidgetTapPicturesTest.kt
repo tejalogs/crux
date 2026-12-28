@@ -92,7 +92,7 @@ class WidgetTapPicturesTest : ScreenPictureTest(NO_MOTION) {
         waitFor("Title Salt roads")
         rule.savePicture("widget-tap-story")
         assertFalse("the site left last must not load", LiveWebPrivateScreens.webContentShown.value)
-        rule.waitUntil(TIMEOUT_MS) { runBlocking { RssRepository.get(context).articleById("Salt roads")!!.isRead } }
+        rule.waitWhileTheAppWorks(TIMEOUT_MS) { runBlocking { RssRepository.get(context).articleById("Salt roads")!!.isRead } }
 
         rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
         waitFor(context.getString(R.string.feed_digest_title))
@@ -106,7 +106,7 @@ class WidgetTapPicturesTest : ScreenPictureTest(NO_MOTION) {
         leaveOnX()
         AppLock.markUnlockedWithoutPrompt()
         rule.setContent { ProvideAndroidMediaSavePicker { AppContainer(afterInit = {}) } }
-        rule.waitUntil(TIMEOUT_MS) { LiveWebPrivateScreens.webContentShown.value }
+        rule.waitWhileTheAppWorks(TIMEOUT_MS) { LiveWebPrivateScreens.webContentShown.value }
     }
 
     @Test
@@ -116,7 +116,7 @@ class WidgetTapPicturesTest : ScreenPictureTest(NO_MOTION) {
         waitFor(context.getString(R.string.feed_digest_title))
         rule.savePicture("widget-tap-digest")
         assertFalse(LiveWebPrivateScreens.webContentShown.value)
-        rule.waitUntil(TIMEOUT_MS) { runBlocking { settings().appSettings.first().lastHomeTabId.startsWith("rss.all") } }
+        rule.waitWhileTheAppWorks(TIMEOUT_MS) { runBlocking { settings().appSettings.first().lastHomeTabId.startsWith("rss.all") } }
     }
 
     @Test
@@ -134,7 +134,7 @@ class WidgetTapPicturesTest : ScreenPictureTest(NO_MOTION) {
         assertNull(DigestDayStore(context).load())
         startWith(WidgetTap.Digest)
         waitFor(context.getString(R.string.feed_digest_none))
-        rule.waitUntil(TIMEOUT_MS) { DigestDayStore(context).load() == DigestDay(today, emptyList()) }
+        rule.waitWhileTheAppWorks(TIMEOUT_MS) { DigestDayStore(context).load() == DigestDay(today, emptyList()) }
     }
 
     @Test
@@ -144,7 +144,7 @@ class WidgetTapPicturesTest : ScreenPictureTest(NO_MOTION) {
         waitFor(context.getString(R.string.feed_digest_title))
         val tap = WidgetTap.Story("Copper kettles").toIntent(context)
         rule.runOnUiThread { InstrumentationRegistry.getInstrumentation().callActivityOnNewIntent(rule.activity, tap) }
-        rule.waitUntil(TIMEOUT_MS) { runBlocking { RssRepository.get(context).articleById("Copper kettles")!!.isRead } }
+        rule.waitWhileTheAppWorks(TIMEOUT_MS) { runBlocking { RssRepository.get(context).articleById("Copper kettles")!!.isRead } }
         rule.onNodeWithContentDescription(context.getString(R.string.navigate_back)).assertExists()
         rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
         rule.waitForIdle()
@@ -168,7 +168,7 @@ class WidgetTapPicturesTest : ScreenPictureTest(NO_MOTION) {
     fun aSiteButtonOpensThatTabAndNoOther() {
         leaveOnX()
         startWith(WidgetTap.Site(LiveWebSite.Reddit))
-        rule.waitUntil(TIMEOUT_MS) { hostsLoaded().isNotEmpty() }
+        rule.waitWhileTheAppWorks(TIMEOUT_MS) { hostsLoaded().isNotEmpty() }
         rule.savePicture("widget-tap-site")
         assertEquals(setOf("www.reddit.com"), hostsLoaded())
         waitForTab("web.reddit")
@@ -192,7 +192,7 @@ class WidgetTapPicturesTest : ScreenPictureTest(NO_MOTION) {
         waitFor(context.getString(R.string.feed_digest_title))
         assertEquals(emptySet<String>(), hostsLoaded())
         tapWhileOpen(WidgetTap.Site(LiveWebSite.Mastodon))
-        rule.waitUntil(TIMEOUT_MS) { hostsLoaded().isNotEmpty() }
+        rule.waitWhileTheAppWorks(TIMEOUT_MS) { hostsLoaded().isNotEmpty() }
         assertEquals(setOf("mastodon.social"), hostsLoaded())
         waitForTab("web.mastodon")
     }
@@ -233,7 +233,7 @@ class WidgetTapPicturesTest : ScreenPictureTest(NO_MOTION) {
         rule.waitForIdle()
         assertFalse(LiveWebPrivateScreens.webContentShown.value)
         rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
-        rule.waitUntil(TIMEOUT_MS) { hostsLoaded().isNotEmpty() }
+        rule.waitWhileTheAppWorks(TIMEOUT_MS) { hostsLoaded().isNotEmpty() }
         waitForTab("web.x")
     }
 
@@ -246,7 +246,7 @@ class WidgetTapPicturesTest : ScreenPictureTest(NO_MOTION) {
         waitFor(context.getString(R.string.crux_onboarding_get_started))
         rule.runOnUiThread { rule.activity.intent = Intent(Intent.ACTION_MAIN) }
         runBlocking { settings().updateAppSettings { copy(onboardingCompleted = true) } }
-        rule.waitUntil(TIMEOUT_MS) { hostsLoaded().isNotEmpty() }
+        rule.waitWhileTheAppWorks(TIMEOUT_MS) { hostsLoaded().isNotEmpty() }
         waitForTab("web.x")
     }
 
@@ -291,7 +291,7 @@ class WidgetTapPicturesTest : ScreenPictureTest(NO_MOTION) {
 
     /** Home writes down which tab it shows. A test that ends before that would leave it at work without its app. */
     private fun waitForTab(id: String) {
-        rule.waitUntil(TIMEOUT_MS) { runBlocking { settings().appSettings.first().lastHomeTabId.startsWith(id) } }
+        rule.waitWhileTheAppWorks(TIMEOUT_MS) { runBlocking { settings().appSettings.first().lastHomeTabId.startsWith(id) } }
         rule.waitForIdle()
     }
 
