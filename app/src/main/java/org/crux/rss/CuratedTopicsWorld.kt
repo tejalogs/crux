@@ -80,6 +80,16 @@ internal val curatedWorldTopics: List<CuratedRssDirectory.Category> =
                 "Essays on politics and culture from the democratic left",
                 CuratedPace.longForm,
             ),
+            CuratedEntry(
+                "Pew Research Center",
+                "https://www.pewresearch.org/feed/",
+                "Surveys on what people think, mostly in the US. Posts often.",
+            ),
+            CuratedEntry(
+                "DataReportal",
+                "https://datareportal.com/reports?format=rss",
+                "Long reports on internet use, country by country, many at once",
+            ),
         ),
         curatedTopic(
             name = "India and South Asia",
@@ -106,6 +116,23 @@ internal val curatedWorldTopics: List<CuratedRssDirectory.Category> =
                 "Dawn Prism",
                 "https://www.dawn.com/feeds/prism",
                 "Essays on history, culture and society from Pakistan",
+                CuratedPace.unhurried,
+            ),
+            CuratedEntry(
+                "Haritha's Musings",
+                "https://harithateegela.blogspot.com/feeds/posts/default",
+                "Essays on India's foreign policy and history, from an Indian view",
+                CuratedPace.longForm,
+            ),
+            CuratedEntry(
+                "Edukemy",
+                "https://edukemy.com/blog/feed/",
+                "Study notes for India's civil service exam, on geography and politics",
+            ),
+            CuratedEntry(
+                "Venkrek in Thought",
+                "https://venkrek.blogspot.com/feeds/posts/default",
+                "Personal essays on life, work and cricket. Posts rarely.",
                 CuratedPace.unhurried,
             ),
         ),

@@ -44,18 +44,19 @@ class CuratedRssDirectoryTest {
     }
 
     @Test
-    fun theNineNewTopicsHoldThirtyFiveFeeds() {
+    fun theLifeAndWorldTopicsKeepTheirSize() {
         val sizes =
             mapOf(
                 "History" to 3,
                 "Economics and money" to 4,
-                "World and society" to 4,
+                "World and society" to 6,
                 "Health and psychology" to 4,
-                "India and South Asia" to 4,
+                "India and South Asia" to 7,
                 "Africa, Latin America and Asia" to 4,
                 "Nature and environment" to 4,
                 "Books, art and culture" to 4,
                 "Craft, design and work" to 4,
+                "Phones and computers" to 5,
             )
         assertEquals(sizes, sizes.mapValues { (name, _) -> topic(name).feeds.size })
     }
@@ -95,6 +96,12 @@ class CuratedRssDirectoryTest {
             "https://engelsbergideas.com/feed/",
             "https://newlinesmag.com/feed/",
             "https://lawliberty.org/feed/",
+            "https://www.theregister.com/feed/",
+            "https://itsfoss.com/rss/",
+            "https://www.ghacks.net/feed/",
+            "https://feeds.macrumors.com/MacRumors-All",
+            "https://www.marketingdive.com/feeds/news/",
+            "https://www.pewresearch.org/feed/",
         ).forEach { assertTrue(it, "Posts often" in feed(it).description) }
         assertTrue("Posts rarely" in feed("https://www.ben-evans.com/benedictevans?format=rss").description)
     }
@@ -110,6 +117,7 @@ class CuratedRssDirectoryTest {
             "https://yourlocalepidemiologist.substack.com/feed",
             "https://www.construction-physics.com/feed",
             "https://commoncog.com/rss/",
+            "https://www.aiweirdness.com/rss/",
         ).forEach { assertTrue(it, "paid" in feed(it).description) }
     }
 
@@ -118,6 +126,17 @@ class CuratedRssDirectoryTest {
         assertTrue("Conservative" in feed("https://lawliberty.org/feed/").description)
         assertTrue("democratic left" in feed("https://dissentmagazine.org/feed/").description)
         assertTrue("from the left" in feed("https://africasacountry.com/feed").description)
+        assertTrue("from a Hindu view" in feed("https://www.dharmadispatch.in/rss/").description)
+        assertTrue("from a Hindu view" in feed("https://pingaligopi.in/feed/").description)
+        assertTrue("from an Indian view" in feed("https://harithateegela.blogspot.com/feeds/posts/default").description)
+    }
+
+    @Test
+    fun sourcesThatMixInShoppingDealsSaySo() {
+        listOf(
+            "https://feeds.macrumors.com/MacRumors-All",
+            "https://www.imore.com/feeds.xml",
+        ).forEach { assertTrue(it, "shopping deals" in feed(it).description) }
     }
 
     @Test

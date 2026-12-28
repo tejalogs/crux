@@ -36,6 +36,12 @@ internal val curatedTechTopics: List<CuratedRssDirectory.Category> =
                 "https://www.latent.space/feed",
                 "Podcast episodes and very long AI news digests. Posts often.",
             ),
+            CuratedEntry(
+                "AI Weirdness",
+                "https://www.aiweirdness.com/rss/",
+                "A laser scientist on odd AI, and lately on lasers. Some posts are paid.",
+                CuratedPace.unhurried,
+            ),
         ),
         curatedTopic(
             name = "Tech & Engineering",
@@ -69,6 +75,51 @@ internal val curatedTechTopics: List<CuratedRssDirectory.Category> =
                 "LWN.net",
                 "https://lwn.net/headlines/rss",
                 "News about Linux and free software, routine updates too. Posts often.",
+            ),
+            CuratedEntry(
+                "The Register",
+                "https://www.theregister.com/feed/",
+                "News on business technology, told with dry humor. Posts often.",
+            ),
+            CuratedEntry(
+                "Inside Orchard",
+                "https://insideorchard.com/essays?format=rss",
+                "Short essays on Apple, AI and the technology industry",
+                CuratedPace.unhurried,
+            ),
+            CuratedEntry(
+                "This Week in Tech",
+                "https://feeds.twit.tv/twit.xml",
+                "Episode pages of a weekly podcast on technology news",
+            ),
+        ),
+        curatedTopic(
+            name = "Phones and computers",
+            description = "News and how-to guides for the devices you use",
+            CuratedEntry(
+                "It's FOSS",
+                "https://itsfoss.com/rss/",
+                "Linux and free software for everyday users. Posts often.",
+            ),
+            CuratedEntry(
+                "gHacks",
+                "https://www.ghacks.net/feed/",
+                "Windows, browser, app and security news. Posts often.",
+            ),
+            CuratedEntry(
+                "Guiding Tech",
+                "https://www.guidingtech.com/feed/",
+                "How-to guides for phones and computers, and buying guides",
+            ),
+            CuratedEntry(
+                "MacRumors",
+                "https://feeds.macrumors.com/MacRumors-All",
+                "Apple news, rumors and shopping deals. Posts often.",
+            ),
+            CuratedEntry(
+                "iMore",
+                "https://www.imore.com/feeds.xml",
+                "Apple news, opinion and shopping deals",
             ),
         ),
         curatedTopic(
@@ -108,6 +159,11 @@ internal val curatedTechTopics: List<CuratedRssDirectory.Category> =
                 "Seth Godin's Blog",
                 "https://seths.blog/feed/",
                 "A short note each day on work and ideas",
+            ),
+            CuratedEntry(
+                "Marketing Dive",
+                "https://www.marketingdive.com/feeds/news/",
+                "News on brands and advertising, in summaries. Posts often.",
             ),
         ),
     )

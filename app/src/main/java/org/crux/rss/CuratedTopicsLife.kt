@@ -144,5 +144,22 @@ internal val curatedLifeTopics: List<CuratedRssDirectory.Category> =
                 "https://gitadaily.com/feed/",
                 "Short reflections on the Bhagavad Gita, from the Hare Krishna tradition",
             ),
+            CuratedEntry(
+                "The Dharma Dispatch",
+                "https://www.dharmadispatch.in/rss/",
+                "Essays on Indian history and culture, from a Hindu view",
+                CuratedPace.unhurried,
+            ),
+            CuratedEntry(
+                "Random Musings",
+                "https://pingaligopi.in/feed/",
+                "Pingali Gopi reviews books on Indian culture, from a Hindu view",
+                CuratedPace.longForm,
+            ),
+            CuratedEntry(
+                "Tattvavada E-LIB",
+                "https://tattvavadalibrary.wordpress.com/feed/",
+                "Old journals and articles on Dvaita Vedanta, mostly as PDF links",
+            ),
         ),
     )
