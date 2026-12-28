@@ -165,5 +165,11 @@ internal val curatedTechTopics: List<CuratedRssDirectory.Category> =
                 "https://www.marketingdive.com/feeds/news/",
                 "News on brands and advertising, in summaries. Posts often.",
             ),
+            CuratedEntry(
+                "Life Math Money",
+                "https://lifemathmoney.com/feed/",
+                "Blunt advice for men on money, fitness and dating, with its own promotions",
+                CuratedPace.longForm,
+            ),
         ),
     )

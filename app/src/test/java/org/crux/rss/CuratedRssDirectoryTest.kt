@@ -54,7 +54,7 @@ class CuratedRssDirectoryTest {
                 "India and South Asia" to 7,
                 "Africa, Latin America and Asia" to 4,
                 "Nature and environment" to 4,
-                "Books, art and culture" to 4,
+                "Books, art and culture" to 5,
                 "Craft, design and work" to 4,
                 "Phones and computers" to 5,
             )
@@ -129,6 +129,13 @@ class CuratedRssDirectoryTest {
         assertTrue("from a Hindu view" in feed("https://www.dharmadispatch.in/rss/").description)
         assertTrue("from a Hindu view" in feed("https://pingaligopi.in/feed/").description)
         assertTrue("from an Indian view" in feed("https://harithateegela.blogspot.com/feeds/posts/default").description)
+    }
+
+    @Test
+    fun sourcesThatAreNotWhatTheirNameSuggestsSaySo() {
+        assertTrue("for men" in feed("https://lifemathmoney.com/feed/").description)
+        assertTrue("promotions" in feed("https://lifemathmoney.com/feed/").description)
+        assertTrue("not on crypto" in feed("https://cryptodemedici.medium.com/feed/").description)
     }
 
     @Test

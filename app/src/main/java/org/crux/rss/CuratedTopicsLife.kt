@@ -83,6 +83,12 @@ internal val curatedLifeTopics: List<CuratedRssDirectory.Category> =
                 "Essays that take philosophy into everyday life",
                 CuratedPace.longForm,
             ),
+            CuratedEntry(
+                "Crypto de' Medici",
+                "https://cryptodemedici.medium.com/feed/",
+                "Personal essays on spirituality and body energy, not on crypto. Posts rarely.",
+                CuratedPace.unhurried,
+            ),
         ),
         curatedTopic(
             name = "Craft, design and work",
