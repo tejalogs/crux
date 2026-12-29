@@ -74,6 +74,15 @@ class LiveWebSignInNoteTest : ScreenPictureTest() {
     }
 
     @Test
+    fun theNoteStaysAwayWhileAPauseLiesOverThePage() {
+        CalmSettingsStore.get(context).update { it.copy(pauseSeconds = 6) }
+
+        showTab(LiveWebSite.Mastodon)
+
+        rule.onNodeWithText(note).assertDoesNotExist()
+    }
+
+    @Test
     fun otherSitesHaveNoNote() {
         showTab(LiveWebSite.Reddit)
 

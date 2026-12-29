@@ -1805,7 +1805,14 @@ internal fun LiveWebTab(
                 ) {
                     RedditNsfwNote(page = page)
                 }
-                if (isCurrentlyVisible && AppLock.isUnlocked && page.customVideoView == null && page.loadError == null) {
+                // Not under a pause or a stop, which has a "Not now" of its own.
+                if (
+                    isCurrentlyVisible &&
+                    AppLock.isUnlocked &&
+                    over.hold == CalmHold.None &&
+                    page.customVideoView == null &&
+                    page.loadError == null
+                ) {
                     SignInNote(site = site, page = page)
                 }
                 SnackbarHost(hostState = bookmarkSnackbarHost)
