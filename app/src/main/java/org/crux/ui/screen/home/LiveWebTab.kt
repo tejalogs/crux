@@ -587,6 +587,9 @@ internal class LiveWebPage(
     /** A note asked for while the App Lock was up; shown on unlock if the page is still that post. */
     private var pendingRedditNsfwNoteUrl: String? = null
 
+    /** "Not now" on the note about being signed out; it holds as long as this page does. */
+    var isSignInNoteDismissed by mutableStateOf(false)
+
     fun dismissRedditNsfwNote() {
         redditNsfwNoteUrl = null
     }
@@ -1801,6 +1804,9 @@ internal fun LiveWebTab(
                     page.loadError == null
                 ) {
                     RedditNsfwNote(page = page)
+                }
+                if (isCurrentlyVisible && AppLock.isUnlocked && page.customVideoView == null && page.loadError == null) {
+                    SignInNote(site = site, page = page)
                 }
                 SnackbarHost(hostState = bookmarkSnackbarHost)
             }
