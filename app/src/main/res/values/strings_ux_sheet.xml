@@ -99,7 +99,8 @@
 
     <!-- The rules -->
     <string name="site_sheet_changed">%1$s changed its pages. Some things may show until the rules catch up.</string>
-    <string name="site_sheet_rules_updated">Rules updated %1$s</string>
+    <string name="site_sheet_rules_updated">Crux\'s own rules are from %1$s</string>
+    <string name="site_sheet_rules_checked">Checked %1$s. Crux\'s own rules are from %2$s.</string>
     <string name="site_sheet_rules_version">Rules version %1$s</string>
     <string name="site_sheet_rules_built_in">Crux uses the rules it came with.</string>
     <string name="site_sheet_rules_off">\"Get site fixes\" is off, so Crux uses the rules it came with.</string>

@@ -1,6 +1,8 @@
 package org.crux.ui.screen.home
 
 import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.ZoneId
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -10,6 +12,25 @@ private const val HOUR = 60L * 60L * 1000L
 private const val NOW = 1_800_000_000_000L
 
 class SiteSheetRulesTest {
+    /** Rules of 17 December, checked today, read as a check that changed nothing unless both days are said. */
+    @Test
+    fun theDayOfTheLastGoodCheckIsKeptBesideTheDayOfTheRules() {
+        val zone = ZoneId.of("Asia/Kolkata")
+        val checkedAt = LocalDateTime.of(2026, 12, 31, 0, 30).atZone(zone).toInstant().toEpochMilli()
+
+        val rules = sheetRules(true, "2026-12-17.1", checkedAt, lastError = null, zone = zone)
+
+        assertEquals(SheetRules.Updated("2026-12-17.1", LocalDate.of(2026, 12, 17), LocalDate.of(2026, 12, 31)), rules)
+    }
+
+    @Test
+    fun aCheckThatFailedOrNeverRanIsNotClaimed() {
+        val without = SheetRules.Updated("2026-12-17.1", LocalDate.of(2026, 12, 17))
+
+        assertEquals(without, sheetRules(true, "2026-12-17.1", lastCheckedAtMs = 1_800_000_000_000L, lastError = "no connection"))
+        assertEquals(without, sheetRules(true, "2026-12-17.1", lastCheckedAtMs = 0L))
+    }
+
     @Test
     fun theVersionTellsTheDate() {
         assertEquals(SheetRules.Updated("2026-12-16.1", LocalDate.of(2026, 12, 16)), sheetRules(true, "2026-12-16.1"))

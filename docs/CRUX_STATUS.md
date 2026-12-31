@@ -41,6 +41,7 @@ Android only. **Five sites in live web tabs**, each with its own browser profile
 - **Digest:** up to seven stories, one per feed first, chosen by depth, by how often a feed posts and by what the reader really reads. The same event in several feeds is one story. Suggested feeds: 90 in 16 topics; setup ticks 11 of them.
 - **Posts and slides from an article** replace Omni-Scribe. They use the article's own sentences, name the source and link to it, and need no model. The on-device model only shortens lines, on a tap. Nothing is posted by itself.
 - **Mastodon sign-in:** a signed-out Mastodon tab shows a "Sign in" button. The site itself keeps "Log in" in its menu and asks for a server on reply or boost.
+- **Rules date:** the line now says when the phone last checked as well as when Crux's own rules last changed. It showed only the second, which looked like an update that did not take.
 - **Two widgets, the first Crux has.** "Today's digest" shows up to three of the day's picks, the same as in the app; it hides them while the app lock is on and fetches the feeds about once a day, only while it is placed. "Open in Crux" has a button for each site that is a tab, plus Bookmarks and Write once if there is room; it loads nothing before a tap, and the pause before a feed still comes. Neither shows a count, and a tap carries only a story's id or a site's name. Not tried on a home screen yet.
 
 ### How each site is protected

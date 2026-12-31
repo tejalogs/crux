@@ -10,16 +10,22 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneId
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
 /** Which rules a site's page runs with, for the quiet line at the end of its sheet. */
 internal sealed interface SheetRules {
-    /** Downloaded rules are in force. No [date] when the version does not start with one. */
+    /**
+     * Downloaded rules are in force. No [date] when the version does not start with one. [checkedOn] is the day of the
+     * last check that reached Crux's site, so that rules of weeks ago don't read as a check that changed nothing.
+     */
     data class Updated(
         val version: String,
         val date: LocalDate?,
+        val checkedOn: LocalDate? = null,
     ) : SheetRules
 
     /** "Get site fixes" is on, but nothing was downloaded yet. */
@@ -34,6 +40,9 @@ private val VERSION_DATE = Regex("""^\d{4}-\d{2}-\d{2}(?=\D|$)""")
 internal fun sheetRules(
     fixesOn: Boolean,
     version: String,
+    lastCheckedAtMs: Long = 0L,
+    lastError: String? = null,
+    zone: ZoneId = ZoneId.systemDefault(),
 ): SheetRules =
     when {
         !fixesOn -> SheetRules.FixesOff
@@ -42,6 +51,10 @@ internal fun sheetRules(
             SheetRules.Updated(
                 version = version,
                 date = VERSION_DATE.find(version)?.let { runCatching { LocalDate.parse(it.value) }.getOrNull() },
+                checkedOn =
+                    lastCheckedAtMs
+                        .takeIf { it > 0L && lastError == null }
+                        ?.let { Instant.ofEpochMilli(it).atZone(zone).toLocalDate() },
             )
     }
 
@@ -157,7 +170,10 @@ internal fun rememberSheetRulesState(
 @Composable
 internal fun rememberSheetRules(): SheetRules {
     val context = LocalContext.current
-    val fixesOn by remember(context) { SiteRulesPrefs.get(context) }.enabled.collectAsState()
+    val prefs = remember(context) { SiteRulesPrefs.get(context) }
+    val fixesOn by prefs.enabled.collectAsState()
+    val lastError by prefs.lastError.collectAsState()
     val overlay by SiteRulesStore.overlay.collectAsState()
-    return remember(fixesOn, overlay.version) { sheetRules(fixesOn, overlay.version) }
+    val checkedAt = prefs.lastCheckedAtMs
+    return remember(fixesOn, overlay.version, checkedAt, lastError) { sheetRules(fixesOn, overlay.version, checkedAt, lastError) }
 }

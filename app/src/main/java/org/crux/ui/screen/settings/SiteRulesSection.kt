@@ -42,9 +42,9 @@ import org.crux.ui.screen.home.SheetRulesState
 import org.crux.ui.screen.home.SiteRulesPrefs
 import org.crux.ui.screen.home.SiteRulesStore
 import org.crux.ui.screen.home.SiteRulesUpdater
-import org.crux.ui.screen.home.asSheetDate
 import org.crux.ui.screen.home.rememberSheetRules
 import org.crux.ui.screen.home.rulesCheckResult
+import org.crux.ui.screen.home.updatedRulesText
 
 /** The rules of all five sites. The check in a site's sheet asks about that site only. */
 private fun rulesOfAllSites(): Map<LiveWebSite, RulesInForce> {
@@ -130,9 +130,7 @@ private fun rulesLine(
         RulesCheck.Failed -> stringResource(R.string.site_sheet_rules_failed)
         RulesCheck.Idle ->
             when (rules) {
-                is SheetRules.Updated ->
-                    rules.date?.let { stringResource(R.string.site_sheet_rules_updated, it.asSheetDate()) }
-                        ?: stringResource(R.string.site_sheet_rules_version, rules.version)
+                is SheetRules.Updated -> updatedRulesText(rules)
                 SheetRules.BuiltIn -> stringResource(R.string.site_sheet_rules_built_in)
                 SheetRules.FixesOff -> stringResource(R.string.site_sheet_rules_off)
             }
