@@ -47,8 +47,9 @@ Crux puts the social sites you still use and the blogs and news you follow into 
 - **Calm from the start:** the Reels tab and swiping from video to video are off, Instagram and X open on the people you follow, videos wait for a tap, and there is a short pause before a feed and a stopping point inside it.
 - **Links with ads blocked:** links open in Crux's own browser, which runs Brave's open-source blocking engine and forgets everything when you close it.
 - **Reading:** RSS and Atom feeds, OPML import and export, a paged reader, offline saved articles, a Best reads directory and a Digest ranked on your phone.
+- **On your home screen, if you like:** a widget with today's digest, and one with a button for each of your sites. No site loads until you tap, and neither shows counts.
 - **Privacy:** a separate WebView profile per site, tracking parameters stripped from links, known tracker hosts blocked in Strict mode, optional app lock and screenshot protection.
-- **Writing help:** optional AI that runs on the phone, with no account and no API key.
+- **Writing help:** a post and slides made from an article's own sentences, with the source and the link. Optional AI for replies and summaries runs on the phone, with no account and no API key.
 
 ## What can Crux hide?
 
@@ -103,17 +104,18 @@ Read the details in [docs/PRIVACY.md](docs/PRIVACY.md).
 
 - Add a feed by URL, pick from the curated list, or import an OPML file. Export your feeds as OPML at any time.
 - **Best reads** is a ready-made list of long-form sources: Aeon, Quanta Magazine, Noema, Hacker News Best (150+ points, filtered on your phone), Lobsters top of the week and more.
-- **The Digest** picks a handful of articles each day. It is ranked on your phone, favours long reads and big discussions, and learns from your thumbs up and down. Nothing about what you read leaves the device.
+- **The Digest** picks up to seven stories each day, from as many of your feeds as it can. It is ranked on your phone, favours long reads and big discussions, and learns from your thumbs up and down and from what you read through, save, share or make a post from. What it learns stays on the device. The "Today's digest" widget shows the first stories on your home screen, and no titles while the app lock is on.
 - **The paged reader** turns pages like a book, remembers your place, and has a sepia paper mode. For Hacker News and Lobsters posts, "Discussion" opens the comments in the same reader.
 - **Saved articles** keep a copy, so they open offline.
+- **Post from an article** makes a short or long post and a set of slides from the article's own sentences, and names the source with a link. You can change every word. Crux posts nothing by itself: you share it, or paste it on the site and press Post there.
 
 ## Does the AI send my text anywhere?
 
-No. Smart replies and summaries run on your phone with an open-weights model (LiteRT). There are no AI accounts or API keys, and prompts are not sent to an AI server. When you download a model, it comes from Hugging Face, which sees your IP address and which model you chose. Crux has no translation feature and no cloud AI.
+No. Smart replies, summaries and "Shorten", which makes the lines of a post shorter when you tap it, run on your phone with an open-weights model (LiteRT). The model is optional: posts and slides from an article are made without one. There are no AI accounts or API keys, and prompts are not sent to an AI server. When you download a model, it comes from Hugging Face, which sees your IP address and which model you chose. Crux has no translation feature and no cloud AI.
 
 ## What does Crux send over the network?
 
-The sites and feeds you open, straight from your phone. Crux has no server, no account system, no analytics, no ad networks and no crash reporter, and nothing is sent to its developer. "Get site fixes" is on by default, as in Brave: it downloads Crux's own fixes and the lines of public block lists (uBlock Origin, EasyList, AdGuard and Brave) that concern the five sites, and you can turn it off. Once you have opened a link in Crux's own browser, it also downloads the full lists that browser needs, about 2.5 MB. Two things are opt-in: update checks against GitHub releases, and model downloads from Hugging Face.
+The sites and feeds you open, straight from your phone. Crux has no server, no account system, no analytics, no ad networks and no crash reporter, and nothing is sent to its developer. While the "Today's digest" widget is on your home screen, Crux also fetches your feeds in the background, about once a day. "Get site fixes" is on by default, as in Brave: it downloads Crux's own fixes and the lines of public block lists (uBlock Origin, EasyList, AdGuard and Brave) that concern the five sites, and you can turn it off. Once you have opened a link in Crux's own browser, it also downloads the full lists that browser needs, about 2.5 MB. Two things are opt-in: update checks against GitHub releases, and model downloads from Hugging Face.
 
 ## Is Crux a Nora alternative?
 

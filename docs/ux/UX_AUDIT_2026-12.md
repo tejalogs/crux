@@ -21,8 +21,8 @@ Written 25 Dec 2026. File names and line numbers below are those of 21 Dec and n
 - **22, 23: fixed.** Settings starts with "Ads and distractions" and "Calm". "Get site fixes" is on the first of them.
 - **24: fixed.** A note explains the tap zones once, and the screen may go dark after five minutes without a page turn.
 - **25, 26, 28: fixed.** Roles and states for the site picker and the site cards, 48dp for everything in the dock and for its handle.
-- **27: open.** Omni-Scribe's chips and page dots.
-- "Decisions for Teja" and "Low priority" are as they were, except: "Blocked hosts" are gone as a separate tool where Brave's engine does that work, and the outdated strings named there were removed.
+- **27: fixed** on 27 Dec. A new post sheet replaces Omni-Scribe. Its choices show and announce which one is selected, and 48dp arrows with "2 of 5" replace the page dots.
+- "Decisions for Teja" and "Low priority" are as they were, except: "Blocked hosts" are gone as a separate tool where Brave's engine does that work, and the outdated strings named there were removed. Since 27 Dec a day without a Digest says so above the full list, and the picks no longer change once you have started reading them.
 
 None of this has been seen on a phone. The checklist at the end still applies.
 

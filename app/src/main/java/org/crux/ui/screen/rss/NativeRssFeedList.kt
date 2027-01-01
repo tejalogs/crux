@@ -51,10 +51,13 @@ import org.crux.rss.RssSyncError
 import org.crux.rss.RssSyncStatus
 import org.crux.rss.parseStoredRssSyncError
 import org.crux.ui.route.Route
+import org.crux.ui.screen.home.LocalHomeTabRequests
 import org.crux.ui.screen.home.LocalScrollToTopRegistry
 import org.crux.ui.screen.home.SaveToBookmarkFolderSheet
 import org.crux.ui.screen.home.openInSystemBrowser
 import org.crux.ui.theme.screenHorizontalPadding
+import org.crux.widget.DigestWidgetProvider
+import org.crux.widget.rememberAddWidget
 import org.koin.compose.koinInject
 
 internal sealed interface NativeRssTabTarget {
@@ -122,6 +125,7 @@ internal fun NativeRssFeedList(
     val allArticles by repo.articles.collectAsState()
     val signals by repo.signals.collectAsState()
     val dailyDigest by repo.dailyDigest.collectAsState()
+    val digestArticles by repo.digestArticles.collectAsState()
     val syncStatus by repo.syncStatus.collectAsState()
     val savedItems by readingListRepo.items.collectAsState()
     val savedLinks = remember(savedItems) { savedItems.mapTo(HashSet()) { it.id } }
@@ -131,7 +135,6 @@ internal fun NativeRssFeedList(
 
     var chosenFeedId by rememberSaveable(feedId, feedUrl) { mutableStateOf<Long?>(null) }
     var view by rememberSaveable(feedId, feedUrl) { mutableStateOf(if (singleFeedMode) RssFeedView.All else RssFeedView.Digest) }
-    var timesReshuffled by rememberSaveable { mutableStateOf(0L) }
     var searchQuery by rememberSaveable(feedId, feedUrl) { mutableStateOf("") }
     var toBookmark by remember { mutableStateOf<RssArticle?>(null) }
     var confirmMarkRead by remember { mutableStateOf(false) }
@@ -149,25 +152,26 @@ internal fun NativeRssFeedList(
                 .filter { it.type == RssSignalType.MORE_LIKE_THIS || it.type == RssSignalType.LESS_LIKE_THIS }
                 .associate { it.articleId to it.type }
         }
-    val digest = rememberDigestKeeper(fresh = dailyDigest, articles = allArticles, judged = reactions.keys)
-    val digestStories = remember(digest, allArticles, digest.day) { digest.stories(allArticles) }
+    val dealtWith = remember(signals) { signals.dealtWith() }
+    val today = rememberToday()
+    LaunchedEffect(repo, today) { repo.ensureToday() }
+    val digest = rememberDigestKeeper(fresh = dailyDigest, articles = digestArticles, judged = dealtWith, today = today)
+    val digestStories = remember(digest, digestArticles, digest.day) { digest.stories(digestArticles) }
     val isSearching = searchQuery.isNotBlank()
     val effectiveFeedId = if (singleFeedMode) resolvedFeed?.id ?: feedId else chosenFeedId
     // A search looks through every story, also while the digest is chosen.
     val showDigest = view == RssFeedView.Digest && !isSearching && digestStories.isNotEmpty()
-    val baseArticles =
-        remember(allArticles, effectiveFeedId, singleFeedMode) {
-            when {
-                effectiveFeedId != null -> allArticles.filter { it.feedId == effectiveFeedId }
-                singleFeedMode -> emptyList()
-                else -> allArticles
-            }
-        }
+    CountAsShown(digest, isOnScreen = showDigest && isCurrentlyVisible, isSyncing = syncStatus.syncing)
+    NoteNothingPicked(digest, isLoaded && !singleFeedMode && feeds.isNotEmpty() && !syncStatus.syncing && dailyDigest.isEmpty() && digestStories.isEmpty())
+    val revision by repo.revision.collectAsState()
+    val feedRows = rememberFeedRows(repo, allArticles, effectiveFeedId, revision)
+    // The page of one feed never shows those of others, also while that feed is not known yet.
+    val isFeedUnknown = singleFeedMode && effectiveFeedId == null
+    val baseArticles = if (isFeedUnknown) emptyList() else feedRows
+    val found = rememberFoundRows(repo, baseArticles, if (isFeedUnknown) "" else searchQuery, effectiveFeedId, revision)
     val unreadCount = remember(baseArticles) { baseArticles.count { !it.isRead } }
     val listedArticles =
-        remember(baseArticles, view, searchQuery) {
-            baseArticles.filter { (view != RssFeedView.Unread || !it.isRead) && it.matches(searchQuery) }
-        }
+        remember(found.articles, view) { found.articles.filter { view != RssFeedView.Unread || !it.isRead } }
     val shownArticles =
         remember(showDigest, digestStories, listedArticles) {
             articlesShownInView(showDigest, digestStories.map { it.article }, listedArticles)
@@ -179,7 +183,7 @@ internal fun NativeRssFeedList(
     val viewUnreadIds = remember(shownArticles) { unreadIdsForMarkRead(shownArticles) }
     // The unscoped action marks every unread row in the database (or feed), not just the 500 loaded,
     // so its count comes from the database to keep the confirm dialog honest.
-    val dbUnreadCount by produceState(initialValue = unreadCount.toLong(), allArticles, effectiveFeedId) {
+    val dbUnreadCount by produceState(initialValue = unreadCount.toLong(), revision, effectiveFeedId) {
         value = runCatching { repo.countUnread(effectiveFeedId) }.getOrDefault(unreadCount.toLong())
     }
     val markReadCount = if (markScopedToView) viewUnreadIds.size else dbUnreadCount.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
@@ -190,6 +194,17 @@ internal fun NativeRssFeedList(
         if (effectiveFeedId != null) repo.requestSyncFeed(effectiveFeedId) else repo.requestSyncAll(force = true)
     }
     if (isCurrentlyVisible) ScrollToTopOnReselect(listState, onRefresh)
+    val tabRequests = LocalHomeTabRequests.current
+    val isDigestAsked = tabRequests?.isDigestAsked == true && !singleFeedMode
+    LaunchedEffect(isDigestAsked) {
+        if (!isDigestAsked) return@LaunchedEffect
+        view = RssFeedView.Digest
+        chosenFeedId = null
+        searchQuery = ""
+        listState.requestScrollToItem(0)
+        tabRequests.digestShown()
+    }
+    val addWidget = rememberAddWidget(DigestWidgetProvider::class.java)
 
     if (confirmMarkRead) {
         MarkReadDialog(
@@ -225,10 +240,9 @@ internal fun NativeRssFeedList(
     }
 
     val openStory: (RssArticle) -> Unit = { article ->
-        scope.launch {
-            repo.markRead(article.id, true)
-            repo.recordSignal(article.id, RssSignalType.OPENED)
-        }
+        // Choosing one means the list was looked at.
+        if (showDigest) digest.markShown()
+        scope.launch { repo.noteOpened(article.id) }
         val route = readerRouteFor(article)
         if (route != null) onOpenArticle(route) else openInSystemBrowser(context, article.link)
     }
@@ -260,6 +274,7 @@ internal fun NativeRssFeedList(
                 item(key = "rss_search", contentType = "header") {
                     val markLabel = stringResource(if (markScopedToView) R.string.rss_mark_shown_read else R.string.rss_mark_all_read)
                     val manageLabel = stringResource(R.string.rss_sources_title)
+                    val addWidgetLabel = stringResource(R.string.widget_add)
                     RssSearchRow(
                         query = searchQuery,
                         onQueryChange = { searchQuery = it },
@@ -267,6 +282,7 @@ internal fun NativeRssFeedList(
                             listOfNotNull(
                                 FeedMenuEntry(markLabel) { confirmMarkRead = true }.takeIf { markReadCount > 0 },
                                 FeedMenuEntry(manageLabel, onManageFeeds).takeIf { !singleFeedMode },
+                                addWidget?.takeIf { !singleFeedMode }?.let { FeedMenuEntry(addWidgetLabel, it) },
                             ),
                         onAddFeed = onAddFeed.takeIf { !singleFeedMode },
                         modifier = Modifier.padding(top = 8.dp),
@@ -299,8 +315,8 @@ internal fun NativeRssFeedList(
                 item(key = "rss_sync_progress", contentType = "progress") { SyncProgress(syncStatus) }
             }
             if (shownArticles.isEmpty()) {
-                // Nothing at all is said until the feeds have been read from storage.
-                if (isLoaded) {
+                // Nothing at all is said until the feeds have been read from storage and a search is through.
+                if (isLoaded && !found.isSearching) {
                     item(key = "rss_empty", contentType = "empty") {
                         EmptyFeedNote(
                             why =
@@ -339,13 +355,11 @@ internal fun NativeRssFeedList(
                         readCount = digestStories.count { it.article.isRead },
                         explainsThumbs = reactions.isEmpty(),
                         onPickOthers = {
-                            timesReshuffled += 1L
-                            scope.launch {
-                                repo.reshuffleDigest(timesReshuffled)
-                                digest.replaceWith(repo.dailyDigest.value)
-                            }
+                            val onScreen = digestStories.mapTo(HashSet()) { it.article.id }
+                            scope.launch { digest.replaceWith(repo.pickOtherStories(onScreen)) }
                         },
                         modifier = Modifier.padding(horizontal = screenHorizontalPadding),
+                        hasNoOthers = digest.hasNoOthers,
                     )
                 }
                 items(digestStories, key = { "digest_${it.article.id}" }, contentType = { "story" }) { pick ->
@@ -356,13 +370,18 @@ internal fun NativeRssFeedList(
                                 isSaved = pick.article.link in savedLinks,
                                 reaction = reactions[pick.article.id],
                                 isPick = true,
-                                reason = remember(pick) { reasonWorthSaying(pick.reason, pick.article.feedTitle) },
+                                reason = pick.reasonText(),
                             ),
                         onOpen = openStory,
                         actionsFor = storyActions,
                     )
                 }
             } else {
+                if (view == RssFeedView.Digest && !isSearching && !singleFeedMode && !syncStatus.syncing) {
+                    item(key = "rss_no_digest", contentType = "note") {
+                        RssNoDigestNote(modifier = Modifier.padding(horizontal = screenHorizontalPadding))
+                    }
+                }
                 items(listedArticles, key = { it.id }, contentType = { "story" }) { article ->
                     StoryItem(
                         story =

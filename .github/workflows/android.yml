@@ -95,6 +95,16 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+      # The tests draw the app's screens with made-up content. Kept, so that a change can be looked at without a phone.
+      - name: Upload screen pictures
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: screen-pictures
+          path: app/build/screens
+          if-no-files-found: ignore
+          retention-days: 7
+
       # Version comes from fdroid.properties; BUILD_VERSION/BUILD_NUMBER override it if set.
       # Built unsigned and in a job that holds no secrets: signing happens in the separate
       # `sign` job on a fresh runner, so Gradle, plugins and dependencies never share a runner,

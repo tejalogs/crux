@@ -7,6 +7,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.res.stringResource
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import org.crux.R
@@ -30,7 +31,7 @@ internal fun rememberArticleCommentsUrl(
 ): String? {
     val flow =
         remember(repository, url) {
-            repository.articles
+            combine(repository.articles, repository.digestArticles) { newest, digest -> newest + digest }
                 .map { list -> list.firstOrNull { it.link == url }?.commentsUrl }
                 .distinctUntilChanged()
         }

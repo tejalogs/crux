@@ -2,6 +2,9 @@ package org.crux.ui.screen.rss
 
 import org.crux.rss.RssArticle
 import org.crux.rss.RssFeedDisplayMode
+import org.crux.rss.RssRepository
+import org.crux.rss.RssSignalType
+import org.crux.rss.isFoundIn
 import org.crux.ui.route.Route
 import org.crux.ui.screen.home.ExtractedSocialPost
 
@@ -24,6 +27,12 @@ internal fun readerRouteFor(article: RssArticle): Route.Rss.Detail? =
             )
     }
 
+/** What opening a story leaves behind, from the list as from the widget. */
+internal suspend fun RssRepository.noteOpened(articleId: String) {
+    markRead(articleId, true)
+    recordSignal(articleId, RssSignalType.OPENED)
+}
+
 /** What the bookmark sheet needs to keep [article]. */
 internal fun bookmarkOf(article: RssArticle): ExtractedSocialPost =
     ExtractedSocialPost(
@@ -40,10 +49,7 @@ internal fun bookmarkOf(article: RssArticle): ExtractedSocialPost =
     )
 
 /** True when [query] is in the title, the text, the feed's name or the author. An empty one matches all. */
-internal fun RssArticle.matches(query: String): Boolean {
-    val wanted = query.trim()
-    return wanted.isEmpty() || listOfNotNull(title, snippet, feedTitle, author).any { it.contains(wanted, ignoreCase = true) }
-}
+internal fun RssArticle.matches(query: String): Boolean = isFoundIn(query, title, snippet, feedTitle, author)
 
 /** The articles on screen: digest picks when the digest is shown and non-empty, else the list. */
 internal fun articlesShownInView(

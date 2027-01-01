@@ -3,8 +3,120 @@
     <!-- Smart Reply: the primary button opens the composer with the draft as a new post, not a threaded reply. -->
     <string name="smart_reply_write_as_new_post">Write as a new post</string>
 
-    <!-- Omni-Scribe: true for every path. Share adds the images, posting to a site saves them to the gallery, the composer gets text only. -->
-    <string name="omni_scribe_attach_carousel_desc_by_path">Adds the 4:5 slide images when you share, and saves them to your gallery when you post to a site. The composer gets the text only.</string>
-    <string name="omni_scribe_slides_kept_hint">Slides you edited stay as they are when the post text changes.</string>
-    <string name="omni_scribe_reset_slides">Reset slides</string>
+    <!-- The post sheet: a post and slides made from an article or a saved post. -->
+    <string name="post_sheet_title">Post from this article</string>
+    <string name="post_sheet_title_saved">Post from this</string>
+    <string name="post_preparing">Getting the post ready</string>
+    <string name="post_kind_key_points">Key points</string>
+    <string name="post_kind_one_idea">One idea</string>
+    <string name="post_kind_quote">Quote</string>
+    <string name="post_length_short">Short</string>
+    <string name="post_length_long">Long</string>
+    <string name="post_text_label">Your post</string>
+    <!-- Counted the way X counts, where a link is always 23. -->
+    <string name="post_count_x">%1$d of %2$d for X</string>
+    <string name="post_count_too_long_x">%1$d of %2$d. Too long for X.</string>
+    <plurals name="post_count_long">
+        <item quantity="one">%d character</item>
+        <item quantity="other">%d characters</item>
+    </plurals>
+    <string name="post_count_too_long_linkedin">%1$d characters. LinkedIn takes up to %2$d.</string>
+    <string name="post_copy">Copy</string>
+    <string name="post_copied">Copied</string>
+    <string name="post_text_copied">Post copied</string>
+    <string name="post_undo_edits">Undo my changes</string>
+    <string name="post_restore_edits">Bring my changes back</string>
+    <string name="post_own_view_label">Add what you think</string>
+    <string name="post_own_view_help">Optional. Your words go first in the post.</string>
+    <string name="post_own_view_left_out">Not in the post, because you changed its first lines yourself.</string>
+
+    <!-- Shortening with the model on the phone. It runs only on a tap. -->
+    <string name="post_shorten">Shorten with on-device AI</string>
+    <string name="post_shortening">Shortening on this phone…</string>
+    <plurals name="post_shortened">
+        <item quantity="one">%d line made shorter. Check that it still says the same.</item>
+        <item quantity="other">%d lines made shorter. Check that they still say the same.</item>
+    </plurals>
+    <string name="post_shorten_kept_edits">The text you changed yourself stays as it is.</string>
+    <string name="post_shorten_nothing">No line was made shorter. The post stays as it was.</string>
+    <string name="post_shorten_undo">Use the original lines</string>
+
+    <string name="post_slides_title">Slides</string>
+    <string name="post_slides_too_little">There is too little text here to make slides from.</string>
+    <!-- Read aloud for a slide: its place, the number of slides, and all its words. -->
+    <string name="post_slide_described">Slide %1$d of %2$d. %3$s</string>
+    <string name="post_slides_change">Change the slides</string>
+    <string name="post_slides_change_help">Words, look and your name</string>
+    <string name="post_slide_previous">Previous slide</string>
+    <string name="post_slide_next">Next slide</string>
+    <string name="post_slide_edit">Edit slide</string>
+    <string name="post_slide_edit_done">Done editing</string>
+    <string name="post_slide_remove">Remove slide</string>
+    <string name="post_slides_undo_all">Undo slide changes</string>
+    <string name="post_slide_text">Words on this slide</string>
+    <string name="post_slide_exact_words">Words in quotation marks should be exactly as they were said or written.</string>
+    <string name="post_slide_detail_site">Where it is from</string>
+    <string name="post_slide_detail_speaker">Who said it</string>
+    <string name="post_slide_detail_source">Author and site</string>
+    <string name="post_slide_too_long">These words do not fit on one slide. Make them shorter.</string>
+    <string name="post_slide_too_long_shareable">These words do not fit on one slide. Make them shorter, or use more slides.</string>
+    <string name="post_slide_share_out">Use %1$d slides</string>
+    <string name="post_slide_too_long_reminder">The words on slide %1$d do not fit yet.</string>
+    <string name="post_slides_name">Your name on the slides</string>
+    <string name="post_slides_name_help">Optional. Kept on this phone for next time.</string>
+    <!-- The four looks of the slides, named after their background. -->
+    <string name="post_look_paper">Paper</string>
+    <string name="post_look_fog">Fog</string>
+    <string name="post_look_clay">Clay</string>
+    <string name="post_look_night">Night</string>
+
+    <string name="post_with_pictures">Include the slides as pictures</string>
+    <string name="post_share">Share post</string>
+    <string name="post_share_with_pictures">Share post and slides</string>
+    <string name="post_save_pictures">Save slides to gallery</string>
+    <string name="post_pdf">PDF for LinkedIn</string>
+    <string name="post_copy_descriptions">Copy picture descriptions</string>
+    <string name="post_descriptions_copied">Picture descriptions copied</string>
+    <string name="post_more_ways">More ways to send it</string>
+    <string name="post_more_ways_help">Open a site, or continue in Write once</string>
+    <string name="post_more_ways_help_slides">Open a site, save the slides, or make a PDF</string>
+    <string name="post_open_composer">Continue in Write once</string>
+    <string name="post_open_composer_text_only">Continue in Write once, text only</string>
+    <string name="post_sites_title">Open a site with it</string>
+    <string name="post_sites_help">Crux copies the text and opens the site. You press Post yourself.</string>
+    <string name="post_sites_help_pictures">Crux copies the text, saves the slides to your gallery and opens the site. You press Post yourself.</string>
+    <!-- X or another site, the most characters it takes, and how many the post has. -->
+    <string name="post_too_long_for_site">%1$s takes up to %2$d characters. This post has %3$d.</string>
+    <string name="post_sites_open_one">Copy text and open %1$s</string>
+    <plurals name="post_sites_open">
+        <item quantity="one">Copy text and open %d site</item>
+        <item quantity="other">Copy text and open %d sites</item>
+    </plurals>
+    <plurals name="post_pictures_saved">
+        <item quantity="one">%d slide saved to your gallery</item>
+        <item quantity="other">%d slides saved to your gallery</item>
+    </plurals>
+    <string name="post_pictures_partly_saved">Only %1$d of %2$d slides could be saved. Check the free space on this phone and try again.</string>
+    <string name="post_pictures_not_saved">The slides could not be saved. Check the free space on this phone and try again.</string>
+    <string name="post_pictures_not_allowed">The slides were not saved. Crux may not add pictures to your gallery. The text can still go without them.</string>
+    <string name="post_share_failed">The share window did not open. You can copy the text instead.</string>
+    <string name="post_task_failed">That did not work. Your post is still here.</string>
+
+    <string name="post_close">Close</string>
+    <string name="post_close_title">Close without your changes?</string>
+    <string name="post_close_body">What you changed or typed here is not kept.</string>
+    <!-- Shown when Android had closed Crux and the same article's post is opened again. -->
+    <string name="post_earlier_work">Your changes from last time are still here.</string>
+    <!-- An old link to the sheet, whose text Crux does not have. -->
+    <string name="post_gone_title">The text is no longer here</string>
+    <string name="post_gone_body">Crux keeps the text only for a while. Open it at its source to start again.</string>
+    <string name="post_gone_open_article">Open the article again</string>
+    <string name="post_gone_open_post">Open the post again</string>
+
+    <!-- Words Crux draws on the slides itself, and the titles of Android's share window. -->
+    <string name="slide_read_full_article">Read the full article</string>
+    <string name="slide_position">%1$d of %2$d</string>
+    <string name="slide_share_with_pictures">Share post and pictures</string>
+    <string name="slide_share_text">Share post</string>
+    <string name="slide_share_pdf">Share slides as PDF</string>
 </resources>

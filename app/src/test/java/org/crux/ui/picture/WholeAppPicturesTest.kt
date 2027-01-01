@@ -16,7 +16,6 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
 import androidx.test.core.app.ApplicationProvider
-import kotlin.reflect.KClass
 import kotlin.test.assertTrue
 import kotlinx.coroutines.runBlocking
 import org.crux.R
@@ -31,7 +30,6 @@ import org.crux.ui.lock.AppLock
 import org.crux.ui.screen.crux.CruxPlatform
 import org.crux.ui.theme.LocalSystemDarkTheme
 import org.junit.Test
-import org.koin.core.context.GlobalContext
 import org.robolectric.annotation.Config
 
 /**
@@ -172,7 +170,7 @@ class WholeAppPicturesTest : ScreenPictureTest() {
                 ProvideAndroidMediaSavePicker { AppContainer(afterInit = { ready = true }) }
             }
         }
-        rule.waitUntil(START_TIMEOUT_MS) { ready }
+        rule.waitWhileTheAppWorks(START_TIMEOUT_MS) { ready }
     }
 
     private fun finishOnboarding(platforms: List<CruxPlatform> = CruxPlatform.entries) {
@@ -215,13 +213,6 @@ class WholeAppPicturesTest : ScreenPictureTest() {
         }
         db.close()
         RssRepository::class.java.getDeclaredMethod("reloadStateFromDb").apply { isAccessible = true }.invoke(feeds)
-    }
-
-    /** By reflection: Koin's build-time check does not know the app's modules from the test sources. */
-    private fun <T : Any> fromApp(type: KClass<T>): T {
-        val koin = GlobalContext.get()
-        val get = koin.javaClass.methods.first { it.name == "get" && it.parameterCount == 3 && it.parameterTypes[0] == KClass::class.java }
-        return type.java.cast(get.invoke(koin, type, null, null))!!
     }
 
     private companion object {

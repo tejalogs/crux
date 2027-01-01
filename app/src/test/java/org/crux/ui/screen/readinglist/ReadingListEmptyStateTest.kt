@@ -19,4 +19,12 @@ class ReadingListEmptyStateTest {
     fun blankSearchWithItemsMeansAFilterHidesThem() {
         assertEquals(ReadingListEmptyState.NoFilterMatch, readingListEmptyState(totalItems = 3, searchQuery = "  "))
     }
+
+    /** "Nothing here with this filter" was said of a folder that simply had nothing in it. */
+    @Test
+    fun anEmptyFolderIsNotBlamedOnAFilter() {
+        assertEquals(ReadingListEmptyState.EmptyFolder, readingListEmptyState(totalItems = 3, searchQuery = "", itemsInFolder = 0))
+        assertEquals(ReadingListEmptyState.NoFilterMatch, readingListEmptyState(totalItems = 3, searchQuery = "", itemsInFolder = 2))
+        assertEquals(ReadingListEmptyState.NothingSaved, readingListEmptyState(totalItems = 0, searchQuery = "", itemsInFolder = 0))
+    }
 }

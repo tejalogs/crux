@@ -20,7 +20,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextAlign
@@ -137,6 +139,7 @@ internal fun RssDigestBanner(
     explainsThumbs: Boolean,
     onPickOthers: () -> Unit,
     modifier: Modifier = Modifier,
+    hasNoOthers: Boolean = false,
 ) {
     val colors = MaterialTheme.colorScheme
     Surface(
@@ -173,6 +176,14 @@ internal fun RssDigestBanner(
                         color = colors.onSurfaceVariant,
                     )
                 }
+                if (hasNoOthers) {
+                    // Read out when it appears: it is the only answer to a tap that changes nothing else.
+                    Text(
+                        text = stringResource(R.string.feed_digest_no_others),
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                    )
+                }
             }
             IconButton(onClick = onPickOthers) {
                 FAIcon(
@@ -184,3 +195,13 @@ internal fun RssDigestBanner(
         }
     }
 }
+
+/** Stands above the list of all stories on a day without picks, which would otherwise look like a digest of everything. */
+@Composable
+internal fun RssNoDigestNote(modifier: Modifier = Modifier) =
+    Text(
+        text = stringResource(R.string.feed_digest_none),
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = modifier.fillMaxWidth().padding(vertical = 4.dp),
+    )

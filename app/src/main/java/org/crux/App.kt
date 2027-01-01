@@ -25,6 +25,8 @@ import org.crux.data.network.PublicUrlValidator
 import org.crux.data.network.ktorClient
 import org.crux.data.privacy.PrivacySettingsRepository
 import org.crux.di.AndroidKoinApplication
+import org.crux.widget.DigestWidget
+import org.crux.widget.SiteWidget
 import org.koin.android.ext.koin.androidContext
 import org.koin.core.component.get
 import org.koin.plugin.module.dsl.startKoin
@@ -85,13 +87,13 @@ class App :
         org.crux.ui.screen.home.CommunityRulesStore.load(this)
         // No check from here: SiteFixesRefresher (started by MainActivity) looks for fixes, and only
         // once onboarding is done, so a fresh install contacts no fix or list host before that.
-        koinApplication.koin.getOrNull<org.crux.data.cache.CacheEvictionManager>()?.let { evictionManager ->
-            CoroutineScope(Dispatchers.IO).launch {
-                runCatching {
-                    evictionManager.triggerBackgroundEvictionIfDue()
-                }
-            }
+        // Keeps the placed widgets true while Crux runs. Without any this ends at once.
+        CoroutineScope(Dispatchers.IO).launch {
+            DigestWidget.get(this@App).watch()
+            SiteWidget.get(this@App).watch()
         }
+        // Old stories are not cleaned up from here: that opens the feeds, which then fetches them, and a widget starts
+        // Crux without a screen. MainActivity does it.
     }
 
     @OptIn(ExperimentalCoilApi::class)

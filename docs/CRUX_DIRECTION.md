@@ -65,7 +65,7 @@ A change belongs in Crux if it makes a site calmer, more private or more reliabl
 
 - More sites, until the five are steady for a month.
 - iOS, desktop or a Play Store build.
-- Cloud AI, a sync server or accounts. On-device writing help stays optional and does not grow.
+- Cloud AI, a sync server or accounts. On-device writing help stays optional: posts and slides made from an article work without a model, and say only what the article says (27 Dec 2026).
 - Request blocking by default, or list scriptlets, on Instagram and LinkedIn.
 - Brave's engine on the five signed-in sites.
 - Scores, streaks, or a daily report that praises or blames.

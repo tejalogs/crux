@@ -1,6 +1,7 @@
 package org.crux.common
 
 import android.content.Context
+import android.net.ConnectivityManager
 import coil3.SingletonImageLoader
 import coil3.request.CachePolicy
 import coil3.request.ImageRequest
@@ -10,7 +11,10 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import org.crux.data.cache.OfflineCacheConfig
+import org.crux.data.cache.OfflineCacheRepository
 import org.crux.data.readinglist.ReadingListItem
+import org.koin.core.context.GlobalContext
 
 public data class PrefetchProgress(
     val isPrefetching: Boolean = false,
@@ -21,14 +25,19 @@ public data class PrefetchProgress(
         get() = if (totalCount > 0) completedCount.toFloat() / totalCount else 0f
 }
 
+/** Downloads the pictures of bookmarks ahead, as far as the two switches in Storage settings allow. */
 public class OfflineMediaPrefetcher(
     private val context: Context,
+    private val config: () -> OfflineCacheConfig = ::savedOfflineConfig,
+    private val isMetered: () -> Boolean = { isNetworkMetered(context) },
 ) {
     private val scope = CoroutineScope(Dispatchers.IO)
     private val _status = MutableStateFlow(PrefetchProgress())
     public val status: StateFlow<PrefetchProgress> = _status.asStateFlow()
 
+    /** What was just saved. Nothing happens when the person turned this off, or wants Wi-Fi for it. */
     public fun prefetchItem(item: ReadingListItem) {
+        if (!downloadsOnSave) return
         val urls =
             buildList {
                 item.authorAvatarUrl?.takeIf { it.isNotBlank() }?.let { add(it) }
@@ -39,7 +48,9 @@ public class OfflineMediaPrefetcher(
         prefetchUrls(urls)
     }
 
-    public fun prefetchAll(items: List<ReadingListItem>) {
+    /** All of them, on a tap. False when that has to wait for Wi-Fi, so the caller can say so. */
+    public fun prefetchAll(items: List<ReadingListItem>): Boolean {
+        if (waitsForWifi()) return false
         val allUrls =
             items
                 .flatMap { item ->
@@ -50,9 +61,13 @@ public class OfflineMediaPrefetcher(
                 }.distinct()
                 .filter { it.startsWith("http://") || it.startsWith("https://") }
 
-        if (allUrls.isEmpty()) return
         prefetchUrls(allUrls)
+        return true
     }
+
+    internal val downloadsOnSave: Boolean get() = config().prefetchMediaForReadingList && !waitsForWifi()
+
+    private fun waitsForWifi(): Boolean = config().wifiOnlyPrefetch && isMetered()
 
     public fun prefetchUrls(urls: List<String>) {
         if (urls.isEmpty()) return
@@ -91,3 +106,10 @@ public class OfflineMediaPrefetcher(
         return diskCache.openSnapshot(url)?.use { true } ?: false
     }
 }
+
+private fun savedOfflineConfig(): OfflineCacheConfig =
+    GlobalContext.getOrNull()?.get<OfflineCacheRepository>()?.settings?.value ?: OfflineCacheConfig.Default
+
+/** Mobile data, a hotspot, or not known, which counts as metered. */
+private fun isNetworkMetered(context: Context): Boolean =
+    runCatching { context.getSystemService(ConnectivityManager::class.java)?.isActiveNetworkMetered }.getOrNull() ?: true

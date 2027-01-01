@@ -42,11 +42,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
 import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
 import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -166,9 +166,14 @@ internal fun HomeTimelineScreen(
         timelinePresenter()
     }
     val scope = rememberCoroutineScope()
+    val tabRequests = LocalHomeTabRequests.current
+    if (tabRequests?.isHeld == true) return
 
     if (LocalGlobalAppearance.current.deckMode && isBigScreen()) {
+        val deck = rememberLazyListState()
+        state.tabState.onSuccess { tabs -> FollowTabRequests(tabRequests, deck, tabs) }
         LazyRow(
+            state = deck,
             modifier =
                 Modifier
                     .consumeWindowInsets(
@@ -406,6 +411,7 @@ internal fun HomeTimelineScreen(
             Box(modifier = Modifier.fillMaxSize()) {
                 state.pagerState.onSuccess { pagerState ->
                     state.tabState.onSuccess { tabState ->
+                        FollowTabRequests(tabRequests, pagerState, tabState)
                         if (tabState.isEmpty()) {
                             HomeEmptyState(
                                 onManagePlatforms = toLogin,
@@ -759,26 +765,3 @@ private fun HomeEmptyState(
         }
     }
 }
-
-/**
- * Switches the home pager to [index]. The slide animation composes every page it passes, which
- * would briefly wake a live site's WebView (its renderer and network) on the way, so it jumps
- * whenever a live web tab is at either end or in between, and slides only between other feeds.
- */
-internal suspend fun PagerState.switchToTab(
-    tabs: List<UiTimelineTabItem>,
-    index: Int,
-) {
-    if (shouldJumpBetweenTabs(currentPage, index) { tabs.getOrNull(it)?.liveWebSite() != null }) {
-        scrollToPage(index)
-    } else {
-        animateScrollToPage(index)
-    }
-}
-
-/** True when moving from page [from] to [to] would show or pass a live web tab. */
-internal fun shouldJumpBetweenTabs(
-    from: Int,
-    to: Int,
-    isLiveWebTab: (Int) -> Boolean,
-): Boolean = (minOf(from, to)..maxOf(from, to)).any(isLiveWebTab)

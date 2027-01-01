@@ -20,4 +20,32 @@
     </plurals>
     <string name="ux_rss_sync_all_failed">Couldn\'t update any feeds. Check your connection.</string>
     <string name="ux_rss_sync_open_subscriptions">Open subscriptions</string>
+
+    <!-- Suggested feeds, by topic, in the sheet that adds a feed. -->
+    <string name="ux_rss_suggested_title">Suggested feeds</string>
+    <string name="ux_rss_suggested_subtitle">Follow a whole topic, or add feeds one by one. You can remove any of them later.</string>
+    <string name="ux_rss_topic_follow_all">Follow all %1$d</string>
+    <plurals name="ux_rss_topic_follow_rest">
+        <item quantity="one">Follow %1$d more</item>
+        <item quantity="other">Follow %1$d more</item>
+    </plurals>
+    <string name="ux_rss_topic_all_followed">You follow all %1$d of these</string>
+    <plurals name="ux_rss_topic_added">
+        <item quantity="one">%1$d feed added</item>
+        <item quantity="other">%1$d feeds added</item>
+    </plurals>
+    <plurals name="ux_rss_topic_not_saved">
+        <item quantity="one">%1$d feed couldn\'t be saved. Try again.</item>
+        <item quantity="other">%1$d feeds couldn\'t be saved. Try again.</item>
+    </plurals>
+    <string name="ux_rss_topic_no_articles_yet">Couldn\'t get their articles yet. Check your connection, then refresh your feeds.</string>
+    <string name="ux_rss_feed_add">Add</string>
+    <string name="ux_rss_feed_added">Added</string>
+    <!-- For a screen reader: every button in the list says which feed it adds. -->
+    <string name="ux_rss_feed_add_named">Add %1$s</string>
+    <string name="ux_rss_feed_added_named">%1$s, added</string>
+
+    <!-- The list of starter feeds in setup. -->
+    <string name="ux_rss_starter_group_picked">Picked for you</string>
+    <string name="ux_rss_starter_select_topic">Select these</string>
 </resources>

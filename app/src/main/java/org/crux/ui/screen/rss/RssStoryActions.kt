@@ -86,7 +86,7 @@ internal fun StoryActions(
             activeIcon = FontAwesomeIcons.Solid.Bookmark,
             label = stringResource(if (story.isSaved) R.string.rss_card_bookmark_edit else R.string.rss_card_bookmark_save),
             isActive = story.isSaved,
-            activeState = stringResource(R.string.omni_scribe_saved),
+            activeState = stringResource(R.string.bookmark_state_saved),
             onClick = actions.onBookmark,
         )
         StoryMenu(story = story, meta = meta, actions = actions)

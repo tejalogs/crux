@@ -35,7 +35,6 @@
     <string name="crux_onboarding_rss_close">Close the list</string>
     <string name="crux_onboarding_rss_added">Already in your feeds</string>
     <string name="crux_onboarding_rss_select_recommended">Recommended (%1$d)</string>
-    <string name="crux_onboarding_rss_select_all">Select all</string>
     <string name="crux_onboarding_rss_deselect_all">Clear</string>
 
     <!-- Signing in -->

@@ -5,20 +5,10 @@ import org.junit.Test
 
 class SlideCounterTest {
     @Test
-    fun padsSingleDigitsToTwo() {
-        assertEquals("01/04", slideCounter(1, 4))
+    fun numbersHaveAtLeastTwoDigits() {
         assertEquals("09", slideNumber(9))
-    }
-
-    @Test
-    fun doesNotPrefixTwoDigitNumbersWithAnExtraZero() {
-        // The old "0${i}/0${total}" format produced "010/012" here.
-        assertEquals("10/12", slideCounter(10, 12))
+        // The old "0${i}" format produced "012" here.
         assertEquals("12", slideNumber(12))
-    }
-
-    @Test
-    fun keepsThreeDigitNumbersIntact() {
-        assertEquals("100/120", slideCounter(100, 120))
+        assertEquals("100", slideNumber(100))
     }
 }

@@ -1,8 +1,12 @@
 package org.crux.ui.screen.rss
 
+import org.crux.rss.DigestReason
+import org.crux.rss.DigestReasonKind
 import org.crux.rss.RssArticle
 import org.crux.rss.RssDigestEntry
 import org.crux.rss.RssFeedDisplayMode
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -22,7 +26,9 @@ class DigestOfTheDayTest {
         isRead = read,
     )
 
-    private fun entries(vararg ids: String) = ids.map { RssDigestEntry(article(it), 1.0, "Why $it") }
+    private fun why(id: String) = DigestReason(DigestReasonKind.YOUR_TOPICS, names = listOf(id))
+
+    private fun entries(vararg ids: String) = ids.map { RssDigestEntry(article(it), 1.0, why(it)) }
 
     private fun articles(
         vararg ids: String,
@@ -61,7 +67,7 @@ class DigestOfTheDayTest {
     fun `a new day starts new picks`() {
         val held = DigestDay(DAY, listOf(DigestPick("a", "Why a")))
         val next = nextDigestDay(held, DAY + 1, entries("x"), articles("a", "x", read = setOf("a")))
-        assertEquals(DigestDay(DAY + 1, listOf(DigestPick("x", "Why x"))), next)
+        assertEquals(DigestDay(DAY + 1, listOf(DigestPick("x", reason = "", why = why("x")))), next)
     }
 
     @Test
@@ -96,6 +102,36 @@ class DigestOfTheDayTest {
     fun `a kept day survives being written down`() {
         val held = DigestDay(DAY, listOf(DigestPick("a", "Long read \u00b7 6 min"), DigestPick("b", "", isExplore = true)))
         assertEquals(held, digestDayFrom(held.written()))
+    }
+
+    @Test
+    fun `a day saved by an earlier version still loads`() {
+        val saved = """{"day":20261225,"picks":[{"articleId":"a","reason":"Long read \u00b7 6 min \u00b7 Field Notes"},{"articleId":"b","reason":"Explore \u00b7 Field Notes","isExplore":true}],"isChosen":true}"""
+        val day = digestDayFrom(saved)!!
+        assertEquals(listOf("a", "b"), day.picks.map { it.articleId })
+        assertTrue(day.isChosen && day.picks.last().isExplore)
+        assertEquals("Long read", reasonWorthSaying(day.picks.first().reason, "Field Notes"))
+        assertEquals(null, day.picks.first().why)
+    }
+
+    /** What the app looked like before reasons were facts. */
+    @Serializable
+    private data class EarlierPick(val articleId: String, val reason: String, val isExplore: Boolean = false)
+
+    @Serializable
+    private data class EarlierDay(val day: Long, val picks: List<EarlierPick>, val isChosen: Boolean = false)
+
+    @Test
+    fun `an earlier version can read a day saved now`() {
+        val written = digestDayOf(DAY, entries("a", "b")).written()
+        val read = Json { ignoreUnknownKeys = true }.decodeFromString(EarlierDay.serializer(), written)
+        assertEquals(listOf(EarlierPick("a", ""), EarlierPick("b", "")), read.picks)
+    }
+
+    @Test
+    fun `a reason from a later version is left out, not the day`() {
+        val saved = """{"day":20261225,"picks":[{"articleId":"a","reason":"","why":{"kind":"FROM_THE_FUTURE","count":3}}]}"""
+        assertEquals(DigestReasonKind.NONE, digestDayFrom(saved)!!.picks.single().why!!.kind)
     }
 
     @Test

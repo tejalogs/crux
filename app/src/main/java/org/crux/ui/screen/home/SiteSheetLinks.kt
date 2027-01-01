@@ -42,7 +42,7 @@ import org.crux.ui.theme.segmentedShapes2
  * The end of a site's sheet: which rules the page runs with, and the ways on to other screens.
  */
 
-/** "Rules updated 23 December" with "Check now", and the reason when some things may show. */
+/** How new the rules are with "Check now", and the reason when some things may show. */
 @Composable
 internal fun SheetRulesLine(
     state: SiteSheetState,
@@ -119,6 +119,14 @@ internal fun RulesCheckRow(
     }
 }
 
+/** "Checked 31 December. Crux's own rules are from 17 December." */
+@Composable
+internal fun updatedRulesText(rules: SheetRules.Updated): String {
+    val from = rules.date?.asSheetDate() ?: return stringResource(R.string.site_sheet_rules_version, rules.version)
+    val checked = rules.checkedOn?.asSheetDate() ?: return stringResource(R.string.site_sheet_rules_updated, from)
+    return stringResource(R.string.site_sheet_rules_checked, checked, from)
+}
+
 @Composable
 private fun rulesText(
     rules: SheetRules,
@@ -138,9 +146,7 @@ private fun rulesText(
         RulesCheck.Failed -> stringResource(R.string.site_sheet_rules_failed)
         RulesCheck.Idle ->
             when (rules) {
-                is SheetRules.Updated ->
-                    rules.date?.let { stringResource(R.string.site_sheet_rules_updated, it.asSheetDate()) }
-                        ?: stringResource(R.string.site_sheet_rules_version, rules.version)
+                is SheetRules.Updated -> updatedRulesText(rules)
                 SheetRules.BuiltIn -> stringResource(R.string.site_sheet_rules_built_in)
                 SheetRules.FixesOff -> stringResource(R.string.site_sheet_rules_off)
             }

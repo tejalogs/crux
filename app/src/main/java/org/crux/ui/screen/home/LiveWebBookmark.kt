@@ -4,12 +4,10 @@ import android.webkit.WebView
 import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -30,12 +28,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
@@ -47,7 +43,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -61,6 +56,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -84,7 +80,6 @@ import compose.icons.fontawesomeicons.solid.FolderPlus
 import compose.icons.fontawesomeicons.solid.Heart
 import compose.icons.fontawesomeicons.solid.LayerGroup
 import compose.icons.fontawesomeicons.solid.Microchip
-import compose.icons.fontawesomeicons.solid.Plus
 import compose.icons.fontawesomeicons.solid.Rss
 import compose.icons.fontawesomeicons.solid.Star
 import compose.icons.fontawesomeicons.solid.WandMagicSparkles
@@ -96,7 +91,6 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.crux.R
 import org.crux.common.OfflineMediaPrefetcher
-import org.crux.data.readinglist.BookmarkFolder
 import org.crux.data.readinglist.DEFAULT_BOOKMARK_FOLDER_ID
 import org.crux.data.readinglist.ReadingListItem
 import org.crux.data.readinglist.ReadingListLoadProblem
@@ -809,14 +803,14 @@ internal fun SaveToBookmarkFolderSheet(
                     }
                     Column {
                         Text(
-                            text = if (existingItem != null) "Saved in Universal Bookmarks" else "Save to Universal Bookmarks",
+                            text = stringResource(if (existingItem != null) R.string.bookmarks_sheet_saved else R.string.bookmarks_sheet_save),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
                         Text(
-                            text = "Organize across folders with offline copies",
+                            text = stringResource(R.string.bookmarks_sheet_hint),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
@@ -924,7 +918,7 @@ internal fun SaveToBookmarkFolderSheet(
                         modifier = Modifier.size(14.dp),
                     )
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("New folder", style = MaterialTheme.typography.labelLarge)
+                    Text(stringResource(R.string.bookmarks_folder_new), style = MaterialTheme.typography.labelLarge)
                 }
             }
 
@@ -979,7 +973,7 @@ internal fun SaveToBookmarkFolderSheet(
                                     fontWeight = FontWeight.Bold,
                                 )
                                 Text(
-                                    text = "$count saved",
+                                    text = stringResource(R.string.bookmarks_count, count),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
@@ -1112,141 +1106,4 @@ internal fun SaveToBookmarkFolderSheet(
             }
         }
     }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-internal fun CreateBookmarkFolderDialog(
-    onDismiss: () -> Unit,
-    onCreate: (name: String, iconName: String, colorHex: Long) -> Unit,
-    initialName: String = "",
-    initialIcon: String = "bolt",
-    initialColor: Long = BOOKMARK_FOLDER_COLORS.first(),
-    isEditing: Boolean = false,
-) {
-    var folderName by remember(initialName) { mutableStateOf(initialName) }
-    var selectedIcon by remember(initialIcon) { mutableStateOf(initialIcon) }
-    var selectedColor by remember(initialColor) { mutableLongStateOf(initialColor) }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = {
-            Text(
-                text = if (isEditing) "Edit Folder" else "New Bookmark Folder",
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
-            )
-        },
-        text = {
-            Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
-            ) {
-                OutlinedTextField(
-                    value = folderName,
-                    onValueChange = { folderName = it },
-                    label = { Text("Folder name") },
-                    placeholder = { Text("e.g. Design Inspo, AI Research, Must Read") },
-                    singleLine = true,
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-
-                Text(
-                    text = "Color",
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    BOOKMARK_FOLDER_COLORS.forEach { hex ->
-                        val color = Color(hex)
-                        val isSelected = selectedColor == hex
-                        Box(
-                            modifier =
-                                Modifier
-                                    .size(34.dp)
-                                    .clip(CircleShape)
-                                    .background(color)
-                                    .clickable { selectedColor = hex },
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            if (isSelected) {
-                                FAIcon(
-                                    imageVector = FontAwesomeIcons.Solid.Check,
-                                    contentDescription = null,
-                                    tint = Color.White,
-                                    modifier = Modifier.size(14.dp),
-                                )
-                            }
-                        }
-                    }
-                }
-
-                Text(
-                    text = "Icon",
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    BOOKMARK_FOLDER_ICONS.forEach { (iconKey, iconVec) ->
-                        val isSelected = selectedIcon == iconKey
-                        val accent = Color(selectedColor)
-                        Surface(
-                            onClick = { selectedIcon = iconKey },
-                            shape = RoundedCornerShape(10.dp),
-                            color =
-                                if (isSelected) {
-                                    accent.copy(alpha = 0.2f)
-                                } else {
-                                    MaterialTheme.colorScheme.surfaceContainerHigh
-                                },
-                            border =
-                                if (isSelected) {
-                                    BorderStroke(1.5.dp, accent)
-                                } else {
-                                    null
-                                },
-                            modifier = Modifier.size(40.dp),
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                FAIcon(
-                                    imageVector = iconVec,
-                                    contentDescription = iconKey,
-                                    tint = if (isSelected) accent else MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(16.dp),
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            Button(
-                onClick = {
-                    if (folderName.isNotBlank()) {
-                        onCreate(folderName.trim(), selectedIcon, selectedColor)
-                    }
-                },
-                enabled = folderName.isNotBlank(),
-            ) {
-                if (!isEditing) {
-                    FAIcon(imageVector = FontAwesomeIcons.Solid.Plus, contentDescription = null, modifier = Modifier.size(14.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                }
-                Text(if (isEditing) "Save" else "Create")
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Cancel")
-            }
-        },
-    )
 }

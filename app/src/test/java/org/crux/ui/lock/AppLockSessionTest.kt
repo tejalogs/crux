@@ -164,7 +164,9 @@ class AppLockSessionTest {
         assertNull(deferred.offer("crux://a", unlocked = false))
         assertNull(deferred.offer("crux://b", unlocked = false))
         assertNull(deferred.release(unlocked = false))
+        assertTrue(deferred.isWaiting)
         assertEquals("crux://b", deferred.release(unlocked = true))
+        assertFalse(deferred.isWaiting)
         assertNull(deferred.release(unlocked = true))
     }
 

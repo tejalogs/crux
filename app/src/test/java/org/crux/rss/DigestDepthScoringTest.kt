@@ -8,18 +8,9 @@ import org.junit.Test
 
 class DigestDepthScoringTest {
     private val tolerance = 0.002
-    private val base = 0.70 * 0.5
 
     private val hnUrl = "https://news.ycombinator.com/item?id=1"
     private val lobstersUrl = "https://lobste.rs/s/abc123"
-
-    private fun total(
-        ageHours: Double,
-        slow: Boolean,
-        length: Double,
-        discussion: Double,
-    ): Double =
-        base + DigestDepthScoring.recencyBoost(ageHours, slow) + DigestDepthScoring.depthPrior(length, discussion)
 
     private fun article(
         id: String,
@@ -45,83 +36,63 @@ class DigestDepthScoringTest {
         wordCount = wordCount,
     )
 
-    @Test
-    fun workedExampleA_arsNewsFastFeed() {
-        val l = DigestDepthScoring.lengthScore(450, isLongFormFeed = false)
-        assertEquals(0.151, DigestDepthScoring.recencyBoost(2.0, false), tolerance)
-        assertEquals(0.05, l, tolerance)
-        assertEquals(0.010, DigestDepthScoring.depthPrior(l, 0.0), tolerance)
-        assertEquals(0.512, total(2.0, false, l, 0.0), tolerance)
+    private fun score(
+        words: Int?,
+        gapDays: Double?,
+        ageDays: Double,
+        isLongForm: Boolean = false,
+        discussion: Double = 0.0,
+        type: ArticleType = ArticleType.ARTICLE,
+    ): Double {
+        val depth = DigestDepthScoring.depth(DigestDepthScoring.lengthScore(words, isLongForm), discussion)
+        return DigestDepthScoring.storyScore(type, depth, FeedRhythm(gapDays), ageDays)
     }
 
     @Test
-    fun workedExampleB_hnBest() {
-        val c = DigestDepthScoring.discussionScore(hnUrl, 344, 1057, isCuratedDiscussionFeed = true)
-        assertEquals(1.0, c, tolerance)
-        assertEquals(0.125, DigestDepthScoring.recencyBoost(30.0, true), tolerance)
-        assertEquals(0.200, DigestDepthScoring.depthPrior(0.0, c), tolerance)
-        assertEquals(0.675, total(30.0, true, 0.0, c), tolerance)
-    }
-
-    @Test
-    fun workedExampleC_noemaEssay() {
-        val l = DigestDepthScoring.lengthScore(5000, isLongFormFeed = true)
-        assertEquals(1.0, l, tolerance)
-        assertEquals(0.086, DigestDepthScoring.recencyBoost(74.0, true), tolerance)
-        assertEquals(0.200, DigestDepthScoring.depthPrior(l, 0.0), tolerance)
-        assertEquals(0.636, total(74.0, true, l, 0.0), tolerance)
-    }
-
-    @Test
-    fun workedExampleF_hnMidList() {
-        val c = DigestDepthScoring.discussionScore(hnUrl, 73, 246, isCuratedDiscussionFeed = true)
-        assertEquals(0.767, c, tolerance)
-        assertEquals(0.127, DigestDepthScoring.recencyBoost(28.0, true), tolerance)
-        assertEquals(0.153, DigestDepthScoring.depthPrior(0.0, c), tolerance)
-        assertEquals(0.630, total(28.0, true, 0.0, c), tolerance)
-    }
-
-    @Test
-    fun workedExampleE_aeonDekOnlyLongFormFeed() {
-        val l = DigestDepthScoring.lengthScore(null, isLongFormFeed = true)
-        assertEquals(0.6, l, tolerance)
-        assertEquals(0.147, DigestDepthScoring.recencyBoost(10.0, true), tolerance)
-        assertEquals(0.120, DigestDepthScoring.depthPrior(l, 0.0), tolerance)
-        assertEquals(0.617, total(10.0, true, l, 0.0), tolerance)
-    }
-
-    @Test
-    fun workedExampleD_lobstersCountsUnknown() {
-        val c = DigestDepthScoring.discussionScore(lobstersUrl, null, null, isCuratedDiscussionFeed = true)
-        assertEquals(0.5, c, tolerance)
-        assertEquals(0.119, DigestDepthScoring.recencyBoost(36.0, true), tolerance)
-        assertEquals(0.100, DigestDepthScoring.depthPrior(0.0, c), tolerance)
-        assertEquals(0.569, total(36.0, true, 0.0, c), tolerance)
-    }
-
-    @Test
-    fun newOrderIsBCFEDA() {
-        val scores =
+    fun `worked examples stand in the order a reader would choose`() {
+        val hnBest = DigestDepthScoring.discussionScore(hnUrl, 344, 1057, isCuratedDiscussionFeed = true)
+        val order =
             mapOf(
-                "A" to total(2.0, false, DigestDepthScoring.lengthScore(450, false), 0.0),
-                "B" to total(30.0, true, 0.0, DigestDepthScoring.discussionScore(hnUrl, 344, 1057, true)),
-                "C" to total(74.0, true, 1.0, 0.0),
-                "F" to total(28.0, true, 0.0, DigestDepthScoring.discussionScore(hnUrl, 73, 246, true)),
-                "E" to total(10.0, true, 0.6, 0.0),
-                "D" to total(36.0, true, 0.0, DigestDepthScoring.discussionScore(lobstersUrl, null, null, true)),
+                "monthly essay, ten days old" to score(3_000, gapDays = 30.0, ageDays = 10.0),
+                "much discussed, a day old" to score(null, gapDays = 0.05, ageDays = 1.0, discussion = hnBest),
+                "bare link, an hour old" to score(null, gapDays = 0.05, ageDays = 0.04),
+                "podcast page of a weekly feed" to score(800, gapDays = 7.0, ageDays = 1.0, type = ArticleType.ROUND_UP_OR_AUDIO),
+                "best kettles" to score(2_000, gapDays = 0.05, ageDays = 0.1, type = ArticleType.SHOPPING),
             )
-        assertEquals(listOf("B", "C", "F", "E", "D", "A"), scores.entries.sortedByDescending { it.value }.map { it.key })
+        assertEquals(order.keys.toList(), order.entries.sortedByDescending { it.value }.map { it.key })
+        assertTrue("the first three are worth offering", order.values.take(3).all { it >= RssDigestRanker.SCORE_FLOOR })
+        assertTrue("the last two are not", order.values.drop(3).none { it >= RssDigestRanker.SCORE_FLOOR })
     }
 
     @Test
-    fun lengthScoreAnchors() {
-        assertEquals(0.0, DigestDepthScoring.lengthScore(399, false), 1e-9)
-        assertEquals(0.0, DigestDepthScoring.lengthScore(400, false), 1e-9)
-        // ln(words / 400) / ln 10: the spec rounds these to 0.40 and 0.70.
-        assertEquals(0.398, DigestDepthScoring.lengthScore(1000, false), tolerance)
-        assertEquals(0.699, DigestDepthScoring.lengthScore(2000, false), tolerance)
-        assertEquals(1.0, DigestDepthScoring.lengthScore(9000, false), 1e-9)
-        assertEquals(0.0, DigestDepthScoring.lengthScore(null, false), 1e-9)
+    fun `longer is better only up to a point`() {
+        fun length(words: Int?) = DigestDepthScoring.lengthScore(words, isLongFormFeed = false)
+        assertEquals(0.1, length(20), 1e-9)
+        assertEquals(0.1, length(150), 1e-9)
+        assertEquals(0.4, length(375), 1e-9)
+        assertEquals(0.7, length(600), 1e-9)
+        assertEquals(1.0, length(1_000), 1e-9)
+        assertEquals(1.0, length(4_000), 1e-9)
+        assertEquals(0.75, length(8_000), 1e-9)
+        assertEquals(0.5, length(16_000), 1e-9)
+        assertTrue(length(16_000) < length(2_000))
+        assertEquals(0.5, length(null), 1e-9)
+        assertEquals(0.6, DigestDepthScoring.lengthScore(null, isLongFormFeed = true), 1e-9)
+    }
+
+    @Test
+    fun `a teaser of twenty-five words counts as unknown length`() {
+        val teasers = listOf(25, 27, 26, 29).mapIndexed { i, w -> article("t$i", "https://a.com/$i", feedId = 1, wordCount = w) }
+        val notes = listOf(40, 110, 220, 877, 58).mapIndexed { i, w -> article("n$i", "https://b.com/$i", feedId = 2, wordCount = w) }
+        assertEquals(setOf(1L), DigestDepthScoring.teaserFeeds(teasers + notes))
+        assertNull(DigestDepthScoring.wordsOfWholePiece(teasers.first(), isTeaserFeed = true))
+        assertEquals("a short note is short", 40, DigestDepthScoring.wordsOfWholePiece(notes.first(), isTeaserFeed = false))
+        val readInFull = teasers.first().copy(wordCount = 580, cachedFullHtml = "")
+        assertEquals("the page was read in full", 580, DigestDepthScoring.wordsOfWholePiece(readInFull, isTeaserFeed = true))
+        assertTrue("two short texts do not show that a feed carries whole ones", DigestDepthScoring.isTeaserFeed(listOf(20, 20)))
+        assertFalse(DigestDepthScoring.isTeaserFeed(listOf(20, 700)))
+        assertFalse(DigestDepthScoring.isTeaserFeed(emptyList()))
+        assertEquals(setOf(2L), DigestDepthScoring.feedsWithWholeTexts(teasers + notes + readInFull.copy(wordCount = 900)))
     }
 
     @Test

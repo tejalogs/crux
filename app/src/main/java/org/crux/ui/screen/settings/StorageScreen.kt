@@ -1,6 +1,7 @@
 package org.crux.ui.screen.settings
 
 import android.content.Context
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -422,7 +423,9 @@ internal fun StorageScreen(onBack: () -> Unit) {
                 SegmentedListItem(
                     modifier = Modifier.settingsSearchTarget("reading_list_cache"),
                     onClick = {
-                        prefetcher.prefetchAll(readingListItems)
+                        if (!prefetcher.prefetchAll(readingListItems)) {
+                            Toast.makeText(context, R.string.bookmarks_pictures_need_wifi, Toast.LENGTH_LONG).show()
+                        }
                     },
                     shapes = ListItemDefaults.last(),
                     content = {

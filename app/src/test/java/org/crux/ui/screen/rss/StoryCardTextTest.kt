@@ -9,6 +9,7 @@ class StoryCardTextTest {
     fun `a reason that only repeats the source or the time is left out`() {
         assertNull(reasonWorthSaying("Fresh today \u00b7 Field Notes", "Field Notes"))
         assertNull(reasonWorthSaying("Balanced pick \u00b7 Field Notes", "Field Notes"))
+        assertNull(reasonWorthSaying("Explore \u00b7 Field Notes", "Field Notes"))
         assertNull(reasonWorthSaying("", "Field Notes"))
         assertNull(reasonWorthSaying(null, "Field Notes"))
     }
@@ -17,7 +18,6 @@ class StoryCardTextTest {
     fun `the source and the minutes are not said twice`() {
         assertEquals("Long read", reasonWorthSaying("Long read \u00b7 6 min \u00b7 Field Notes", "Field Notes"))
         assertEquals("Long-form", reasonWorthSaying("Long-form \u00b7 Field Notes", "Field Notes"))
-        assertEquals("Explore", reasonWorthSaying("Explore \u00b7 Field Notes", "Field Notes"))
     }
 
     @Test

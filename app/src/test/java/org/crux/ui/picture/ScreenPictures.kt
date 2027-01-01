@@ -17,13 +17,17 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.ComposeUiFlags
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.platform.AndroidUiDispatcher
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import java.io.File
+import java.util.concurrent.TimeUnit
 import kotlin.coroutines.ContinuationInterceptor
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.job
 import org.crux.App
 import org.crux.data.model.appearance.GlobalAppearance
 import org.crux.rss.RssPreferences
@@ -36,14 +40,20 @@ import org.crux.ui.screen.home.calm.CalmSession
 import org.crux.ui.screen.home.calm.CalmSettingsStore
 import org.crux.ui.screen.home.calm.DayLog
 import org.crux.ui.theme.CruxTheme
+import org.crux.widget.DigestWidget
+import org.crux.widget.SiteWidget
 import org.junit.After
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.runner.RunWith
+import org.koin.core.context.GlobalContext
 import org.koin.core.context.stopKoin
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.EmptyCoroutineContext
+import kotlin.reflect.KClass
 
 /** A common phone, 412 by 915 dp, drawn at 2x. */
 internal const val PICTURE_PHONE = "w412dp-h915dp-xhdpi"
@@ -61,9 +71,12 @@ internal const val PICTURE_TALL_PHONE = "w412dp-h2600dp-xhdpi"
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [35], application = App::class, qualifiers = PICTURE_PHONE)
-abstract class ScreenPictureTest {
+abstract class ScreenPictureTest(
+    /** [NO_MOTION] for a test that goes from one screen to another. */
+    motion: CoroutineContext = EmptyCoroutineContext,
+) {
     @get:Rule
-    val rule = createAndroidComposeRule<ComponentActivity>()
+    val rule = createAndroidComposeRule<ComponentActivity>(motion)
 
     init {
         allowScreenPictures()
@@ -72,7 +85,10 @@ abstract class ScreenPictureTest {
     }
 
     @After
-    fun stopApp() = stopKoin()
+    fun stopApp() {
+        stopLoadingFeeds()
+        stopKoin()
+    }
 
     /** Shows [content] in Crux's own theme and saves the picture. */
     internal fun picture(
@@ -101,6 +117,12 @@ abstract class ScreenPictureTest {
     ) = assertSays(rule.activity.getString(text, *values))
 }
 
+/** Screens change at once. The curve they move along needs a library that is there only on a phone. */
+internal val NO_MOTION: CoroutineContext =
+    object : MotionDurationScale {
+        override val scaleFactor = 0f
+    }
+
 /** Stores kept in a static field outlive one test's app; the next test must read its own. */
 private val STORES_KEPT_IN_A_FIELD =
     listOf(
@@ -112,12 +134,30 @@ private val STORES_KEPT_IN_A_FIELD =
         CalmSettingsStore::class,
         CalmSession::class,
         InstagramCareStore::class,
+        DigestWidget::class,
+        SiteWidget::class,
     )
 
 private fun forgetLastApp() =
     STORES_KEPT_IN_A_FIELD.forEach { store ->
         store.java.getDeclaredField("instance").apply { isAccessible = true }.set(null, null)
     }
+
+/**
+ * The feed reads its stories in the background as soon as it is made. The database is closed when a test ends, and a
+ * read that is cut off by that fails some later test, one that has nothing to do with it.
+ */
+private fun stopLoadingFeeds() {
+    fun field(name: String) = RssRepository::class.java.getDeclaredField(name).apply { isAccessible = true }
+    val feeds = field("instance").get(null) ?: return
+    val work = (field("scope").get(feeds) as CoroutineScope).coroutineContext.job
+    work.cancel()
+    val giveUpAt = System.nanoTime() + TimeUnit.SECONDS.toNanos(FEED_STOP_SECONDS)
+    while (!work.isCompleted && !field("initialized").getBoolean(feeds) && System.nanoTime() < giveUpAt) Thread.sleep(FEED_LOOK_MS)
+}
+
+private const val FEED_STOP_SECONDS = 2L
+private const val FEED_LOOK_MS = 5L
 
 /**
  * Every presenter runs on Compose's one main dispatcher, which outlives a test. A test that ends while
@@ -156,24 +196,50 @@ private fun PictureTheme(
     }
 }
 
+/**
+ * Waits for something that is not on the screen, such as a setting that a presenter writes down. The rule's own wait
+ * only sleeps between two looks, and on the JVM the app's main thread stands still meanwhile: work that was not done
+ * when the wait began would never be done. So the app is let go on before each look.
+ */
+internal fun ComposeTestRule.waitWhileTheAppWorks(
+    timeoutMillis: Long,
+    condition: () -> Boolean,
+) = waitUntil(timeoutMillis) {
+    waitForIdle()
+    condition()
+}
+
+/**
+ * One of the running app's own services. By reflection: Koin's build-time check does not know the app's modules from
+ * the test sources.
+ */
+internal fun <T : Any> fromApp(type: KClass<T>): T {
+    val koin = GlobalContext.get()
+    val get = koin.javaClass.methods.first { it.name == "get" && it.parameterCount == 3 && it.parameterTypes[0] == KClass::class.java }
+    return type.java.cast(get.invoke(koin, type, null, null))!!
+}
+
 /** Saves every window on screen, a sheet or a dialog drawn over the page under it. */
 internal fun ComposeTestRule.savePicture(name: String): File {
     waitForIdle()
+    return runOnIdle { saveWindows(name) }
+}
+
+/** [savePicture] without the wait, on the main thread, for what never comes to rest in a test. */
+internal fun saveWindows(name: String): File {
     val file = File("build/screens", "$name.png")
-    runOnIdle {
-        val roots = windowRoots()
-        val bitmap = Bitmap.createBitmap(roots.first().width, roots.first().height, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(bitmap)
-        roots.forEach { root ->
-            val at = IntArray(2).also(root::getLocationOnScreen)
-            canvas.save()
-            canvas.translate(at[0].toFloat(), at[1].toFloat())
-            root.draw(canvas)
-            canvas.restore()
-        }
-        file.parentFile?.mkdirs()
-        file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    val roots = windowRoots()
+    val bitmap = Bitmap.createBitmap(roots.first().width, roots.first().height, Bitmap.Config.ARGB_8888)
+    val canvas = Canvas(bitmap)
+    roots.forEach { root ->
+        val at = IntArray(2).also(root::getLocationOnScreen)
+        canvas.save()
+        canvas.translate(at[0].toFloat(), at[1].toFloat())
+        root.draw(canvas)
+        canvas.restore()
     }
+    file.parentFile?.mkdirs()
+    file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
     return file
 }
 

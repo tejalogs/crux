@@ -4,11 +4,12 @@ private const val BETWEEN = " \u00b7 "
 private val MINUTES = Regex("\\d+ min")
 
 /** Reasons that say no more than the card's own line of source and time. */
-private val SAYS_NOTHING_NEW = setOf("Fresh today", "Balanced pick")
+private val SAYS_NOTHING_NEW = setOf("Fresh today", "Balanced pick", "Explore")
 
 /**
- * What is worth saying about why the digest picked a story, or null. The ranker's reasons end in the
- * source and carry the reading time; the card shows both already.
+ * What is worth saying of a reason that an earlier version of the app saved as finished words, or null.
+ * Those end in the source and carry the reading time; the card shows both already. New picks carry a
+ * [org.crux.rss.DigestReason] instead, which [words] puts into words.
  */
 internal fun reasonWorthSaying(
     reason: String?,
