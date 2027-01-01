@@ -35,6 +35,7 @@ internal interface FileStorage {
     fun list(path: Path): List<Path>
 }
 
+/** Makes the folder before it writes: on a new install nothing else may have made it yet, and the save would fail. */
 internal open class OkioFileStorage(
     val fileSystem: FileSystem,
     private val root: Path,
@@ -51,6 +52,7 @@ internal open class OkioFileStorage(
         path: Path,
         bytes: ByteArray,
     ) {
+        path.parent?.let(::createDirectories)
         fileSystem.write(path) {
             write(bytes)
         }
@@ -61,6 +63,7 @@ internal open class OkioFileStorage(
         bytes: ByteArray,
     ) {
         val tmp = tempPathFor(path)
+        path.parent?.let(::createDirectories)
         fileSystem.write(tmp) {
             write(bytes)
         }

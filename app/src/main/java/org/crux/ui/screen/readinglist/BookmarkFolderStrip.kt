@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -126,7 +127,10 @@ private fun FolderTile(
     ) {
         Row(
             // The menu button has room inside its own edges.
-            modifier = Modifier.padding(start = 14.dp, end = if (menu == null) 14.dp else 2.dp, top = 12.dp, bottom = 12.dp),
+            modifier =
+                Modifier
+                    .padding(start = 14.dp, end = if (menu == null) 14.dp else 2.dp, top = 6.dp, bottom = 6.dp)
+                    .heightIn(min = TILE_CONTENT_HEIGHT),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
@@ -206,7 +210,7 @@ private fun NewFolderTile(onClick: () -> Unit) {
         border = BorderStroke(1.dp, colors.outlineVariant),
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp).heightIn(min = TILE_CONTENT_HEIGHT),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
@@ -217,3 +221,6 @@ private fun NewFolderTile(onClick: () -> Unit) {
 }
 
 private val TILE_SHAPE = RoundedCornerShape(18.dp)
+
+/** As high as the menu button, so that the list below stays where it is when a folder opens. */
+private val TILE_CONTENT_HEIGHT = 48.dp

@@ -26,7 +26,7 @@ private const val INSPIRATION = "inspiration"
 private const val TIMEOUT_MS = 10_000L
 
 /** The bookmarks with something in them, and what its buttons and menus do. */
-class BookmarksPicturesTest : ScreenPictureTest(NO_MOTION) {
+class BookmarksPicturesTest : ScreenPictureTest() {
     private val repository by lazy { fromApp(ReadingListRepository::class) }
 
     private fun item(
@@ -50,11 +50,14 @@ class BookmarksPicturesTest : ScreenPictureTest(NO_MOTION) {
     )
 
     private fun saveSome() =
-        runBlocking {
-            repository.save(item("Salt roads", "rss", isRead = true))
-            repository.save(item("Night ferries", "mastodon", folder = INSPIRATION, note = "For the talk in March"))
-            repository.save(item("Old lighthouses", "rss"))
-        }
+        save(
+            item("Salt roads", "rss", isRead = true),
+            item("Night ferries", "mastodon", folder = INSPIRATION, note = "For the talk in March"),
+            item("Old lighthouses", "rss"),
+        )
+
+    private fun save(vararg items: ReadingListItem) =
+        runBlocking { items.forEach { assertTrue("${it.id} was saved", repository.save(it)) } }
 
     private fun draw(
         name: String,
@@ -123,7 +126,7 @@ class BookmarksPicturesTest : ScreenPictureTest(NO_MOTION) {
 
     @Test
     fun anEmptyFolderSaysSoAndLeadsBack() {
-        runBlocking { repository.save(item("Salt roads", "rss")) }
+        save(item("Salt roads", "rss"))
         draw("bookmarks-folder-before")
         tap("Inspiration")
         rule.savePicture("bookmarks-folder-empty")
