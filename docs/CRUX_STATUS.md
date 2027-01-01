@@ -42,6 +42,7 @@ Android only. **Five sites in live web tabs**, each with its own browser profile
 - **Posts and slides from an article** replace Omni-Scribe. They use the article's own sentences, name the source and link to it, and need no model. The on-device model only shortens lines, on a tap. Nothing is posted by itself.
 - **Mastodon sign-in:** a signed-out Mastodon tab shows a "Sign in" button. The site itself keeps "Log in" in its menu and asks for a server on reply or boost.
 - **Rules date:** the line now says when the phone last checked as well as when Crux's own rules last changed. It showed only the second, which looked like an update that did not take.
+- **Bookmarks:** one name for the place everywhere, a filter for Mastodon, folder and delete actions in menus with words, and the starter folders can be changed or deleted (all but Quick Saves). "Download pictures only on Wi-Fi" and the switch above it now do what they say; until now nothing read them.
 - **Two widgets, the first Crux has.** "Today's digest" shows up to three of the day's picks, the same as in the app; it hides them while the app lock is on and fetches the feeds about once a day, only while it is placed. "Open in Crux" has a button for each site that is a tab, plus Bookmarks and Write once if there is room; it loads nothing before a tap, and the pause before a feed still comes. Neither shows a count, and a tap carries only a story's id or a site's name. Not tried on a home screen yet.
 
 ### How each site is protected
@@ -59,6 +60,7 @@ Android only. **Five sites in live web tabs**, each with its own browser profile
 
 ## Testing and release gate
 - `./gradlew :app:testDebugUnitTest` (1,399 tests at v2.4.0, 2,731 at v2.5.1) and `./gradlew :app:assembleRelease`.
+- CI keeps the screens the tests draw for 7 days, as `screen-pictures` on each run.
 - The unit tests also draw the main screens to `app/build/screens/`, and write what each site's page gets to `app/build/page-scripts/`, so both can be looked at without a phone.
 - Before tagging, regenerate the compat fixture: `python3 -I tools/site-rules-compat/extract.py <earlier tags…> HEAD` (see `docs/RELEASE_AND_PACKAGING.md`).
 - Before tagging: an independent review, CI green on the release commit, and a check of the APK's version, signer and that it is not debuggable.

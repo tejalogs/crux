@@ -1,6 +1,6 @@
 package org.crux.ui.screen.readinglist
 
-/** Which message the reading list shows when no item is visible. */
+/** Which message the bookmarks show when no item is visible. */
 internal enum class ReadingListEmptyState {
     /** Nothing has been saved at all. */
     NothingSaved,
@@ -8,16 +8,21 @@ internal enum class ReadingListEmptyState {
     /** Items exist, but none match the search text. */
     NoSearchMatch,
 
-    /** Items exist, but none match the selected folder or filter chip. */
+    /** The open folder holds nothing yet; no filter is to blame. */
+    EmptyFolder,
+
+    /** Items exist, but none match the selected filter chip. */
     NoFilterMatch,
 }
 
 internal fun readingListEmptyState(
     totalItems: Int,
     searchQuery: String,
+    itemsInFolder: Int = totalItems,
 ): ReadingListEmptyState =
     when {
         totalItems == 0 -> ReadingListEmptyState.NothingSaved
+        itemsInFolder == 0 -> ReadingListEmptyState.EmptyFolder
         searchQuery.isNotBlank() -> ReadingListEmptyState.NoSearchMatch
         else -> ReadingListEmptyState.NoFilterMatch
     }

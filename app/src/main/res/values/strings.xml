@@ -289,7 +289,7 @@
         <item quantity="other">Remove saved text from %d articles</item>
     </plurals>
     <string name="settings_storage_export_too_large">Backup saved, but it\'s over 32 MB, so it can\'t be imported back</string>
-    <string name="settings_storage_export_reading_list_missing">Backup saved, but your reading list couldn\'t be loaded, so it isn\'t included</string>
+    <string name="settings_storage_export_reading_list_missing">Backup saved, but your bookmarks couldn\'t be loaded, so they aren\'t included</string>
     <string name="settings_storage_clear_database_confirm_title">Clear saved article text?</string>
     <string name="settings_storage_clear_database_confirm_message">Saved full text is removed and downloaded again when you open an article. Your feeds and read state are kept.</string>
     <string name="settings_storage_clear_database_confirm">Clear</string>
@@ -413,9 +413,9 @@
     <string name="rss_source_save_failed">Couldn\'t save this feed. Try again.</string>
     <string name="reading_list_save_failed">Couldn\'t save. Your phone may be out of storage.</string>
     <string name="reading_list_folder_create_failed">Couldn\'t create the folder. Try again.</string>
-    <string name="reading_list_load_blocked">Your saved list couldn\'t be read. It was left untouched, and saving is paused until you restart the app.</string>
-    <string name="reading_list_folders_reset">Your custom folders couldn\'t be read, so they were reset. Your saved items are safe.</string>
-    <string name="reading_list_load_problem">Your saved list couldn\'t be read after an update. It was kept in a backup file, not deleted.</string>
+    <string name="reading_list_load_blocked">Your bookmarks couldn\'t be read. They were left untouched, and saving is paused until you restart the app.</string>
+    <string name="reading_list_folders_reset">Your folders couldn\'t be read, so they were reset. Your bookmarks are safe.</string>
+    <string name="reading_list_load_problem">Your bookmarks couldn\'t be read after an update. They were kept in a backup file, not deleted.</string>
     <string name="rss_title">Feeds</string>
     <string name="rss_sources_rss_hub_host_label">RSSHub Host</string>
     <string name="rss_sources_rss_hub_host_hint">Set an RSSHub host to use RSSHub, or choose the public RSSHub server</string>
@@ -528,7 +528,7 @@
     <string name="drawer_section_personal_library">Library</string>
     <string name="drawer_section_connected_accounts">Other networks</string>
     <string name="drawer_section_sovereignty_and_system">Settings and system</string>
-    <string name="drawer_reading_list">Universal Bookmarks</string>
+    <string name="drawer_reading_list">Bookmarks</string>
 
     <!-- Smart Reply Studio -->
     <string name="smart_reply_refined_tone_toast">Refined in %1$s tone</string>
@@ -565,8 +565,8 @@
     <string name="smart_reply_note_model_failed">The on-device model didn\'t answer. Tap Regenerate to try again, or write your own.</string>
 
     <!-- Web Screen Toasts & Labels -->
-    <string name="linkedin_reading_list_removed">Removed from Reading List</string>
-    <string name="linkedin_reading_list_saved">Saved to Reading List</string>
+    <string name="linkedin_reading_list_removed">Removed from Bookmarks</string>
+    <string name="linkedin_reading_list_saved">Saved to Bookmarks</string>
     <string name="action_cancel">Cancel</string>
     <string name="web_open_in_browser">Open in browser</string>
     <string name="web_overflow_menu">More options</string>
@@ -739,13 +739,13 @@
     <string name="storage_feed_cache_retention">How long posts are kept</string>
     <string name="storage_retention_days">%1$d days</string>
     <string name="storage_media_cache_summary">Limit: %1$s • Used: %2$d MB</string>
-    <string name="storage_prefetch_media">Prefetch media for reading list</string>
-    <string name="storage_prefetch_media_desc">Download images automatically for offline reading</string>
-    <string name="storage_wifi_only">Wi-Fi only prefetch</string>
-    <string name="storage_wifi_only_desc">Do not prefetch media on mobile data</string>
-    <string name="storage_reading_list_cache">Reading list cache</string>
-    <string name="storage_reading_list_caching">Caching media: %1$d/%2$d…</string>
-    <string name="storage_reading_list_summary">%1$d items saved • Tap to prefetch all media</string>
+    <string name="storage_prefetch_media">Download pictures of bookmarks</string>
+    <string name="storage_prefetch_media_desc">When you save something, so it shows without a connection</string>
+    <string name="storage_wifi_only">Download pictures only on Wi-Fi</string>
+    <string name="storage_wifi_only_desc">Nothing is downloaded ahead on mobile data</string>
+    <string name="storage_reading_list_cache">Download all pictures now</string>
+    <string name="storage_reading_list_caching">Downloading: %1$d of %2$d</string>
+    <string name="storage_reading_list_summary">From all %1$d bookmarks</string>
     <string name="storage_retention_summary">%1$d days, unless you bookmarked them. Titles and first lines of stories the Digest learns from stay longer.</string>
     <string name="storage_auto_prune">Remove old posts automatically</string>
     <string name="storage_auto_prune_desc">Once a day</string>
@@ -758,30 +758,16 @@
     <string name="rss_create_post_title">Create post from this article</string>
     <string name="rss_create_post_description">A short post and slides with its key lines, naming the source. You can change every word.</string>
     <string name="bookmark_state_saved">Saved</string>
-    <string name="reading_list_clear_title">Clear all bookmarks?</string>
-    <string name="reading_list_clear_message">This removes all %1$d saved items. Cached images can still be managed in Storage settings.</string>
-    <string name="reading_list_clear_all">Clear all</string>
-    <string name="reading_list_prefetch">Prefetch media for offline</string>
-    <string name="reading_list_storage_settings">Cache and storage settings</string>
-    <string name="reading_list_search_hint">Search saved items…</string>
-    <string name="reading_list_empty_no_match">No matching saved items</string>
-    <string name="reading_list_empty">No saved items yet</string>
     <string name="reading_list_empty_hint">Save a post, article or photo to read it later, even without a connection.</string>
-    <string name="reading_list_read">Read</string>
     <string name="reading_list_saved_media">Saved media</string>
     <string name="reading_list_create_post">Create post</string>
     <string name="reading_list_mark_unread">Mark unread</string>
     <string name="reading_list_mark_read">Mark read</string>
     <string name="reading_list_delete">Delete</string>
-    <string name="reading_list_open_source">Open source link</string>
     <string name="reading_list_full_photo">Full photo</string>
     <string name="reading_list_create_post_long">Create post from this item</string>
     <string name="reading_list_filter_all">All</string>
     <string name="reading_list_filter_unread">Unread</string>
-    <string name="reading_list_filter_read">Read</string>
-    <string name="reading_list_filter_media">Media</string>
-    <string name="reading_list_filter_feeds">Feeds</string>
-    <string name="reading_list_filter_instagram">Instagram</string>
     <string name="reading_list_mark_as_unread">Mark as unread</string>
     <string name="reading_list_mark_as_read">Mark as read</string>
     <string name="local_history_mode_semantic">Semantic</string>
@@ -901,7 +887,7 @@
     <string name="smart_reply_cloud_tap_hint">Tap Regenerate to send this post to %1$s for AI replies.</string>
     <string name="smart_reply_cloud_unknown_host">your AI server</string>
     <string name="live_web_save_post">Save post</string>
-    <string name="live_web_open_reading_list">Open reading list</string>
+    <string name="live_web_open_reading_list">Open Bookmarks</string>
     <string name="settings_update_download_cancelled">Download cancelled. Nothing was installed.</string>
     <string name="settings_update_cancel_download">Cancel download</string>
     <string name="settings_update_notify_me">Also show a notification when Crux finds an update</string>
@@ -983,7 +969,7 @@
     <string name="web_link_ad_address">%1$s is an ad address for %2$s. Opened %2$s directly, without the tracking tags Crux knows.</string>
     <string name="live_web_show_dock">Show dock</string>
     <string name="live_web_opening_site">Opening %1$s…</string>
-    <string name="live_web_save_to_reading_list">Save to Reading List</string>
+    <string name="live_web_save_to_reading_list">Save to Bookmarks</string>
     <string name="live_web_signed_in_to">Signed in to %1$s</string>
     <string name="rss_sync_error_timeout">Timed out</string>
     <string name="rss_sync_error_unreachable">Couldn\'t reach site</string>
@@ -1013,8 +999,8 @@
     <string name="privacy_web_session_sign_out_cd">Sign out &amp; clear %1$s</string>
     <string name="privacy_web_session_clear_message_shared_signed_in">This signs you out of %1$s and deletes its cookies and saved site data. This browser has no separate profiles, so only %1$s\'s own cookies and saved site data are cleared. Other sites are not touched.</string>
     <string name="rss_feed_update_failed_title">Couldn\'t update this feed</string>
-    <string name="rss_card_bookmark_save">Save to Bookmark Folder</string>
-    <string name="rss_card_bookmark_edit">Edit Bookmark Folder</string>
+    <string name="rss_card_bookmark_save">Save to Bookmarks</string>
+    <string name="rss_card_bookmark_edit">Edit bookmark</string>
     <string name="rss_mark_all_read">Mark all read</string>
     <string name="rss_mark_shown_read">Mark shown articles read</string>
     <string name="web_tweak_instagram_hide_videos">Hide video and Reel posts in feed</string>

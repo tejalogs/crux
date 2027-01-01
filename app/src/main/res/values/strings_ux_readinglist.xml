@@ -1,9 +1,74 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- The place is called "Bookmarks" everywhere; "save" is what one does to put something there. -->
 <resources>
-    <string name="reading_list_ux_removed">Removed</string>
+    <string name="reading_list_ux_removed">Removed from Bookmarks</string>
     <string name="reading_list_ux_undo">Undo</string>
     <string name="reading_list_ux_no_match_hint">Nothing you saved matches this search.</string>
     <string name="reading_list_ux_clear_search">Clear search</string>
-    <string name="reading_list_ux_empty_filtered">Nothing here with these filters</string>
-    <string name="reading_list_ux_show_everything">Show everything</string>
+    <string name="reading_list_ux_empty_filtered">Nothing here with this filter</string>
+
+    <!-- The screen -->
+    <string name="bookmarks_search_hint">Search bookmarks and notes</string>
+    <string name="bookmarks_count">%1$d saved</string>
+    <string name="bookmarks_filter_articles">Articles</string>
+    <string name="bookmarks_filter_pictures">With pictures</string>
+    <string name="bookmarks_empty">No bookmarks yet</string>
+    <string name="bookmarks_no_match">No match</string>
+    <string name="bookmarks_empty_folder">This folder is empty</string>
+    <string name="bookmarks_empty_folder_hint">To move a bookmark here, tap the folder name on it.</string>
+    <string name="bookmarks_show_all">Show all bookmarks</string>
+
+    <!-- The menu in the bar -->
+    <string name="bookmarks_keep_pictures">Download pictures for offline</string>
+    <string name="bookmarks_pictures_need_wifi">You chose to download pictures only on Wi-Fi. Storage settings can change that.</string>
+    <string name="bookmarks_storage_settings">Storage settings</string>
+    <string name="bookmarks_delete_all">Delete all bookmarks</string>
+    <string name="bookmarks_delete_all_title">Delete all bookmarks?</string>
+    <string name="bookmarks_delete_all_text">This deletes everything you saved, in every folder, and can\'t be undone. Your folders stay.</string>
+    <string name="bookmarks_delete_all_confirm">Delete all</string>
+
+    <!-- One bookmark -->
+    <string name="bookmarks_open">Open</string>
+    <string name="bookmarks_open_article">Open article</string>
+    <string name="bookmarks_open_in">Open in %1$s</string>
+    <string name="bookmarks_note">Your note</string>
+    <string name="bookmarks_note_hint">Why you saved this</string>
+    <string name="bookmarks_note_shown">Note: %1$s</string>
+
+    <!-- Folders -->
+    <string name="bookmarks_folder">Folder</string>
+    <string name="bookmarks_folder_change">In folder %1$s. Tap to move it.</string>
+    <string name="bookmarks_folder_current">In this folder now</string>
+    <string name="bookmarks_folder_options">Options for folder %1$s</string>
+    <string name="bookmarks_folder_new">New folder</string>
+    <string name="bookmarks_folder_edit">Edit folder</string>
+    <string name="bookmarks_folder_delete">Delete folder</string>
+    <string name="bookmarks_folder_delete_title">Delete \"%1$s\"?</string>
+    <string name="bookmarks_folder_delete_text">What is in this folder is kept and moves to %1$s.</string>
+    <string name="bookmarks_folder_name">Name</string>
+    <string name="bookmarks_folder_color">Color</string>
+    <string name="bookmarks_folder_icon">Icon</string>
+    <string name="bookmarks_folder_save">Save</string>
+    <string name="bookmarks_folder_create">Create</string>
+    <string name="bookmarks_color_indigo">Indigo</string>
+    <string name="bookmarks_color_pink">Pink</string>
+    <string name="bookmarks_color_green">Green</string>
+    <string name="bookmarks_color_amber">Amber</string>
+    <string name="bookmarks_color_blue">Blue</string>
+    <string name="bookmarks_color_violet">Violet</string>
+    <string name="bookmarks_color_red">Red</string>
+    <string name="bookmarks_color_teal">Teal</string>
+    <string name="bookmarks_icon_bolt">Lightning</string>
+    <string name="bookmarks_icon_sparkles">Sparkles</string>
+    <string name="bookmarks_icon_chip">Chip</string>
+    <string name="bookmarks_icon_layers">Layers</string>
+    <string name="bookmarks_icon_briefcase">Briefcase</string>
+    <string name="bookmarks_icon_heart">Heart</string>
+    <string name="bookmarks_icon_flame">Flame</string>
+    <string name="bookmarks_icon_star">Star</string>
+
+    <!-- The sheet that saves a post -->
+    <string name="bookmarks_sheet_save">Save to Bookmarks</string>
+    <string name="bookmarks_sheet_saved">Saved in Bookmarks</string>
+    <string name="bookmarks_sheet_hint">Pictures are kept for offline too.</string>
 </resources>

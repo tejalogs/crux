@@ -392,7 +392,7 @@ internal fun RssDetailScreen(
                 ) {
                     FAIcon(
                         imageVector = FontAwesomeIcons.Solid.Bookmark,
-                        contentDescription = if (isSavedState) "Edit Bookmark Folder" else "Save to Bookmark Folder",
+                        contentDescription = stringResource(if (isSavedState) R.string.rss_card_bookmark_edit else R.string.rss_card_bookmark_save),
                         tint = if (isSavedState) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.size(18.dp),
                     )

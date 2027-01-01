@@ -1,5 +1,6 @@
 package org.crux.common
 
+import org.crux.data.cache.OfflineCacheConfig
 import org.crux.data.readinglist.ReadingListItem
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -49,5 +50,26 @@ class OfflineMediaPrefetcherTest {
             )
         prefetcher.prefetchItem(itemWithNoMedia)
         assertEquals(0, prefetcher.status.value.totalCount)
+    }
+
+    private fun prefetcher(
+        config: OfflineCacheConfig,
+        isMetered: Boolean,
+    ) = OfflineMediaPrefetcher(RuntimeEnvironment.getApplication(), config = { config }, isMetered = { isMetered })
+
+    @Test
+    fun nothingIsDownloadedOnSaveOnceThatIsTurnedOff() {
+        assertTrue(prefetcher(OfflineCacheConfig(), isMetered = true).downloadsOnSave)
+        assertFalse(prefetcher(OfflineCacheConfig(prefetchMediaForReadingList = false), isMetered = false).downloadsOnSave)
+    }
+
+    @Test
+    fun wifiOnlyKeepsMobileDataOutOfIt() {
+        val wifiOnly = OfflineCacheConfig(wifiOnlyPrefetch = true)
+
+        assertFalse(prefetcher(wifiOnly, isMetered = true).downloadsOnSave)
+        assertFalse("a tap is told that it waits", prefetcher(wifiOnly, isMetered = true).prefetchAll(emptyList()))
+        assertTrue(prefetcher(wifiOnly, isMetered = false).downloadsOnSave)
+        assertTrue(prefetcher(wifiOnly, isMetered = false).prefetchAll(emptyList()))
     }
 }
