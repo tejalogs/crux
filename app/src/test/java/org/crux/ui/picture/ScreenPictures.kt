@@ -24,7 +24,10 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import java.io.File
+import java.util.concurrent.TimeUnit
 import kotlin.coroutines.ContinuationInterceptor
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.job
 import org.crux.App
 import org.crux.data.model.appearance.GlobalAppearance
 import org.crux.rss.RssPreferences
@@ -82,7 +85,10 @@ abstract class ScreenPictureTest(
     }
 
     @After
-    fun stopApp() = stopKoin()
+    fun stopApp() {
+        stopLoadingFeeds()
+        stopKoin()
+    }
 
     /** Shows [content] in Crux's own theme and saves the picture. */
     internal fun picture(
@@ -136,6 +142,22 @@ private fun forgetLastApp() =
     STORES_KEPT_IN_A_FIELD.forEach { store ->
         store.java.getDeclaredField("instance").apply { isAccessible = true }.set(null, null)
     }
+
+/**
+ * The feed reads its stories in the background as soon as it is made. The database is closed when a test ends, and a
+ * read that is cut off by that fails some later test, one that has nothing to do with it.
+ */
+private fun stopLoadingFeeds() {
+    fun field(name: String) = RssRepository::class.java.getDeclaredField(name).apply { isAccessible = true }
+    val feeds = field("instance").get(null) ?: return
+    val work = (field("scope").get(feeds) as CoroutineScope).coroutineContext.job
+    work.cancel()
+    val giveUpAt = System.nanoTime() + TimeUnit.SECONDS.toNanos(FEED_STOP_SECONDS)
+    while (!work.isCompleted && !field("initialized").getBoolean(feeds) && System.nanoTime() < giveUpAt) Thread.sleep(FEED_LOOK_MS)
+}
+
+private const val FEED_STOP_SECONDS = 2L
+private const val FEED_LOOK_MS = 5L
 
 /**
  * Every presenter runs on Compose's one main dispatcher, which outlives a test. A test that ends while
