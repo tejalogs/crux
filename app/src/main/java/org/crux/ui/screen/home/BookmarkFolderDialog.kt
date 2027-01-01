@@ -62,21 +62,14 @@ internal fun CreateBookmarkFolderDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(if (isEditing) R.string.bookmarks_folder_edit else R.string.bookmarks_folder_new)) },
         text = {
-            Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                OutlinedTextField(
-                    value = name,
-                    onValueChange = { name = it },
-                    label = { Text(stringResource(R.string.bookmarks_folder_name)) },
-                    singleLine = true,
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                FolderColors(selected = color, onSelect = { color = it })
-                FolderIcons(selected = icon, accent = Color(color), onSelect = { icon = it })
-            }
+            BookmarkFolderForm(
+                name = name,
+                onName = { name = it },
+                color = color,
+                onColor = { color = it },
+                icon = icon,
+                onIcon = { icon = it },
+            )
         },
         confirmButton = {
             Button(onClick = { onCreate(name.trim(), icon, color) }, enabled = name.isNotBlank()) {
@@ -85,6 +78,31 @@ internal fun CreateBookmarkFolderDialog(
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(android.R.string.cancel)) } },
     )
+}
+
+/** What the dialog asks for. */
+@Composable
+internal fun BookmarkFolderForm(
+    name: String,
+    onName: (String) -> Unit,
+    color: Long,
+    onColor: (Long) -> Unit,
+    icon: String,
+    onIcon: (String) -> Unit,
+) = Column(
+    modifier = Modifier.verticalScroll(rememberScrollState()),
+    verticalArrangement = Arrangement.spacedBy(12.dp),
+) {
+    OutlinedTextField(
+        value = name,
+        onValueChange = onName,
+        label = { Text(stringResource(R.string.bookmarks_folder_name)) },
+        singleLine = true,
+        shape = RoundedCornerShape(12.dp),
+        modifier = Modifier.fillMaxWidth(),
+    )
+    FolderColors(selected = color, onSelect = onColor)
+    FolderIcons(selected = icon, accent = Color(color), onSelect = onIcon)
 }
 
 @Composable

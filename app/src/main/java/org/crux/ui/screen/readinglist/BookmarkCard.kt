@@ -5,6 +5,8 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -199,6 +201,7 @@ internal fun BookmarkCard(
 }
 
 /** Open, write a post, mark read, delete. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun BookmarkCardButtons(
     item: ReadingListItem,
@@ -209,8 +212,8 @@ private fun BookmarkCardButtons(
     val uriHandler = LocalUriHandler.current
     val context = LocalContext.current
     Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        // These two shrink first, so the 48dp Mark read and Delete targets always fit.
-        Row(modifier = Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+        // With large text these two go below each other, so the 48dp Mark read and Delete targets always fit.
+        FlowRow(modifier = Modifier.weight(1f)) {
             // The badge above already shows the site; a screen reader hears where this leads.
             val opens = openLabel(item)
             TextButton(onClick = onOpenSource, modifier = Modifier.semantics { contentDescription = opens }) {
@@ -222,7 +225,6 @@ private fun BookmarkCardButtons(
             }
             TextButton(
                 onClick = { uriHandler.openPostSheet(postRequestFor(item, shownLink = linkToShare(context, item.sourceUrl))) },
-                modifier = Modifier.weight(1f, fill = false),
             ) {
                 Text(text = stringResource(R.string.reading_list_create_post), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }

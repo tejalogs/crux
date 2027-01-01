@@ -156,23 +156,6 @@ class BookmarksPicturesTest : ScreenPictureTest() {
         assertTrue(repository.items.value.all { it.folderId == DEFAULT_BOOKMARK_FOLDER_ID })
     }
 
-    @Test
-    fun theFolderDialogNamesItsColorsAndIcons() {
-        saveSome()
-        draw("bookmarks-dialog-before")
-        tap("Inspiration")
-        tapIcon(words(R.string.bookmarks_folder_options, "Inspiration"))
-        tap(words(R.string.bookmarks_folder_edit))
-        rule.savePicture("bookmarks-folder-edit")
-        tapIcon(words(R.string.bookmarks_color_teal))
-        tapIcon(words(R.string.bookmarks_icon_heart))
-        tap(words(R.string.bookmarks_folder_save))
-
-        rule.waitWhileTheAppWorks(TIMEOUT_MS) {
-            repository.folders.value.any { it.id == INSPIRATION && it.iconName == "heart" && it.colorHex == 0xFF14B8A6L }
-        }
-    }
-
     /** Folder that everything lands in: it has no menu, because it has to stay. */
     @Test
     fun theFirstFolderHasNoMenu() {

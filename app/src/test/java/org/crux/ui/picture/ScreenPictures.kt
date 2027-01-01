@@ -200,21 +200,24 @@ internal fun <T : Any> fromApp(type: KClass<T>): T {
 /** Saves every window on screen, a sheet or a dialog drawn over the page under it. */
 internal fun ComposeTestRule.savePicture(name: String): File {
     waitForIdle()
+    return runOnIdle { saveWindows(name) }
+}
+
+/** [savePicture] without the wait, on the main thread, for what never comes to rest in a test. */
+internal fun saveWindows(name: String): File {
     val file = File("build/screens", "$name.png")
-    runOnIdle {
-        val roots = windowRoots()
-        val bitmap = Bitmap.createBitmap(roots.first().width, roots.first().height, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(bitmap)
-        roots.forEach { root ->
-            val at = IntArray(2).also(root::getLocationOnScreen)
-            canvas.save()
-            canvas.translate(at[0].toFloat(), at[1].toFloat())
-            root.draw(canvas)
-            canvas.restore()
-        }
-        file.parentFile?.mkdirs()
-        file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    val roots = windowRoots()
+    val bitmap = Bitmap.createBitmap(roots.first().width, roots.first().height, Bitmap.Config.ARGB_8888)
+    val canvas = Canvas(bitmap)
+    roots.forEach { root ->
+        val at = IntArray(2).also(root::getLocationOnScreen)
+        canvas.save()
+        canvas.translate(at[0].toFloat(), at[1].toFloat())
+        root.draw(canvas)
+        canvas.restore()
     }
+    file.parentFile?.mkdirs()
+    file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
     return file
 }
 
