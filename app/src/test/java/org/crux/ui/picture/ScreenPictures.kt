@@ -43,12 +43,14 @@ import org.junit.After
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.runner.RunWith
+import org.koin.core.context.GlobalContext
 import org.koin.core.context.stopKoin
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.EmptyCoroutineContext
+import kotlin.reflect.KClass
 
 /** A common phone, 412 by 915 dp, drawn at 2x. */
 internal const val PICTURE_PHONE = "w412dp-h915dp-xhdpi"
@@ -183,6 +185,16 @@ internal fun ComposeTestRule.waitWhileTheAppWorks(
 ) = waitUntil(timeoutMillis) {
     waitForIdle()
     condition()
+}
+
+/**
+ * One of the running app's own services. By reflection: Koin's build-time check does not know the app's modules from
+ * the test sources.
+ */
+internal fun <T : Any> fromApp(type: KClass<T>): T {
+    val koin = GlobalContext.get()
+    val get = koin.javaClass.methods.first { it.name == "get" && it.parameterCount == 3 && it.parameterTypes[0] == KClass::class.java }
+    return type.java.cast(get.invoke(koin, type, null, null))!!
 }
 
 /** Saves every window on screen, a sheet or a dialog drawn over the page under it. */

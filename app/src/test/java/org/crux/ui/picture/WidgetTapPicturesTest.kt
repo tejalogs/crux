@@ -53,9 +53,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
-import org.koin.core.context.GlobalContext
 import org.robolectric.Shadows.shadowOf
-import kotlin.reflect.KClass
 
 /** The whole app, started by a tap on the widget while a site was the tab left last. */
 class WidgetTapPicturesTest : ScreenPictureTest(NO_MOTION) {
@@ -330,13 +328,6 @@ class WidgetTapPicturesTest : ScreenPictureTest(NO_MOTION) {
     }
 
     private fun settings(): SettingsRepository = fromApp(SettingsRepository::class)
-
-    /** By reflection: Koin's build-time check does not know the app's modules from the test sources. */
-    private fun <T : Any> fromApp(type: KClass<T>): T {
-        val koin = GlobalContext.get()
-        val get = koin.javaClass.methods.first { it.name == "get" && it.parameterCount == 3 && it.parameterTypes[0] == KClass::class.java }
-        return type.java.cast(get.invoke(koin, type, null, null))!!
-    }
 
     private companion object {
         const val TIMEOUT_MS = 20_000L

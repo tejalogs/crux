@@ -20,7 +20,6 @@ import org.crux.ui.screen.readinglist.ReadingListScreen
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import org.koin.core.context.GlobalContext
 import org.robolectric.annotation.Config
 
 private const val INSPIRATION = "inspiration"
@@ -28,7 +27,7 @@ private const val TIMEOUT_MS = 10_000L
 
 /** The bookmarks with something in them, and what its buttons and menus do. */
 class BookmarksPicturesTest : ScreenPictureTest(NO_MOTION) {
-    private val repository get() = GlobalContext.get().get<ReadingListRepository>()
+    private val repository by lazy { fromApp(ReadingListRepository::class) }
 
     private fun item(
         id: String,
